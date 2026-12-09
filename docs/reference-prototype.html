@@ -1,0 +1,1068 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>病程记录 原型（全家版，通用看病）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F4F5F7;--surface:#FFFFFF;--ink:#1F2633;--muted:#6B7380;--line:#E4E7EB;
+  --teal:#1E6A72;--teal-soft:#E3EFF0;--on-teal:#FFFFFF;
+  --rose:#B83C62;--rose-soft:#F7E6EC;--blue:#3557B7;--blue-soft:#E7ECF8;--amber:#8A5A0B;--amber-soft:#F6EEDC;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);font-size:17px;
+}
+:root[data-big]{font-size:20px}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#121519;--surface:#1C2127;--ink:#E9EDF2;--muted:#9AA4B1;--line:#2B323B;
+    --teal:#64B6BD;--teal-soft:#1D3236;--on-teal:#0E1A1C;
+    --rose:#E7809F;--rose-soft:#3A222A;--blue:#8EA9EE;--blue-soft:#222C43;--amber:#E3B566;--amber-soft:#352C1B;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#121519;--surface:#1C2127;--ink:#E9EDF2;--muted:#9AA4B1;--line:#2B323B;
+  --teal:#64B6BD;--teal-soft:#1D3236;--on-teal:#0E1A1C;
+  --rose:#E7809F;--rose-soft:#3A222A;--blue:#8EA9EE;--blue-soft:#222C43;--amber:#E3B566;--amber-soft:#352C1B;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px);-webkit-text-size-adjust:100%}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;font-size:1rem;line-height:1.55}
+h1,h2,h3,h4,p{margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+input,select,textarea{font:inherit;font-size:max(16px,1rem);color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;width:100%}
+textarea{min-height:90px;resize:vertical}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.muted{color:var(--muted)}
+.sm{font-size:.88rem}
+.hic{color:var(--rose)}.loc{color:var(--blue)}
+#app{max-width:520px;margin:0 auto;padding:10px 18px 140px}
+
+/* 头部 */
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin:14px 2px 20px}
+.top h1{font-size:1.65rem;font-weight:700;line-height:1.25}
+.top .date{color:var(--muted);font-size:.9rem}
+.iconbtn{border:0;background:var(--surface);width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none}
+.iconbtn svg,.ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.back{border:0;background:none;color:var(--teal);font-weight:600;padding:10px 0;font-size:1rem}
+.toplink{border:0;background:none;color:var(--teal);font-weight:600;padding:8px 0}
+
+/* 彩虹句 */
+.quote{display:flex;gap:12px;align-items:center;margin:0 2px 20px;background:none;border:0;padding:0;text-align:left;width:100%}
+.quote svg{flex:none;width:42px;height:23px}
+.quote p{font-family:"Noto Serif SC","Songti SC","STSong",serif;font-size:1.08rem;line-height:1.6}
+
+/* 主卡片：唯一的强色块 */
+.hero{background:var(--teal);color:var(--on-teal);border-radius:26px;padding:22px 22px 20px;margin-bottom:14px;border:0;width:100%;text-align:left;display:block}
+.hero .left{display:block;font-size:3rem;font-weight:700;line-height:1}
+.hero .left small{font-size:1.05rem;font-weight:600;margin-left:6px;opacity:.85}
+.hero .ttl{display:block;font-size:1.4rem;font-weight:700;margin:14px 0 4px;line-height:1.4}
+.hero .when{display:block;opacity:.88}
+.hero .note{display:block;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.25);opacity:.92;font-size:.95rem}
+
+.card{background:var(--surface);border-radius:22px;padding:18px;margin-bottom:14px}
+.card h3{font-size:1.12rem;line-height:1.4}
+.card .hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px}
+.btn{display:block;width:100%;border:0;border-radius:16px;padding:15px;font-weight:600;font-size:1.05rem;background:var(--teal);color:var(--on-teal);margin-top:14px;text-align:center}
+.btn.sec{background:var(--teal-soft);color:var(--teal)}
+.btn.line{background:none;border:1.5px solid var(--line);color:var(--ink)}
+.btn:disabled{opacity:.45;cursor:default}
+.link{border:0;background:none;color:var(--teal);font-weight:600;padding:10px 0;font-size:1rem}
+.link.danger{color:var(--rose)}
+.para p{line-height:1.8;margin-bottom:8px}
+
+/* 列表组 */
+.group{background:var(--surface);border-radius:22px;overflow:hidden;margin-bottom:14px}
+.row{display:flex;align-items:center;gap:14px;padding:14px 16px;border:0;background:none;width:100%;text-align:left;border-bottom:1px solid var(--line);min-height:64px}
+.row:last-child{border-bottom:0}
+.row .main{flex:1;min-width:0}
+.row .t{font-weight:600;line-height:1.4}
+.row .s{color:var(--muted);font-size:.88rem;margin-top:2px}
+.row .chev{color:var(--muted);flex:none;font-size:1.3rem}
+.mh{font-size:.9rem;color:var(--muted);font-weight:600;margin:20px 6px 8px}
+.mh.warn{color:var(--rose)}
+.dateb{width:46px;flex:none;text-align:center}
+.dateb b{display:block;font-size:1.4rem;line-height:1.1}
+.dateb span{font-size:.78rem;color:var(--muted)}
+.ck{flex:none;width:34px;height:34px;border-radius:50%;border:2px solid var(--line);background:none;position:relative}
+.ck.on{background:var(--teal);border-color:var(--teal)}
+.ck.on::after{content:"";position:absolute;left:10px;top:5px;width:8px;height:15px;border:solid var(--on-teal);border-width:0 3px 3px 0;transform:rotate(45deg)}
+.thumb{flex:none;width:38px;height:48px;border-radius:6px;background:#FBFBF8;border:1px solid var(--line);display:flex;flex-direction:column;gap:5px;padding:9px 7px;object-fit:cover}
+.thumb i{display:block;height:3px;border-radius:2px;background:#D5DAE0}
+.thumb i:nth-child(2){width:65%}
+.thumb.pdf{align-items:center;justify-content:center;font-size:.7rem;font-weight:700;color:#B83C62}
+img.thumb{padding:0}
+.lvl{display:inline-block;width:10px;height:10px;border-radius:50%}
+.l1{background:var(--rose)}.l2{background:var(--rose-soft)}.l3{background:var(--line)}.l4{background:var(--teal-soft)}.l5{background:var(--teal)}
+.empty{color:var(--muted);text-align:center;padding:36px 12px}
+
+/* 底部导航 */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);z-index:10}
+nav .in{display:flex;max-width:520px;margin:0 auto;align-items:flex-end}
+nav .tab{flex:1;border:0;background:none;padding:9px 0 10px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:.8rem;color:var(--muted)}
+nav .tab svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+nav .tab.on{color:var(--teal);font-weight:600}
+nav .plus{flex:1;display:flex;justify-content:center}
+nav .plus button{width:62px;height:62px;border-radius:50%;border:0;background:var(--teal);color:var(--on-teal);margin:-24px 0 10px;box-shadow:0 6px 16px rgba(20,70,76,.3);display:flex;align-items:center;justify-content:center}
+nav .plus svg{width:30px;height:30px;stroke:currentColor;stroke-width:2.4;fill:none;stroke-linecap:round}
+
+/* 底部弹层 */
+.ov{position:fixed;inset:0;background:rgba(10,14,20,.45);z-index:20;display:none;align-items:flex-end;justify-content:center}
+.ov.open{display:flex}
+.sheet{background:var(--surface);width:100%;max-width:520px;max-height:92%;overflow:auto;border-radius:24px 24px 0 0;padding:20px 20px calc(26px + env(safe-area-inset-bottom,0px));animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion: reduce){.sheet{animation:none}}
+.sh-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.sh-h h2{font-size:1.3rem}
+.x{border:0;background:var(--bg);width:40px;height:40px;border-radius:50%;font-size:1.4rem;line-height:1;flex:none}
+.big{display:flex;align-items:center;gap:16px;width:100%;border:0;background:var(--bg);border-radius:18px;padding:18px;margin-bottom:10px;text-align:left;font-size:1.15rem;font-weight:600;position:relative}
+.big .bi{width:48px;height:48px;border-radius:14px;background:var(--teal-soft);color:var(--teal);display:flex;align-items:center;justify-content:center;flex:none}
+.big .bi svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.big small{display:block;font-weight:400;font-size:.85rem;color:var(--muted)}
+.big input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.fld{margin-top:14px}
+.fld>label{display:block;font-weight:600;margin-bottom:6px}
+.inwrap{position:relative}
+.inwrap input,.inwrap textarea{padding-right:52px}
+.micin{position:absolute;right:6px;top:6px;width:40px;height:40px;border:0;border-radius:10px;background:var(--surface);color:var(--teal);display:flex;align-items:center;justify-content:center}
+.micin svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.pill{border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:9px 16px;font-size:1rem}
+.pill.on{background:var(--teal);border-color:var(--teal);color:var(--on-teal);font-weight:600}
+.two{display:flex;gap:10px}
+.two>*{flex:1}
+.switch{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.switch input{width:52px;height:30px;appearance:none;-webkit-appearance:none;background:var(--line);border:0;border-radius:999px;position:relative;padding:0;flex:none;cursor:pointer}
+.switch input::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
+.switch input:checked{background:var(--teal)}
+.switch input:checked::after{left:25px}
+.confirm{background:var(--bg);border-radius:18px;padding:18px;margin-top:6px}
+.confirm .what{font-size:1.25rem;font-weight:700;line-height:1.5;margin:6px 0}
+.ocrimg{width:100%;max-height:220px;object-fit:contain;border-radius:12px;background:var(--bg);margin-bottom:10px}
+.spin{display:flex;align-items:center;gap:12px;padding:20px 4px;color:var(--muted)}
+.spin i{width:22px;height:22px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--teal);animation:rot 1s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.spin i{animation:none}}
+
+/* 全屏流程（觉察、录音、给医生看） */
+.layer{position:fixed;inset:0;z-index:30;background:var(--bg);display:none;flex-direction:column;padding:calc(12px + env(safe-area-inset-top,0px)) 20px calc(20px + env(safe-area-inset-bottom,0px))}
+.layer.open{display:flex}
+.lhd{display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:560px;width:100%;margin:0 auto}
+.lbody{flex:1;overflow:auto;max-width:560px;width:100%;margin:0 auto;padding-top:22px}
+.lfoot{max-width:560px;width:100%;margin:12px auto 0;display:flex;gap:10px}
+.lfoot .btn{margin:0}
+.steps{display:flex;gap:6px}
+.steps i{width:8px;height:8px;border-radius:4px;background:var(--line)}
+.steps i.on{background:var(--teal);width:22px}
+.fq{font-size:1.55rem;font-weight:700;line-height:1.4;margin-bottom:20px}
+.opt{display:flex;align-items:center;gap:14px;width:100%;border:1.5px solid var(--line);background:var(--surface);border-radius:18px;padding:16px 18px;margin-bottom:10px;font-size:1.12rem;text-align:left;min-height:62px}
+.opt.on{border-color:var(--teal);background:var(--teal-soft);font-weight:700}
+.symgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.symgrid .opt{margin:0;justify-content:center;min-height:56px}
+.tempin{font-size:2rem;text-align:center;font-weight:700}
+.alert{background:var(--rose-soft);color:var(--rose);border-radius:18px;padding:20px;font-size:1.1rem;line-height:1.7}
+
+.rec{align-items:center;justify-content:center;text-align:center;gap:16px}
+.rt{font-size:3.4rem;font-weight:700}
+.wave{display:flex;gap:4px;align-items:center;height:60px}
+.wave i{width:5px;height:12px;border-radius:3px;background:var(--rose);animation:wv 1s ease-in-out infinite alternate}
+@keyframes wv{from{height:8px}to{height:54px}}
+@media (prefers-reduced-motion: reduce){.wave i{animation:none;height:24px}}
+.rbtns{display:flex;gap:12px;width:100%;max-width:380px}
+.rbtns .btn{margin:0}
+.recbtn{background:var(--rose);color:#fff}
+.plist{list-style:none;padding:0;margin:0;text-align:left}
+.plist li{padding:9px 0 9px 32px;position:relative;color:var(--muted)}
+.plist li::before{content:"";position:absolute;left:0;top:11px;width:20px;height:20px;border-radius:50%;border:2px solid var(--line)}
+.plist li.ok{color:var(--ink)}
+.plist li.ok::before{background:var(--teal);border-color:var(--teal)}
+
+.doctor{background:#E9EBEE;color:#1F2633}
+.doctor .x{background:#fff}
+.doctor .btn.line{background:#fff;border-color:#D3D7DD;color:#1F2633}
+
+/* 报告单样式 */
+.paper{background:#FBFBF8;color:#222;border-radius:10px;padding:18px;box-shadow:0 1px 4px rgba(0,0,0,.12);font-size:.92rem}
+.paper .ph{text-align:center;font-weight:700;font-size:1.05rem}
+.paper .pt{text-align:center;margin:2px 0 8px}
+.paper .pm{font-size:.82rem;color:#555;border-bottom:1px solid #ccc;padding-bottom:6px}
+.paper table{width:100%;border-collapse:collapse;margin-top:6px}
+.paper th,.paper td{padding:6px 4px;border-bottom:1px solid #e3e3e3;text-align:left;vertical-align:top}
+.paper th{color:#666;font-weight:600;font-size:.82rem}
+.paper tr.pos td:nth-child(2){color:#B83C62;font-weight:700}
+.paper .pn{font-size:.75rem;color:#888;margin-top:8px;text-align:center}
+.paper .pimg{height:170px;background:repeating-linear-gradient(45deg,#e9e9e6,#e9e9e6 8px,#f3f3f0 8px,#f3f3f0 16px);border-radius:6px;display:flex;align-items:center;justify-content:center;color:#777}
+.paper.img{padding:6px}
+.paper.img img{width:100%;display:block;border-radius:6px}
+.sumline{display:block;padding:8px 0;border-bottom:1px solid #e3e3e3}
+.sumline:last-child{border-bottom:0}
+.sumline b{display:inline-block;min-width:5.5em;color:#555;font-weight:600}
+
+/* 图表 */
+.spark{width:96px;height:32px;flex:none}
+.chart{width:100%;height:auto;display:block;margin:8px 0}
+.trow{display:flex;align-items:center;gap:12px}
+.val{font-weight:700;white-space:nowrap}
+
+.track{list-style:none;margin:12px 0 0;padding:0;display:grid}
+.track li{position:relative;text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:.8rem;color:var(--muted)}
+.track li:not(:first-child)::before{content:"";position:absolute;top:9px;right:50%;width:100%;height:2px;background:var(--line)}
+.track li.d::before,.track li.n::before{background:var(--teal)}
+.track i{position:relative;z-index:1;width:20px;height:20px;border-radius:50%;border:2px solid var(--line);background:var(--surface)}
+.track li.d i{background:var(--teal);border-color:var(--teal)}
+.track li.n i{border-color:var(--teal);box-shadow:0 0 0 4px var(--teal-soft)}
+.track b{color:var(--ink);font-weight:600;margin-top:4px}
+
+.grid7{display:grid;grid-template-columns:3.6em repeat(7,1fr) 3.4em;gap:5px 4px;align-items:center;font-size:.85rem}
+.grid7 .c{height:26px;border-radius:6px;border:1.5px dashed var(--line)}
+.grid7 .c[class*="l"]{border:0}
+.grid7 .wh{text-align:center;color:var(--muted);font-size:.75rem}
+.grid7 .av{text-align:right;font-weight:700}
+
+.tw{overflow-x:auto;margin:0 -18px;padding:0 18px}
+.cmp{border-collapse:collapse;width:100%;font-size:.95rem}
+.cmp th,.cmp td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.cmp thead th{color:var(--muted);font-size:.85rem}
+.cmp tbody th{text-align:left;position:sticky;left:0;background:var(--surface);font-weight:500}
+td.hi{color:var(--rose);font-weight:700}td.lo{color:var(--blue);font-weight:700}
+
+.ln{margin-top:10px;line-height:1.65;padding:10px 12px;border-radius:12px;background:var(--bg)}
+.ln span{display:block;font-size:.8rem;color:var(--muted)}
+.ln.mk{background:var(--amber-soft)}
+details summary{cursor:pointer;list-style:none;font-weight:600;display:flex;justify-content:space-between}
+details summary::-webkit-details-marker{display:none}
+.aiw{background:var(--amber-soft);color:var(--amber);padding:12px 14px;border-radius:14px;font-size:.92rem;margin-bottom:14px}
+.ok{color:var(--teal);font-weight:600;font-size:.92rem}
+.foot{font-size:.85rem;color:var(--muted);margin-top:22px;padding:0 4px;line-height:1.7}
+.toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:16px;font-size:.95rem;z-index:50;opacity:0;transition:opacity .2s;pointer-events:none;max-width:86vw;text-align:center}
+.toast.show{opacity:1}
+.jrow{display:block;width:100%;text-align:left;border:0;background:var(--bg);border-radius:14px;padding:12px 14px;margin-top:10px;line-height:1.6}
+.jt{display:block;color:var(--muted);font-size:.82rem}
+.jtext{min-height:220px;font-size:1.1rem;line-height:1.75;background:var(--surface)}
+.sumline b{vertical-align:top}
+.mbar{display:flex;gap:8px;overflow-x:auto;margin:6px -18px 0;padding:4px 18px 2px;scrollbar-width:none}
+.mbar::-webkit-scrollbar{display:none}
+.mchip{flex:none;display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 14px 5px 5px;font-size:.95rem}
+.mchip.on{border-color:var(--teal);background:var(--teal-soft);font-weight:700}
+.mchip.add{padding:5px 14px;color:var(--teal);font-weight:700;font-size:1.1rem}
+.av{width:30px;height:30px;border-radius:50%;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:.9rem;font-weight:700;flex:none}
+.av.lg{width:42px;height:42px;font-size:1.1rem}
+.av.all{background:var(--muted)}
+.who{display:inline-block;font-size:.75rem;color:#fff;border-radius:999px;padding:1px 8px;margin-right:6px;vertical-align:2px;font-weight:600}
+.tag2{display:inline-block;font-size:.75rem;color:var(--amber);background:var(--amber-soft);border-radius:999px;padding:1px 8px;margin-left:8px;font-weight:600}
+.consent2{display:flex;gap:10px;align-items:center;padding:14px;background:var(--amber-soft);border-radius:14px;margin-top:14px}
+.consent2 input,.cbx{width:22px;height:22px;flex:none;padding:0}
+.okline{background:var(--teal-soft);color:var(--teal);border-radius:14px;padding:12px 14px;font-size:.92rem;margin:4px 0 6px}
+.wmwrap{position:relative;margin-bottom:14px;overflow:hidden;border-radius:10px}
+.wm{position:absolute;inset:-40% -40%;display:flex;flex-wrap:wrap;gap:40px 60px;align-content:flex-start;transform:rotate(-24deg);pointer-events:none;padding:20px}
+.wm span{color:rgba(184,60,98,.16);font-size:15px;font-weight:700;white-space:nowrap}
+.top .toplink{padding:4px 0}
+.protag{display:inline-block;font-size:.72rem;font-weight:700;color:#8A5A0B;background:#F6EEDC;border-radius:999px;padding:1px 8px;margin-left:8px;vertical-align:2px}
+.quota{font-size:.82rem;color:var(--teal);margin-top:4px;font-weight:600}
+.probox{background:var(--bg);border-radius:18px;padding:16px 18px;margin-top:14px}
+.price{font-size:2rem;font-weight:800;color:var(--ink)}
+.price small{font-size:.9rem;font-weight:600;color:var(--muted)}
+.price .or{font-size:.95rem;font-weight:400;color:var(--muted);margin:0 10px}
+.plist2{margin:10px 0 0;padding-left:20px;line-height:1.9}
+.ptable{width:100%;border-collapse:collapse;font-size:.92rem}
+.ptable th,.ptable td{padding:11px 4px;border-bottom:1px solid var(--line);text-align:center}
+.ptable tr:last-child td{border-bottom:0}
+.ptable td:first-child,.ptable th:first-child{text-align:left}
+.ptable th{color:var(--muted);font-weight:600}
+.ptable td.pv{color:var(--teal);font-weight:700}
+.procur{background:var(--teal-soft)}
+.gift{margin-top:16px;border-radius:22px;padding:24px 22px;background:linear-gradient(135deg,#FFF7EE,#EEF6F7);color:#1F2633;text-align:center;border:1px solid var(--line)}
+.gift svg{width:90px;height:48px}
+.gift .gt{font-size:1.3rem;font-weight:800;margin-top:8px}
+.gift .gm{font-family:"Noto Serif SC","Songti SC",serif;font-size:1.15rem;line-height:1.7;margin:10px 0}
+.gift .gs{font-size:.85rem;color:#6B7380}
+</style>
+</head>
+<body>
+<main id="app"></main>
+
+<nav class="tabs" aria-label="主导航"><div class="in">
+  <button class="tab" data-t="today" onclick="go('today')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>今天</button>
+  <button class="tab" data-t="docs" onclick="go('docs')"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5M9 13h6M9 16.5h4"/></svg>报告</button>
+  <div class="plus"><button onclick="openAdd()" aria-label="添加"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
+  <button class="tab" data-t="visit" onclick="go('visit')"><svg viewBox="0 0 24 24"><path d="M6 3.5v5a4 4 0 0 0 8 0v-5"/><path d="M10 12.5v2.5a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="11" r="2"/></svg>就诊</button>
+  <button class="tab" data-t="plan" onclick="go('plan')"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>日程</button>
+</div></nav>
+
+<div class="ov" id="ov" onclick="if(event.target===this)closeSheet()"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="layer" id="layer" role="dialog" aria-modal="true"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+/* ───────── 工具 ───────── */
+const KEY='bc-family-v3';
+const $=s=>document.querySelector(s);
+const uid=()=>Math.random().toString(36).slice(2,9);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toD=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const ds=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const T0=new Date();T0.setHours(0,0,0,0);const TODAY=ds(T0);
+const du=s=>Math.round((toD(s)-T0)/864e5);
+const WK='日一二三四五六';
+const md=s=>{const d=toD(s);return (d.getMonth()+1)+'月'+d.getDate()+'日'};
+const wkd=s=>'周'+WK[toD(s).getDay()];
+const mdw=s=>md(s)+' '+wkd(s);
+const addDays=(s,n)=>{const d=toD(s);d.setDate(d.getDate()+n);return ds(d)};
+const byDT=(a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||''));
+const byDate=(a,b)=>a.date.localeCompare(b.date);
+const monday=s=>{const d=toD(s);d.setDate(d.getDate()-(d.getDay()+6)%7);return ds(d)};
+const avg=a=>{a=a.filter(v=>v!=null&&v!=='');return a.length?a.reduce((x,y)=>x+ +y,0)/a.length:null};
+const lvl=v=>v==null?'':'l'+Math.min(5,Math.max(1,Math.round(v)));
+const fv=v=>v==null||v===''?'—':String(+v);
+const mmss=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+const clock=t=>{if(!t)return '';const[h,m]=t.split(':').map(Number);const p=h<6?'凌晨':h<12?'上午':h<13?'中午':h<18?'下午':'晚上';const hh=h>12?h-12:h;return `${p}${hh}点${m?m+'分':''}`};
+const daysText=n=>n===0?'今天':n===1?'明天':n===2?'后天':`${n} 天后`;
+const ICON={
+ cam:'<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+ heart:'<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
+ cal:'<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+ mic:'<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
+ gear:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2-1.2L14.2 3h-4.4l-.4 2.6a7 7 0 0 0-2 1.2l-2.3-.9-2 3.4 2 1.5a7 7 0 0 0 0 2.4l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2 1.2l.4 2.6h4.4l.4-2.6a7 7 0 0 0 2-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg>',
+ file:'<svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/></svg>',
+ ask:'<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M10 9.5a2 2 0 1 1 3 1.7c-.6.4-1 .8-1 1.5"/></svg>'
+};
+function micBtn(){return `<button type="button" class="micin" onclick="toast('正式版按住这里说话，就能把话变成文字')" aria-label="说话输入">${ICON.mic}</button>`}
+
+/* ───────── 内容定义 ───────── */
+const IND=[
+ {k:'wbc',n:'白细胞',u:'×10⁹/L',lo:3.5,hi:9.5},{k:'neut',n:'中性粒细胞',u:'×10⁹/L',lo:1.8,hi:6.3},
+ {k:'hgb',n:'血红蛋白',u:'g/L',lo:115,hi:150},{k:'plt',n:'血小板',u:'×10⁹/L',lo:125,hi:350},
+ {k:'alt',n:'谷丙转氨酶',u:'U/L',lo:7,hi:40},{k:'crea',n:'肌酐',u:'μmol/L',lo:41,hi:73},
+ {k:'cea',n:'癌胚抗原',u:'ng/mL',lo:0,hi:5},{k:'ca153',n:'糖类抗原15-3',u:'U/mL',lo:0,hi:25},
+ {k:'glu',n:'空腹血糖',u:'mmol/L',lo:3.9,hi:6.1},{k:'hba1c',n:'糖化血红蛋白',u:'%',lo:4,hi:6},
+ {k:'tc',n:'总胆固醇',u:'mmol/L',lo:0,hi:5.2},{k:'ua',n:'尿酸',u:'μmol/L',lo:208,hi:428},
+ {k:'tsh',n:'促甲状腺激素',u:'mIU/L',lo:0.27,hi:4.2}
+];
+const IK=k=>IND.find(i=>i.k===k);
+const st=(i,v)=>(v==null||v==='')?'':(v>i.hi?'hi':(v<i.lo?'lo':''));
+const TYPES=['复查','治疗','入院','抽血','吃药','其他'];
+const RB=['#E8736C','#F0A35E','#E6BE4F','#7CBF8E','#5FA8C9','#6F86C9','#A07CC5'];
+const CARDS=['今天不需要很勇敢，照顾好自己就够了。','累了就休息，休息也是治疗的一部分。','允许自己有情绪，低落的日子也会过去。','今天喝够水了吗？给身体一点温柔。','把一件小事做完，就值得被肯定。','开窗透透气，或者晒十分钟太阳。','你不必一个人扛，说出来也是一种力量。','身体在努力修复，给它多一点耐心。','留意今天一个让你微笑的瞬间。','吃不下也没关系，少吃几口也算数。','哪里不舒服，记得告诉医生。','和喜欢的人说说话，哪怕只是几句。','今天的你，已经做得很好了。','慢一点也没关系，一步一步来。'];
+const DOC_CATS=['影像','血常规','肝肾功能','血糖血脂','甲状腺功能','肿瘤标志物','尿常规','大便常规','病理','病历','出院小结','药单医嘱','费用票据','其他'];
+const LAB_CATS=['血常规','肝肾功能','血糖血脂','甲状腺功能','肿瘤标志物'];
+const RELS=['本人','母亲','父亲','配偶','子女','其他'];
+const AV=['#1E6A72','#B4613E','#4F63B0','#86569F','#3F8A5C','#9A7A2E'];
+const POS=/^(±|\+{1,4}|阳性|弱阳性)$/;
+
+/* ───────── 示例数据（日期按今天推算） ───────── */
+function seedMom(){
+ const adm=addDays(TODAY,-40),dis=addDays(TODAY,-33);
+ const ld=[addDays(TODAY,-200),adm,dis,addDays(TODAY,-10)];
+ const V={wbc:[5.6,12.8,6.9,5.9],neut:[3.2,9.6,4.1,3.5],hgb:[128,122,119,124],plt:[230,260,280,240],alt:[22,35,30,24],crea:[64,70,66,63]};
+ const labs=ld.map((date,i)=>({id:uid(),date,values:Object.fromEntries(Object.keys(V).map(k=>[k,V[k][i]]))}));
+ labs[0].values.tsh=2.1;
+ labs.push({id:uid(),date:addDays(TODAY,-20),values:{tsh:2.4}});
+ const img=[
+  {id:uid(),date:addDays(TODAY,-200),type:'B超',part:'甲状腺',size:[8,6],birads:'TI-RADS 3',text:'甲状腺右叶低回声结节，边界清楚（示例）。'},
+  {id:uid(),date:adm,type:'CT',part:'胸部',size:null,birads:'',text:'右下肺炎症（示例）。'},
+  {id:uid(),date:addDays(TODAY,-20),type:'B超',part:'甲状腺',size:[8,6],birads:'TI-RADS 3',text:'甲状腺右叶结节，与前次比较大小相仿（示例）。'}
+ ];
+ const docs=[];const mk=o=>docs.push({id:uid(),hosp:'示例医院',pages:1,items:[],...o});
+ const row=(l,k)=>{const i=IK(k);return [i.n,l.values[k],i.u,`${i.lo}–${i.hi}`,k]};
+ labs.forEach(l=>{
+  if(l.values.wbc!=null)mk({date:l.date,cat:'血常规',title:'血常规',lab:l.id,items:['wbc','neut','hgb','plt'].map(k=>row(l,k))});
+  if(l.values.alt!=null)mk({date:l.date,cat:'肝肾功能',title:'肝肾功能',lab:l.id,items:['alt','crea'].map(k=>row(l,k))});
+  if(l.values.tsh!=null)mk({date:l.date,cat:'甲状腺功能',title:'甲状腺功能',lab:l.id,items:[row(l,'tsh')]});
+ });
+ img.forEach(r=>mk({date:r.date,cat:'影像',title:`${r.part}${r.type}`,pages:2,img:r.id,items:[['检查所见',r.text],...(r.size?[['大小',r.size.join(' × ')+' mm']]:[]),...(r.birads?[['分级',r.birads]]:[])]}));
+ mk({date:adm,cat:'病历',title:'入院记录（肺炎）',items:[['入院诊断','见原病历（示例）'],['入院时间',md(adm)]]});
+ mk({date:dis,cat:'出院小结',title:'出院小结（肺炎）',pages:2,items:[['住院时间',`${md(adm)}至${md(dis)}`],['出院医嘱','按时吃药，一个月左右复查胸部CT（示例）']]});
+ mk({date:dis,cat:'药单医嘱',title:'出院带药',items:[['说明','按医嘱服用（示例）']]});
+ mk({date:dis,cat:'费用票据',title:'住院收费票据（肺炎）',items:[['西药费','2,460.00'],['检查费','1,380.00'],['治疗费','960.00'],['床位费','420.00'],['合计','5,220.00']]});
+ mk({date:addDays(TODAY,-20),cat:'费用票据',title:'门诊收费票据（甲状腺B超）',items:[['彩超检查','220.00'],['合计','220.00']]});
+ mk({date:ld[0],cat:'尿常规',title:'尿常规',items:[['尿蛋白','阴性'],['尿隐血','阴性'],['尿白细胞','阴性'],['尿糖','阴性']]});
+ const rem=[
+  {id:uid(),type:'吃药',title:'去社区医院拿降压药',date:addDays(TODAY,3),time:'09:30',note:'带医保卡',done:false},
+  {id:uid(),type:'复查',title:'复查胸部CT',date:addDays(TODAY,11),time:'09:00',note:'带上出院小结',done:false},
+  {id:uid(),type:'复查',title:'呼吸内科门诊复诊',date:addDays(TODAY,14),time:'10:00',note:'带上CT片子和报告',done:false},
+  {id:uid(),type:'复查',title:'甲状腺B超复查',date:addDays(TODAY,160),time:'14:00',note:'',done:false},
+  {id:uid(),type:'入院',title:'办理住院',date:adm,time:'10:00',note:'',done:true},
+  {id:uid(),type:'抽血',title:'复查血常规',date:ld[3],time:'08:00',note:'',done:true}
+ ];
+ const notes=[[-30,'18:20','出院回家了，咳嗽少了很多。',36.8],[-25,'19:10','楼下走了二十分钟，有点喘。',null],[-12,'21:30','晚上睡得比住院时好。',null],[-3,'09:15','想问医生：降压药要不要换到晚上吃？',36.6]]
+  .map(r=>({id:uid(),date:addDays(TODAY,r[0]),time:r[1],text:r[2],temp:r[3]}));
+ const visits=[{id:uid(),date:ld[3],hosp:'示例医院',dept:'呼吸内科',dur:610,marks:[60],
+  lines:[['医生',20,'血常规看了，白细胞已经正常了。'],['医生',60,'肺炎恢复得不错，药再吃完这一盒就可以停。'],['患者',110,'走快了还是有点喘。'],['医生',140,'刚好不久，慢慢加量，先每天走二十分钟。'],['医生',200,'三周后复查一下胸部CT，做完带片子来门诊。'],['医生',260,'要是又发烧、咳得厉害，就早点来。']],
+  sum:{judge:['白细胞已经正常，肺炎恢复得不错。'],meds:['药再吃完这一盒就可以停。'],care:['慢慢加活动量，先每天走二十分钟。','又发烧、咳得厉害，要早点来医院。']},
+  todos:[{text:'三周后复查胸部CT，做完带片子来门诊',date:addDays(TODAY,11),type:'复查',key:'CT',title:'复查胸部CT'},{text:'每天记一下走路喘不喘',daily:true}]}];
+ const latest=c=>docs.filter(d=>d.cat===c).sort((a,b)=>b.date.localeCompare(a.date))[0];
+ return {labs,img,rem,notes,docs,visits,
+  meds:['降压药：每天早上一次（示例）','止咳药：咳嗽时按说明吃（示例）'],
+  qs:[{t:'降压药要不要换到晚上吃？',done:false},{t:'肺炎好了以后要打疫苗吗？',done:false}],
+  pack:[docs.find(d=>d.title==='胸部CT'),latest('血常规'),latest('出院小结')].filter(Boolean).map(d=>d.id),
+  claims:[]};
+}
+
+function emptyData(){return {labs:[],img:[],rem:[],notes:[],docs:[],visits:[],meds:[],qs:[],pack:[],claims:[]}}
+function seedDad(){
+ const dates=[addDays(TODAY,-125),addDays(TODAY,-64),addDays(TODAY,-5)];
+ const V={glu:[7.8,7.2,6.6],hba1c:[7.4,7.0,6.7],tc:[5.8,5.5,5.1],ua:[452,431,410]};
+ const labs=dates.map((date,i)=>({id:uid(),date,values:{glu:V.glu[i],hba1c:V.hba1c[i],tc:V.tc[i],ua:V.ua[i]}}));
+ const docs=[];const mk=o=>docs.push({id:uid(),hosp:'示例医院',pages:1,items:[],...o});
+ const row=(l,k)=>{const i=IK(k);return [i.n,l.values[k],i.u,`${i.lo}–${i.hi}`,k]};
+ labs.forEach(l=>mk({date:l.date,cat:'血糖血脂',title:'血糖血脂和尿酸',lab:l.id,items:['glu','hba1c','tc','ua'].map(k=>row(l,k))}));
+ mk({date:dates[2],cat:'其他',title:'心电图',items:[['结论','窦性心律，大致正常（示例）']]});
+ mk({date:dates[2],cat:'病历',title:'内分泌科门诊病历',items:[['诊断','见原病历（示例）'],['医嘱','继续按时吃药，三个月后复查']]});
+ mk({date:dates[2],cat:'费用票据',title:'门诊收费票据',items:[['检验费','186.00'],['心电图','45.00'],['诊查费','25.00'],['合计','256.00']]});
+ const start=addDays(TODAY,-9);
+ const rem=Array.from({length:8},(_,i)=>{const d=addDays(start,3*i);return {id:uid(),type:'治疗',course:'康复理疗',title:`第${i+1}次康复理疗`,date:d,time:'15:00',note:'社区医院理疗室',done:du(d)<0}});
+ rem.push(
+  {id:uid(),type:'吃药',title:'去社区医院拿药',date:addDays(TODAY,6),time:'09:30',note:'带医保卡',done:false},
+  {id:uid(),type:'抽血',title:'空腹抽血查糖化血红蛋白',date:addDays(TODAY,85),time:'08:00',note:'前一晚十点后别吃东西',done:false},
+  {id:uid(),type:'复查',title:'内分泌科门诊复诊',date:addDays(TODAY,88),time:'09:00',note:'带上化验单',done:false}
+ );
+ const notes=[{id:uid(),date:addDays(TODAY,-6),time:'19:30',text:'爸爸说最近晚上起夜少了。',temp:null},{id:uid(),date:addDays(TODAY,-2),time:'08:10',text:'早上自己量了血压，135/85。',temp:null}];
+ const visits=[{id:uid(),date:dates[2],hosp:'示例医院',dept:'内分泌科',dur:520,marks:[],
+  lines:[['医生',15,'这次空腹血糖6.6，比上次低一些。'],['医生',60,'降糖药按原来的吃，不用改。'],['患者',95,'甜的还能吃吗？'],['医生',110,'少吃，水果一天一个拳头大小就够。每天走路半小时。'],['医生',160,'三个月后再来查糖化血红蛋白。']],
+  sum:{judge:['空腹血糖比上次低一些。'],meds:['降糖药按原来的吃，不用改。'],care:['少吃甜的，水果每天一个拳头大小。','每天走路半小时。']},
+  todos:[{text:'三个月后抽血查糖化血红蛋白',date:addDays(TODAY,85),type:'抽血',key:'糖化',title:'空腹抽血查糖化血红蛋白'}]}];
+ return {...emptyData(),labs,rem,notes,docs,visits,
+  meds:['降糖药：早晚各一次（示例）','降压药：每天早上一次（示例）'],
+  qs:[{t:'血糖饭后多少算正常？',done:false}],
+  pack:[docs.filter(d=>d.cat==='血糖血脂').sort((a,b)=>b.date.localeCompare(a.date))[0].id]};
+}
+function seedMe(){
+ return {...emptyData(),docs:[{id:uid(),hosp:'示例体检中心',pages:2,date:addDays(TODAY,-40),cat:'其他',title:'年度体检报告',items:[['总体结论','详见原报告（示例）']]}]};
+}
+function seed(){
+ return {
+  members:[{id:'m1',name:'我',rel:'本人',chemo:false,color:AV[0]},{id:'m2',name:'妈妈',rel:'母亲',chemo:false,color:AV[1]},{id:'m3',name:'爸爸',rel:'父亲',chemo:false,color:AV[2]}],
+  cur:'m2',
+  data:{m1:seedMe(),m2:seedMom(),m3:seedDad()},
+  shares:[{id:uid(),name:'姐姐',who:'m2',perm:'help',status:'joined'}],
+  set:{big:false,notifyFamily:true,remindFamily:true,plan:'family',until:addDays(TODAY,300)}
+ };
+}
+function M(){if(S.set&&S.set.plan==='free')return S.members.find(m=>m.rel==='本人')||S.members[0];return S.members.find(m=>m.id===S.cur)||S.members[0]}
+function D(){const m=M();if(!S.data[m.id])S.data[m.id]=emptyData();return S.data[m.id]}
+function avatar(m){return `<span class="av" style="background:${m.color}">${esc(m.name.slice(-1))}</span>`}
+function memberBar(withAll){
+ if(S.set.plan==='free'){const me=M();return `<div class="mbar"><button class="mchip on">${avatar(me)}<span>${esc(me.name)}</span></button><button class="mchip add" onclick="openMember()" aria-label="添加家人">＋</button></div>`}
+ return `<div class="mbar" role="tablist" aria-label="看谁的资料">${S.members.map(m=>`<button class="mchip ${m.id===S.cur&&!(withAll&&ui.planAll)?'on':''}" onclick="switchMember('${m.id}')" role="tab">${avatar(m)}<span>${esc(m.name)}</span></button>`).join('')}${withAll?`<button class="mchip ${ui.planAll?'on':''}" onclick="ui.planAll=true;render()" role="tab"><span class="av all">全</span><span>全家</span></button>`:''}<button class="mchip add" onclick="openMember()" aria-label="添加家人">＋</button></div>`;
+}
+function switchMember(id){const changed=S.cur!==id||ui.planAll;S.cur=id;ui.planAll=false;ui.stack=[];ui.claim=null;save();render();if(changed)toast('现在看的是：'+M().name)}
+function journalAsk(){return M().rel==='本人'?'今天想记点什么？':`替${M().name}记点什么？`}
+
+function load(){try{const s=localStorage.getItem(KEY);return s?JSON.parse(s):null}catch(e){return null}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){return false}}
+let S=load()||seed();
+if(!S.members)S=seed();
+const ui={planAll:false,claim:null,tab:'today',stack:[],quote:0,docQ:'',docCat:'全部',cmp:null,week:addDays(monday(TODAY),-7),flow:null,newDoc:null,rec:null};
+function applySet(){document.documentElement.toggleAttribute('data-big',!!S.set.big)}
+applySet();
+
+/* ───────── 框架 ───────── */
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),2000)}
+function sheet(h){$('#sheet').innerHTML=h;$('#ov').classList.add('open')}
+function closeSheet(){$('#ov').classList.remove('open')}
+function layer(h,cls){const l=$('#layer');l.className='layer open'+(cls?' '+cls:'');l.innerHTML=h}
+function closeLayer(){const l=$('#layer');l.className='layer';l.innerHTML=''}
+function go(t){ui.tab=t;ui.stack=[];render();window.scrollTo(0,0)}
+function push(n,arg){ui.page=0;ui.stack.push({n,arg});render();window.scrollTo(0,0)}
+function back(){ui.stack.pop();render();window.scrollTo(0,0)}
+function backBtn(label){return `<button class="back" onclick="back()">‹ ${label}</button>`}
+const PAGES={pro:pPro,doc:pDoc,trend:pTrend,cmp:pCmp,prep:pPrep,note:pNote,week:pWeek,done:pDone,members:pMembers,share:pShare,promise:pPromise,claim:pClaim};
+function render(){
+ const top=ui.stack.at(-1);
+ $('#app').innerHTML=top?PAGES[top.n](top.arg):{today:vToday,docs:vDocs,visit:vVisit,plan:vPlan}[ui.tab]();
+ document.querySelectorAll('nav .tab').forEach(b=>b.classList.toggle('on',b.dataset.t===ui.tab));
+}
+function confirmTap(btn,fn){if(btn.dataset.armed){fn();return}btn.dataset.armed=1;const t=btn.textContent;btn.textContent='再点一次确认';setTimeout(()=>{if(btn.isConnected){delete btn.dataset.armed;btn.textContent=t}},3000)}
+
+/* ───────── 今天 ───────── */
+function rainbow(){return `<svg viewBox="0 0 120 64" aria-hidden="true">${RB.map((c,i)=>`<path d="M${8+i*7} 64 A${52-i*7} ${52-i*7} 0 0 1 ${112-i*7} 64" fill="none" stroke="${c}" stroke-width="6" stroke-linecap="round"/>`).join('')}</svg>`}
+function upcoming(){return D().rem.filter(r=>!r.done&&du(r.date)>=0).sort(byDT)}
+function vToday(){
+ const hr=new Date().getHours();
+ const greet=hr<11?'早上好':hr<14?'中午好':hr<18?'下午好':'晚上好';
+ const ci=(Math.floor(T0.getTime()/864e5)+ui.quote)%CARDS.length;
+ let h=memberBar()+`<header class="top"><div><p class="date">${mdw(TODAY)}</p><h1>${greet}</h1></div><button class="iconbtn" onclick="openSettings()" aria-label="设置">${ICON.gear}</button></header>`;
+ h+=`<button class="quote" onclick="ui.quote++;render()" aria-label="换一句">${rainbow()}<p>${CARDS[ci]}</p></button>`;
+ const nx=upcoming()[0];
+ if(nx){const n=du(nx.date);
+  h+=`<button class="hero" onclick="openRem('${nx.id}')"><span class="left">${n===0?'今天':n===1?'明天':n===2?'后天':`${n}<small>天后</small>`}</span><span class="ttl">${esc(nx.title)}</span><span class="when">${mdw(nx.date)} ${clock(nx.time)}</span>${nx.note?`<span class="note">${esc(nx.note)}</span>`:''}</button>`;
+ }else h+=`<section class="card"><h3>最近没有安排</h3><button class="btn sec" onclick="openPlanForm()">加一个日程</button></section>`;
+ const tn=D().notes.filter(x=>x.date===TODAY).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+ h+=`<section class="card"><h3>${journalAsk()}</h3>`;
+ h+=tn.length?tn.map(n=>`<button class="jrow" onclick="openJournal('${n.id}')"><span class="jt">${esc(n.time||'')}</span>${esc(n.text||'')}${n.temp!=null?`<span class="jt">体温 ${n.temp}℃</span>`:''}</button>`).join(''):`<p class="muted sm" style="margin-top:4px">想到什么就写什么，也可以直接说。</p>`;
+ h+=`<button class="btn" onclick="openJournal()">${tn.length?'再记一笔':'写一写'}</button><button class="btn line" onclick="ui.week=monday(TODAY);push('week')">这周记下的</button></section>`;
+ h+=`<p class="foot">这里只帮你整理和提醒，不替代医生的判断。</p>`;
+ return h;
+}
+
+/* 记点什么：没有固定问题，想写什么写什么 */
+function openJournal(id){
+ const ex=id?D().notes.find(n=>n.id===id):null;
+ ui.jid=ex?ex.id:null;
+ layer(`<div class="lhd"><button class="back" onclick="closeLayer()">‹ 关闭</button><span class="muted">${mdw(ex?ex.date:TODAY)}</span><span style="width:52px"></span></div>
+ <div class="lbody"><p class="fq">${ex?'这一笔':journalAsk()}</p>
+ <div class="inwrap"><textarea id="jText" class="jtext" placeholder="想到什么就写什么。也可以点右边的话筒，直接说。">${esc(ex?ex.text:'')}</textarea>${micBtn()}</div>
+ <div class="fld" style="margin-top:22px"><label for="jTemp">量了体温的话，可以记一下</label><input id="jTemp" inputmode="decimal" placeholder="不填也可以" value="${ex&&ex.temp!=null?ex.temp:''}" style="max-width:220px"></div>
+ ${ex?`<button class="link danger" style="margin-top:18px" onclick="confirmTap(this,()=>delJournal('${ex.id}'))">删除这一笔</button>`:''}
+ </div><div class="lfoot"><button class="btn" onclick="saveJournal()">保存</button></div>`);
+}
+function saveJournal(){
+ const text=$('#jText').value.trim(),raw=$('#jTemp').value.trim(),t=parseFloat(raw);
+ if(raw&&(isNaN(t)||t<34||t>43)){toast('体温请填 34 到 43 之间的数字');return}
+ if(!text&&!raw){toast('还没有写内容');return}
+ const temp=isNaN(t)?null:t;
+ if(ui.jid){Object.assign(D().notes.find(n=>n.id===ui.jid),{text,temp})}
+ else{const now=new Date();D().notes.push({id:uid(),date:TODAY,time:String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'),text,temp})}
+ save();ui.jid=null;
+ closeLayer();render();toast('记下了');
+}
+function delJournal(id){D().notes=D().notes.filter(n=>n.id!==id);save();closeLayer();render();toast('已删除')}
+
+/* 这周记下的 */
+function pWeek(){
+ const ws=ui.week,we=addDays(ws,6),cur=monday(TODAY);
+ const rows=D().notes.filter(n=>n.date>=ws&&n.date<=we).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
+ const cday={};D().rem.filter(r=>r.course).forEach(r=>cday[r.date]=r.course);
+ let h=`${backBtn('返回')}<header class="top"><h1>这周记下的</h1></header>
+ <div class="card" style="display:flex;align-items:center;justify-content:space-between;padding:8px"><button class="iconbtn" style="background:var(--bg)" onclick="ui.week=addDays(ui.week,-7);render()" aria-label="上一周">‹</button><b>${md(ws)} 到 ${md(we)}</b><button class="iconbtn" style="background:var(--bg)" ${ws>=cur?'disabled':''} onclick="ui.week=addDays(ui.week,7);render()" aria-label="下一周">›</button></div>`;
+ if(!rows.length)return h+'<p class="empty">这一周还没有记东西。</p>';
+ const days=[...new Set(rows.map(r=>r.date))];
+ const temps=rows.map(r=>r.temp).filter(v=>v!=null),tmax=temps.length?Math.max(...temps):null;
+ h+=`<section class="card para"><p>这周记了 ${rows.length} 笔。</p>${tmax!=null?`<p>记过的体温里，最高 ${tmax}℃。</p>`:''}</section>`;
+ days.forEach(d=>{h+=`<h4 class="mh">${mdw(d)}${cday[d]?'，'+esc(cday[d])+'日':''}</h4><div class="group">${rows.filter(r=>r.date===d).map(r=>`<button class="row" onclick="openJournal('${r.id}')"><div class="main"><p>${esc(r.text||'（只记了体温）')}</p><p class="s">${esc(r.time||'')}${r.temp!=null?`，体温 ${r.temp}℃`:''}</p></div></button>`).join('')}</div>`});
+ h+=`<p class="foot">看病时点“给医生看”，最近记下的会一起带上。</p>`;
+ return h;
+}
+
+/* ───────── 报告 ───────── */
+function docThumb(d){
+ if(d.imgs&&d.imgs[0])return `<img class="thumb" src="${d.imgs[0]}" alt="">`;
+ if(d.pdf)return `<span class="thumb pdf">PDF</span>`;
+ return `<span class="thumb"><i></i><i></i><i></i></span>`;
+}
+function docMatch(d,q){if(!q)return true;q=q.toLowerCase().replace(/\s/g,'');return [d.title,d.cat,d.hosp,d.date,md(d.date),...(d.items||[]).flat()].some(x=>String(x??'').toLowerCase().replace(/\s/g,'').includes(q))}
+function docFlags(d){return (d.items||[]).filter(it=>{const v=String(it[1]??'');if(POS.test(v))return true;if(it[4]){return !!st(IK(it[4]),+it[1])}return false})}
+function docList(){
+ const list=D().docs.filter(d=>(ui.docCat==='全部'||d.cat===ui.docCat)&&docMatch(d,ui.docQ)).sort((a,b)=>b.date.localeCompare(a.date));
+ if(!list.length)return '<p class="empty">没有找到报告</p>';
+ const g={};list.forEach(d=>{const k=d.date.slice(0,7);(g[k]=g[k]||[]).push(d)});
+ return Object.keys(g).map(k=>`<h4 class="mh">${+k.slice(5,7)}月${+k.slice(0,4)!==T0.getFullYear()?' '+k.slice(0,4):''}</h4><div class="group">${g[k].map(d=>{const fl=docFlags(d).length;
+  return `<button class="row" onclick="push('doc','${d.id}')">${docThumb(d)}<div class="main"><p class="t">${esc(d.title)}</p><p class="s">${md(d.date)}${fl?`，<span class="hic">${fl} 项要留意</span>`:''}${D().pack.includes(d.id)?'，已放进就诊包':''}</p></div><span class="chev">›</span></button>`}).join('')}</div>`).join('');
+}
+function vDocs(){
+ const cats=['全部',...DOC_CATS.filter(c=>D().docs.some(d=>d.cat===c))];
+ let h=memberBar()+`<header class="top"><h1>报告</h1><span><button class="toplink" onclick="push('cmp')">化验对比</button><button class="toplink" style="margin-left:14px" onclick="push('claim')">理赔材料</button></span></header>`;
+ h+=`<div class="two" style="margin-bottom:6px"><input type="search" id="docQ" placeholder="找报告，比如 尿常规" value="${esc(ui.docQ)}" oninput="ui.docQ=this.value;$('#docList').innerHTML=docList()" aria-label="搜索报告" style="flex:1.6;background:var(--surface)">
+ <select onchange="ui.docCat=this.value;render()" aria-label="报告类型" style="background:var(--surface)">${cats.map(c=>`<option ${c===ui.docCat?'selected':''}>${c}</option>`).join('')}</select></div>`;
+ h+=`<div id="docList">${docList()}</div>`;
+ return h;
+}
+function paper(d,page){
+ page=page||0;
+ if(d.imgs&&d.imgs[page])return `<div class="paper img"><img src="${d.imgs[page]}" alt="${esc(d.title)} 第${page+1}页"></div>`;
+ if(d.pdf)return `<div class="paper" style="text-align:center;padding:30px"><b style="font-size:1.6rem;color:#B83C62">PDF</b><p>${esc(d.pdf)}</p><p class="pn">原型里不展开 PDF</p></div>`;
+ if(page>0)return `<div class="paper"><p class="ph">${esc(d.hosp||'示例医院')}</p><p class="pt">${esc(d.title)}（第${page+1}页）</p><div class="pimg">检查图像（示例）</div><p class="pn">示例报告</p></div>`;
+ if(d.cat==='费用票据')return `<div class="paper"><p class="ph">${esc(d.hosp||'示例医院')}</p><p class="pt">${esc(d.title)}</p><p class="pm">姓名：示例患者　　日期：${d.date}</p>
+ <table><thead><tr><th>项目</th><th style="text-align:right">金额（元）</th></tr></thead><tbody>${(d.items||[]).map(it=>`<tr><td>${esc(it[0])}</td><td style="text-align:right">${esc(it[1])}</td></tr>`).join('')}</tbody></table><p class="pn">示例票据</p></div>`;
+ return `<div class="paper"><p class="ph">${esc(d.hosp||'示例医院')}</p><p class="pt">${esc(d.title)}报告单</p><p class="pm">姓名：示例患者　　日期：${d.date}</p>
+ <table><thead><tr><th>项目</th><th>结果</th><th>单位</th><th>参考</th></tr></thead><tbody>${(d.items||[]).map(it=>{const v=String(it[1]??'');const pos=POS.test(v)||(it[4]&&st(IK(it[4]),+it[1]));return `<tr class="${pos?'pos':''}"><td>${esc(it[0])}</td><td>${esc(v)}</td><td>${esc(it[2]||'')}</td><td>${esc(it[3]||'')}</td></tr>`}).join('')}</tbody></table><p class="pn">示例报告</p></div>`;
+}
+function series(k){return [...D().labs].sort(byDate).filter(l=>l.values[k]!=null).map(l=>({date:l.date,v:+l.values[k]}))}
+function spark(pts,lo,hi){
+ if(pts.length<2)return '';
+ const W=96,H=32,vs=pts.map(p=>p.v);let y0=Math.min(...vs,lo??Infinity),y1=Math.max(...vs,hi??-Infinity);if(y1===y0){y1+=1;y0-=1}
+ const X=i=>3+i*(W-6)/(pts.length-1),Y=v=>3+(1-(v-y0)/(y1-y0))*(H-6);
+ const band=lo!=null&&hi!=null?`<rect x="0" y="${Y(hi)}" width="${W}" height="${Y(lo)-Y(hi)}" style="fill:var(--teal-soft)"/>`:'';
+ const last=pts.at(-1),lc=lo!=null&&(last.v<lo||last.v>hi)?'var(--rose)':'var(--teal)';
+ return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">${band}<polyline points="${pts.map((p,i)=>X(i).toFixed(1)+','+Y(p.v).toFixed(1)).join(' ')}" fill="none" style="stroke:var(--teal)" stroke-width="2"/><circle cx="${X(pts.length-1)}" cy="${Y(last.v)}" r="3.5" style="fill:${lc}"/></svg>`;
+}
+function plainSummary(d){
+ const fl=docFlags(d);
+ if(d.imgs||d.pdf)return '<p>原件已保存。数值识别后会自动放进对比。</p>';
+ if(d.cat==='费用票据'){const t=(d.items||[]).find(it=>it[0]==='合计');return `<p>${t?'合计 '+esc(t[1])+' 元。':'票据已保存。'}整理理赔材料时会用到。</p>`}
+ if(d.cat==='影像'){const r=D().img.find(x=>x.id===d.img);return `<p>${esc(r?r.text:'')}</p>`}
+ const nums=(d.items||[]).filter(it=>it[4]||POS.test(String(it[1]))||/阴性|阳性|±|\+/.test(String(it[1])));
+ if(!nums.length)return `<p>${esc((d.items[0]||[])[1]||'原件已保存')}</p>`;
+ if(!fl.length)return `<p>这份报告的 ${nums.length} 项，都在报告写的参考范围内。</p>`;
+ return fl.map(it=>{const i=it[4]?IK(it[4]):null;const s=i?st(i,+it[1]):'';return `<p class="${s==='lo'?'loc':'hic'}"><b>${esc(it[0])} ${esc(it[1])}</b>，${i?(s==='lo'?'低于':'高于')+`参考范围（${i.lo}–${i.hi}）`:'这一项不是阴性'}。</p>`}).join('')+'<p class="muted sm">具体什么意思，请问医生。</p>';
+}
+function pDoc(id){
+ const d=D().docs.find(x=>x.id===id);if(!d){ui.stack.pop();return vDocs()}
+ const page=ui.page||0,n=Math.max(1,d.imgs?d.imgs.length:(d.pages||1)),on=D().pack.includes(id);
+ let h=`${backBtn('报告')}<header class="top"><div><p class="date">${mdw(d.date)}，${esc(d.hosp||'')}</p><h1>${esc(d.title)}</h1></div></header>`;
+ h+=`<section class="card para">${plainSummary(d)}</section>`;
+ const ks=(d.items||[]).filter(it=>it[4]);
+ if(ks.length)h+=`<h4 class="mh">和以前比</h4><div class="group">${ks.map(it=>{const i=IK(it[4]),pts=series(i.k),s=st(i,+it[1]);return `<button class="row" onclick="push('trend','${i.k}')"><div class="main"><p class="t">${i.n}</p><p class="s">${pts.length} 次记录</p></div>${spark(pts,i.lo,i.hi)}<span class="val ${s==='hi'?'hic':s==='lo'?'loc':''}">${fv(it[1])}</span><span class="chev">›</span></button>`}).join('')}</div>`;
+ if(d.cat==='影像'){
+  const cimg=D().img.find(x=>x.id===d.img);const ms=D().img.filter(r=>r.size&&cimg&&r.part===cimg.part&&r.type===cimg.type).sort(byDate);
+  if(ms.length>=2){const pts=ms.map(r=>({date:r.date,v:Math.max(...r.size)}));const i=ms.findIndex(r=>r.id===d.img);
+   h+=`<h4 class="mh">和以前比</h4><section class="card"><div class="trow"><div style="flex:1"><p class="t" style="font-weight:600">最大径</p><p class="muted sm">${ms.map(r=>Math.max(...r.size)).join(' → ')} mm</p></div>${spark(pts)}</div>${i>0?`<p style="margin-top:10px">比上次（${md(ms[i-1].date)}）${Math.max(...ms[i-1].size)===Math.max(...ms[i].size)?'大小没有变化，都是 '+Math.max(...ms[i].size)+' mm':Math.max(...ms[i-1].size)+' mm 变为 '+Math.max(...ms[i].size)+' mm'}。</p>`:''}</section>`}
+ }
+ h+=`<h4 class="mh">原件</h4>${paper(d,page)}`;
+ if(n>1)h+=`<div class="two" style="margin-top:10px;align-items:center"><button class="btn line" style="margin:0" ${page<=0?'disabled':''} onclick="ui.page=${page-1};render()">上一页</button><span style="flex:.5;text-align:center" class="muted">${page+1} / ${n}</span><button class="btn line" style="margin:0" ${page>=n-1?'disabled':''} onclick="ui.page=${page+1};render()">下一页</button></div>`;
+ h+=`<button class="btn ${on?'line':'sec'}" onclick="togglePack('${id}')">${on?'从就诊包拿出来':'放进就诊包，看病时给医生看'}</button>`;
+ h+=`<button class="link danger" style="margin-top:10px" onclick="confirmTap(this,()=>delDoc('${id}'))">删除这份报告</button>`;
+ return h;
+}
+function togglePack(id){const i=D().pack.indexOf(id);if(i>=0){D().pack.splice(i,1);toast('已从就诊包拿出')}else{D().pack.push(id);toast('已放进就诊包')}save();render()}
+function delDoc(id){D().docs=D().docs.filter(d=>d.id!==id);D().pack=D().pack.filter(x=>x!==id);save();back();toast('报告已删除')}
+
+function chart(pts,lo,hi){
+ if(!pts.length)return '<p class="empty">还没有数据</p>';
+ const W=340,H=200,pl=36,pr=18,pt=26,pb=26;
+ const ts=pts.map(p=>toD(p.date).getTime());let t0=Math.min(...ts),t1=Math.max(...ts);if(t0===t1){t0-=864e5*10;t1+=864e5*10}
+ const vs=pts.map(p=>p.v);let y0=Math.min(...vs,lo??Infinity),y1=Math.max(...vs,hi??-Infinity);const pad=(y1-y0)*.18||1;y0=Math.max(0,y0-pad);y1+=pad;
+ const X=t=>pl+(t-t0)/(t1-t0)*(W-pl-pr),Y=v=>pt+(1-(v-y0)/(y1-y0))*(H-pt-pb);
+ let g='';
+ if(lo!=null&&hi!=null){g+=`<rect x="${pl}" y="${Y(hi)}" width="${W-pl-pr}" height="${Y(lo)-Y(hi)}" style="fill:var(--teal-soft)"/><text x="${pl-6}" y="${Y(hi)+4}" text-anchor="end" font-size="11" style="fill:var(--muted)">${hi}</text><text x="${pl-6}" y="${Y(lo)+4}" text-anchor="end" font-size="11" style="fill:var(--muted)">${lo}</text>`}
+ g+=`<polyline points="${pts.map((p,i)=>X(ts[i]).toFixed(1)+','+Y(p.v).toFixed(1)).join(' ')}" fill="none" style="stroke:var(--teal)" stroke-width="2.4" stroke-linejoin="round"/>`;
+ pts.forEach((p,i)=>{const s=lo!=null?(p.v>hi?'hi':p.v<lo?'lo':''):'';const c=s==='hi'?'var(--rose)':s==='lo'?'var(--blue)':'var(--teal)';const x=X(ts[i]),y=Y(p.v);
+  g+=`<circle cx="${x}" cy="${y}" r="5" style="fill:var(--surface);stroke:${c}" stroke-width="2.6"/><text x="${x}" y="${y-11}" text-anchor="middle" font-size="12" font-weight="700" style="fill:${c}">${fv(p.v)}</text><text x="${x}" y="${H-6}" text-anchor="middle" font-size="11" style="fill:var(--muted)">${toD(p.date).getMonth()+1}/${toD(p.date).getDate()}</text>`});
+ return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="变化图">${g}</svg>`;
+}
+function pTrend(k){
+ const i=IK(k),pts=series(k),last=pts.at(-1),prev=pts.at(-2),s=last?st(i,last.v):'';
+ let h=`${backBtn('返回')}<header class="top"><div><p class="date">参考范围 ${i.lo}–${i.hi} ${i.u}</p><h1>${i.n}</h1></div></header>`;
+ h+=`<section class="card">${last?`<p style="font-size:2.2rem;font-weight:700" class="${s==='hi'?'hic':s==='lo'?'loc':''}">${fv(last.v)} <span class="muted" style="font-size:.95rem;font-weight:400">${md(last.date)}</span></p>`:''}
+ ${prev?`<p class="muted">上次 ${fv(prev.v)}（${md(prev.date)}），${last.v>prev.v?'这次高一些':last.v<prev.v?'这次低一些':'一样'}</p>`:''}
+ ${chart(pts,i.lo,i.hi)}<p class="muted sm">浅色带是参考范围。按实际日期排开。</p></section>`;
+ return h;
+}
+function pCmp(){
+ const labs=[...D().labs].sort(byDate);
+ if(!ui.cmp||ui.cmpM!==S.cur){ui.cmp=labs.slice(-3).map(l=>l.id);ui.cmpM=S.cur}
+ const cols=labs.filter(l=>ui.cmp.includes(l.id));
+ let h=`${backBtn('报告')}<header class="top"><h1>化验对比</h1></header><p class="muted" style="margin:-8px 2px 12px">选几次化验并排看，最后一列是变化。</p>
+ <div class="pills" style="margin-bottom:14px">${labs.map(l=>`<button class="pill ${ui.cmp.includes(l.id)?'on':''}" onclick="togCmp('${l.id}')">${md(l.date)}</button>`).join('')}</div>`;
+ if(!cols.length)return h+'<p class="empty">至少选一次</p>';
+ h+=`<section class="card"><div class="tw"><table class="cmp"><thead><tr><th></th>${cols.map(l=>`<th>${toD(l.date).getMonth()+1}/${toD(l.date).getDate()}</th>`).join('')}${cols.length>1?'<th>变化</th>':''}</tr></thead><tbody>${IND.filter(i=>cols.some(l=>l.values[i.k]!=null)).map(i=>{const a=cols[0].values[i.k],b=cols.at(-1).values[i.k],d=(a==null||b==null)?null:+(b-a).toFixed(2);
+  return `<tr><th>${i.n}</th>${cols.map(l=>{const v=l.values[i.k],s=st(i,v);return `<td class="${s}">${fv(v)}${s==='hi'?'↑':s==='lo'?'↓':''}</td>`}).join('')}${cols.length>1?`<td class="muted">${d==null?'':(d>0?'+':'')+d}</td>`:''}</tr>`}).join('')}</tbody></table></div></section>`;
+ return h;
+}
+function togCmp(id){if(ui.cmp.includes(id)){if(ui.cmp.length>1)ui.cmp=ui.cmp.filter(x=>x!==id)}else ui.cmp.push(id);render()}
+
+/* 拍报告：拍完只问一句“对不对” */
+function openShoot(){
+ ui.newDoc={imgs:[],pdf:null};
+ sheet(`<div class="sh-h"><h2>拍报告</h2><button class="x" onclick="closeSheet()" aria-label="关闭">×</button></div>
+ <label class="big"><span class="bi">${ICON.cam}</span><span>拍照<small>化验单、片子报告、出院小结都可以</small></span><input type="file" accept="image/*" capture="environment" multiple onchange="shootFiles(this.files)"></label>
+ <label class="big"><span class="bi">${ICON.file}</span><span>从相册或文件里选<small>截图、医院公众号下载的 PDF</small></span><input type="file" accept="image/*,application/pdf" multiple onchange="shootFiles(this.files)"></label>
+ <p class="quota">${isPro()?'家庭版：识别不限次数':`免费版：每月可识别 ${FREE.ocr} 份`}</p><button class="link" onclick="shootFiles(null)">没有报告在手边？用示例试一下</button><div id="shot"></div>`);
+}
+function shrink(file){return new Promise((res,rej)=>{const r=new FileReader();r.onerror=rej;r.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{const k=Math.min(1,1000/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.6))};im.src=r.result};r.readAsDataURL(file)})}
+async function shootFiles(files){
+ const box=$('#shot');if(!box)return;
+ box.innerHTML='<div class="spin"><i></i>正在读取…</div>';
+ const imgs=[];let pdf=null;
+ if(files){for(const f of files){if(f.type==='application/pdf')pdf=f.name;else if(f.type.startsWith('image/')){try{imgs.push(await shrink(f))}catch(e){}}}}
+ ui.newDoc={imgs,pdf};
+ const pic=imgs[0]?`<img class="ocrimg" src="${imgs[0]}" alt="刚拍的报告">`:'';
+ box.innerHTML=`${pic}<div class="spin"><i></i>正在认是什么报告…</div>`;
+ setTimeout(()=>{
+  if(!$('#shot'))return;
+  const cat=pdf?'影像':['血常规','尿常规','肿瘤标志物'][Math.floor(Math.random()*3)];
+  ui.newDoc.cat=cat;ui.newDoc.date=TODAY;ui.newDoc.hosp='示例医院';
+  box.innerHTML=`${pic}<div class="confirm"><p class="muted sm">认出来是</p><p class="what">${md(TODAY)}，示例医院的${cat}</p><p class="muted sm">原型演示，识别结果是模拟的</p>
+  <div class="two" style="margin-top:12px"><button class="btn line" style="margin:0" onclick="shootEdit()">改一下</button><button class="btn" style="margin:0" onclick="shootSave()">对，保存</button></div></div>`;
+ },1200);
+}
+function shootEdit(){
+ const n=ui.newDoc;
+ $('#shot').innerHTML=`<div class="fld"><label>什么报告</label><div class="pills">${DOC_CATS.map(c=>`<button class="pill ${c===n.cat?'on':''}" onclick="ui.newDoc.cat='${c}';shootEdit()">${c}</button>`).join('')}</div></div>
+ <div class="fld"><label for="nd">哪天检查的</label><input type="date" id="nd" value="${n.date}" onchange="ui.newDoc.date=this.value"></div>
+ <div class="fld"><label for="nh">哪家医院</label><input id="nh" value="${esc(n.hosp)}" oninput="ui.newDoc.hosp=this.value"></div>
+ <button class="btn" onclick="shootSave()">保存</button>`;
+}
+function demoItems(cat){return ({'血常规':[['白细胞','4.6','×10⁹/L','3.5–9.5','wbc'],['中性粒细胞','2.8','×10⁹/L','1.8–6.3','neut'],['血红蛋白','116','g/L','115–150','hgb'],['血小板','198','×10⁹/L','125–350','plt']],'尿常规':[['尿蛋白','阴性'],['尿隐血','阴性'],['尿白细胞','阴性'],['尿糖','阴性']],'肿瘤标志物':[['癌胚抗原','2.3','ng/mL','0–5','cea'],['糖类抗原15-3','16.9','U/mL','0–25','ca153']]})[cat]||[['说明','示例报告']]}
+function shootSave(){
+ const n=ui.newDoc;if(!n.date){toast('请选检查日期');return}
+ const d={id:uid(),date:n.date,cat:n.cat,title:n.cat,hosp:n.hosp,pages:Math.max(1,n.imgs.length),items:[]};
+ if(n.imgs.length)d.imgs=n.imgs;if(n.pdf)d.pdf=n.pdf;
+ if(!d.imgs&&!d.pdf){d.items=demoItems(n.cat);
+  if(LAB_CATS.includes(n.cat)&&d.items[0][4]){const ex=D().labs.find(l=>l.date===n.date);const lab=ex||{id:uid(),date:n.date,values:{}};d.items.forEach(it=>{if(it[4])lab.values[it[4]]=+it[1]});if(!ex)D().labs.push(lab);d.lab=lab.id}}
+ D().docs.push(d);const ok=save();closeSheet();ui.tab='docs';ui.stack=[];ui.docQ='';ui.docCat='全部';render();
+ toast(ok?'已放进报告':'已保存。图片较大，原型只能在这次打开期间保留');
+}
+
+/* ───────── 就诊 ───────── */
+function nextVisit(){return D().rem.filter(r=>!r.done&&du(r.date)>=0&&(r.type==='复查'||/门诊|复诊/.test(r.title))).sort(byDT)[0]}
+function packDocs(){return D().pack.map(id=>D().docs.find(d=>d.id===id)).filter(Boolean).sort(byDate)}
+function findRem(t){if(t.remId){const r=D().rem.find(x=>x.id===t.remId);if(r)return r}if(!t.date||!t.key)return null;return D().rem.find(r=>r.date===t.date&&r.title.includes(t.key))||null}
+function fmtDur(s){return `${Math.floor(s/60)} 分钟`}
+function vVisit(){
+ const nv=nextVisit();
+ let h=memberBar()+`<header class="top"><h1>就诊</h1></header>`;
+ h+=`<section class="card"><p class="muted sm">下次看病</p><h3 style="font-size:1.25rem;margin-top:2px">${nv?`${mdw(nv.date)} ${clock(nv.time)}`:'还没有安排'}</h3>${nv?`<p>${esc(nv.title)}</p>`:''}
+ <button class="btn" onclick="openDoctor()">给医生看</button>
+ <button class="btn line" onclick="push('prep')">准备清单：报告 ${D().pack.length} 份，问题 ${D().qs.filter(q=>!q.done).length} 个</button></section>`;
+ h+=`<section class="card" style="display:flex;gap:16px;align-items:center"><button class="iconbtn" style="width:64px;height:64px;background:var(--rose);color:#fff" onclick="openRecStart()" aria-label="开始看病录音">${ICON.mic}</button><div><h3>看病录音</h3><p class="muted sm">录下医生说的话，自动整理成笔记</p><p class="quota">${isPro()?'家庭版：每月可整理 20 次':'家庭版功能'}</p></div></section>`;
+ const vs=[...D().visits].sort((a,b)=>b.date.localeCompare(a.date));
+ h+=`<h4 class="mh">以前的看病笔记</h4>`;
+ h+=vs.length?`<div class="group">${vs.map(v=>`<button class="row" onclick="push('note','${v.id}')"><div class="dateb"><b>${toD(v.date).getDate()}</b><span>${toD(v.date).getMonth()+1}月</span></div><div class="main"><p class="t">${esc(v.hosp)} ${esc(v.dept||'')}</p><p class="s">${esc(v.sum.judge[0]||'')}</p></div><span class="chev">›</span></button>`).join('')}</div>`:'<p class="empty">还没有看病笔记</p>';
+ return h;
+}
+function pPrep(){
+ const pk=packDocs();
+ let h=`${backBtn('就诊')}<header class="top"><h1>准备清单</h1></header>`;
+ h+=`<h4 class="mh">带给医生看的报告</h4><div class="group">${pk.length?pk.map(d=>`<div class="row"><div class="main" onclick="push('doc','${d.id}')" style="cursor:pointer"><p class="t">${esc(d.title)}</p><p class="s">${md(d.date)}</p></div><button class="link danger" onclick="togglePack('${d.id}')">拿出</button></div>`).join(''):'<p class="empty" style="padding:20px">还没有放报告</p>'}</div><button class="link" onclick="openPick()">＋ 从报告里挑</button>`;
+ h+=`<h4 class="mh">想问医生的问题</h4><div class="group">${D().qs.map((q,i)=>`<div class="row"><button class="ck ${q.done?'on':''}" onclick="D().qs[${i}].done=!D().qs[${i}].done;save();render()" aria-label="${q.done?'改回没问':'问过了'}"></button><div class="main"><p class="t" style="${q.done?'text-decoration:line-through;color:var(--muted)':''}">${esc(q.t)}</p></div><button class="link danger" onclick="D().qs.splice(${i},1);save();render()">删除</button></div>`).join('')||'<p class="empty" style="padding:20px">想到什么就记下来</p>'}</div>
+ <div class="inwrap"><input id="qIn" placeholder="记一个问题" style="background:var(--surface)" onkeydown="if(event.key==='Enter')addQ()">${micBtn()}</div><button class="btn sec" onclick="addQ()">记下</button>`;
+ h+=`<h4 class="mh">现在吃的药</h4><div class="group">${D().meds.map((m,i)=>`<div class="row"><div class="main"><p>${esc(m)}</p></div><button class="link danger" onclick="D().meds.splice(${i},1);save();render()">删除</button></div>`).join('')||'<p class="empty" style="padding:20px">还没有记</p>'}</div>
+ <div class="inwrap"><input id="mIn" placeholder="例如：降压药，每天早上一次" style="background:var(--surface)">${micBtn()}</div><button class="btn sec" onclick="addMed()">加上</button>`;
+ return h;
+}
+function addQ(){const v=$('#qIn').value.trim();if(!v)return;D().qs.push({t:v,done:false});save();render();toast('问题记下了')}
+function addMed(){const v=$('#mIn').value.trim();if(!v)return;D().meds.push(v);save();render()}
+function openPick(){
+ sheet(`<div class="sh-h"><h2>挑要带的报告</h2><button class="x" onclick="closeSheet()" aria-label="关闭">×</button></div>
+ <div class="group" style="background:var(--bg)">${[...D().docs].sort((a,b)=>b.date.localeCompare(a.date)).map(d=>`<label class="row" style="cursor:pointer"><input type="checkbox" style="width:24px;height:24px;flex:none" ${D().pack.includes(d.id)?'checked':''} onchange="togglePackQuiet('${d.id}')"><div class="main"><p class="t">${esc(d.title)}</p><p class="s">${md(d.date)}</p></div></label>`).join('')}</div>
+ <button class="btn" onclick="closeSheet();render()">好了</button>`);
+}
+function togglePackQuiet(id){const i=D().pack.indexOf(id);if(i>=0)D().pack.splice(i,1);else D().pack.push(id);save()}
+
+/* 给医生看：第一页是摘要，后面是报告 */
+function courseGroups(rem){const g={};rem.filter(r=>r.course).forEach(r=>(g[r.course]=g[r.course]||[]).push(r));Object.values(g).forEach(a=>a.sort(byDT));return g}
+function doctorSummary(){
+ const isD=r=>r.done||du(r.date)<0;
+ const cg=courseGroups(D().rem);
+ const L=[...D().labs].sort(byDate).at(-1),ab=L?IND.filter(i=>st(i,L.values[i.k])):[];
+ const from=addDays(TODAY,-13),ns=D().notes.filter(n=>n.date>=from&&n.date<=TODAY).sort((a,b)=>(b.date+(b.time||'')).localeCompare(a.date+(a.time||'')));
+ const tm=ns.map(n=>n.temp).filter(v=>v!=null),tmax=tm.length?Math.max(...tm):null;
+ const recent=ns.filter(n=>n.text).slice(0,4);
+ const lines=[
+  ...Object.entries(cg).map(([name,ch])=>{const nc=ch.find(r=>!isD(r));return [name,`已做 ${ch.filter(isD).length} 次，共 ${ch.length} 次${nc?`；下次 ${md(nc.date)}`:''}`]}),
+  ['最近化验',L?`${md(L.date)}：${ab.length?ab.map(i=>`${i.n} ${fv(L.values[i.k])}${st(i,L.values[i.k])==='hi'?'↑':'↓'}`).join('，'):'均在参考范围内'}`:'未记录'],
+  ['最近记下的',recent.length?recent.map(n=>`${md(n.date)}：${n.text}`).join('\n'):'无'],
+  ['最高体温',tmax!=null?`${tmax}℃（近两周记录）`:'未记录'],
+  ['在用的药',D().meds.join('；')||'未记录'],
+  ['想问的',D().qs.filter(q=>!q.done).map(q=>q.t).join('；')||'无']
+ ];
+ return `<div class="paper"><p class="ph">近况摘要：${esc(M().name)}</p><p class="pt">由家人和本人记录整理，仅供参考</p>${lines.map(([k,v])=>`<span class="sumline"><b>${esc(k)}</b>${esc(v).replace(/\n/g,'<br>')}</span>`).join('')}</div>`;
+}
+function demoVisitGeneral(dur,marks){
+ const d30=addDays(TODAY,30),k=dur<240?240/dur:1;
+ return {id:uid(),date:TODAY,hosp:'示例医院',dept:'内科',dur:Math.max(dur,240),demo:true,marks:marks.map(m=>Math.round(m*k)),
+  lines:[['医生',20,'这次的化验我看了，大部分指标比上次好一些。'],['医生',60,'药先按原来的吃，不用改。'],['患者',95,'最近晚上睡得不太好，要紧吗？'],['医生',120,'先注意作息，睡前少看手机。一直睡不好，下次再说。'],['医生',170,`${md(d30)}左右再来抽个血看看。`],['医生',220,'平时饮食清淡一点，每天走走路。']],
+  sum:{judge:['化验大部分比上次好一些。'],meds:['药按原来的吃，不用改。'],care:['饮食清淡，每天走走路。','睡前少看手机；一直睡不好，下次告诉医生。']},
+  todos:[{text:`${md(d30)}左右抽血复查`,date:d30,type:'抽血',key:'抽血',title:'抽血复查'},{text:'记一下每天睡得怎么样',daily:true}]};
+}
+function openDoctor(i){
+ i=i||0;const ds=packDocs(),n=ds.length+1;i=Math.max(0,Math.min(i,n-1));
+ const content=i===0?doctorSummary():paper(ds[i-1],0);
+ const title=i===0?'近况摘要：'+M().name:`${ds[i-1].title}，${md(ds[i-1].date)}`;
+ layer(`<div class="lhd"><span>${i+1} / ${n}　${esc(title)}</span><button class="x" onclick="closeLayer()" aria-label="关闭">×</button></div><div class="lbody">${content}</div>
+ <div class="lfoot"><button class="btn line" ${i===0?'disabled':''} onclick="openDoctor(${i-1})">上一页</button><button class="btn line" ${i===n-1?'disabled':''} onclick="openDoctor(${i+1})">下一页</button></div>`,'doctor');
+}
+
+/* 看病录音（原型为模拟） */
+function openRecStart(){
+ if(!isPro()){upsell('看病录音、自动整理成笔记，是家庭版的功能。');return}
+ sheet(`<div class="sh-h"><h2>看病录音</h2><button class="x" onclick="closeSheet()" aria-label="关闭">×</button></div>
+ <p style="margin-bottom:14px">录音前，请先问一句医生：“我录一下音，回去好记住，可以吗？”</p>
+ <button class="btn" onclick="startRec()">医生同意了，开始录音</button><p class="muted sm" style="margin-top:12px">原型不会真的录音，结束后用一段示例对话演示。</p>`);
+}
+function startRec(){
+ closeSheet();ui.rec={start:Date.now(),marks:[]};
+ layer(`<p style="color:var(--rose);font-weight:700">正在录音</p><p class="rt" id="recT">00:00</p><div class="wave" aria-hidden="true">${Array.from({length:24},(_,i)=>`<i style="animation-delay:${(i*137)%900}ms"></i>`).join('')}</div>
+ <p class="muted" id="recM">医生说到重要的地方，点一下“这句重要”</p><div class="rbtns"><button class="btn line" onclick="markRec()">这句重要</button><button class="btn recbtn" onclick="stopRec()">看完了</button></div>`,'rec');
+ ui.rec.timer=setInterval(()=>{const e=$('#recT');if(e&&ui.rec)e.textContent=mmss(Math.floor((Date.now()-ui.rec.start)/1000))},500);
+}
+function markRec(){const s=Math.floor((Date.now()-ui.rec.start)/1000);ui.rec.marks.push(s);$('#recM').textContent=`已标了 ${ui.rec.marks.length} 处`;toast('标好了')}
+function stopRec(){
+ clearInterval(ui.rec.timer);const dur=Math.max(Math.floor((Date.now()-ui.rec.start)/1000),1),marks=ui.rec.marks;
+ const steps=['把录音变成文字','分出医生和自己说的话','整理成笔记'];
+ layer(`<p style="font-weight:700">正在整理</p><ul class="plist">${steps.map((s,i)=>`<li id="ps${i}">${s}</li>`).join('')}</ul>`,'rec');
+ steps.forEach((_,i)=>setTimeout(()=>{const e=$('#ps'+i);if(e)e.classList.add('ok')},700*(i+1)));
+ setTimeout(()=>{const v=demoVisit(dur,marks);D().visits.push(v);save();ui.rec=null;closeLayer();ui.tab='visit';ui.stack=[{n:'note',arg:v.id}];render();window.scrollTo(0,0);toast('笔记整理好了，请看一下对不对')},700*steps.length+400);
+}
+function demoVisit(dur,marks){return demoVisitGeneral(dur,marks)}
+function pNote(id){
+ const v=D().visits.find(x=>x.id===id);if(!v){ui.stack.pop();return vVisit()}
+ const sec=(t,arr)=>`<section class="card para"><h3 style="margin-bottom:8px">${t}</h3>${arr.map(x=>`<p>${esc(x)}</p>`).join('')}</section>`;
+ let h=`${backBtn('就诊')}<header class="top"><div><p class="date">${mdw(v.date)}，${esc(v.hosp)} ${esc(v.dept||'')}</p><h1>看病笔记</h1></div></header>`;
+ h+=`<p class="aiw">这是 AI 整理的，可能有错。以医生说的和病历为准。</p>`;
+ h+=sec('医生怎么说',v.sum.judge)+sec('用药',v.sum.meds)+sec('要注意',v.sum.care);
+ h+=`<h4 class="mh">要做的事</h4><div class="group">${v.todos.map((t,i)=>{const r=findRem(t);
+  const act=t.daily?`<button class="link" onclick="openJournal()">去记一笔</button>`:r?`<span class="ok">已在日程里</span>`:`<button class="link" onclick="openTodo('${v.id}',${i})">加进日程</button>`;
+  return `<div class="row"><div class="main"><p>${esc(t.text)}</p></div>${act}</div>`}).join('')}</div>`;
+ const near=new Set(v.marks.map(m=>{let b=0,bd=1e9;v.lines.forEach((l,i)=>{const d=Math.abs(l[1]-m);if(d<bd){bd=d;b=i}});return b}));
+ h+=`<details class="card"><summary><span>看原来的对话</span><span class="muted sm">${v.lines.length} 段</span></summary>${v.lines.map((l,i)=>`<p class="ln ${near.has(i)?'mk':''}"><span>${l[0]} ${mmss(l[1])}${near.has(i)?'　你标的重点':''}</span>${esc(l[2])}</p>`).join('')}</details>`;
+ h+=`<p class="foot">录音变成文字后已删除，只留下文字。</p><button class="link danger" onclick="confirmTap(this,()=>delVisit('${v.id}'))">删除这条笔记</button>`;
+ return h;
+}
+function openTodo(vid,i){
+ const t=D().visits.find(x=>x.id===vid).todos[i];
+ openPlanForm({type:t.type,title:t.title,date:t.date,time:'09:00',note:'看病时医生交代的'},()=>{const r=D().rem.at(-1);t.remId=r.id});
+}
+function delVisit(id){D().visits=D().visits.filter(v=>v.id!==id);save();back();toast('笔记已删除')}
+
+/* ───────── 日程 ───────── */
+function remRow(r,mid){
+ const late=!r.done&&du(r.date)<0,mem=mid?S.members.find(m=>m.id===mid):null;
+ const open=mid?`switchMember('${mid}');ui.tab='plan';render()`:`openRem('${r.id}')`;
+ return `<div class="row"><div class="dateb"><b>${toD(r.date).getDate()}</b><span>${wkd(r.date)}</span></div><div class="main" onclick="${open}" style="cursor:pointer"><p class="t">${mem?`<span class="who" style="background:${mem.color}">${esc(mem.name)}</span>`:''}${esc(r.title)}</p><p class="s ${late?'hic':''}">${late?'已过日期，':(du(r.date)<=2&&!r.done?daysText(du(r.date))+'，':'')}${clock(r.time)||'全天'}${r.note?'，'+esc(r.note):''}</p></div><button class="ck ${r.done?'on':''}" onclick="togDone('${r.id}'${mid?`,'${mid}'`:''})" aria-label="${r.done?'改回没做':'做完了'}"></button></div>`;
+}
+function courseCard(name,ch){
+ const isD=r=>r.done||du(r.date)<0,ni=ch.findIndex(r=>!isD(r));
+ const track=ch.length<=10?`<ol class="track" style="grid-template-columns:repeat(${ch.length},1fr)">${ch.map((r,i)=>`<li class="${isD(r)?'d':i===ni?'n':''}"><i></i><b>${i+1}</b>${toD(r.date).getMonth()+1}/${toD(r.date).getDate()}</li>`).join('')}</ol>`:'';
+ return `<section class="card"><div class="hd"><h3>${esc(name)}进度</h3><span class="muted sm">已做 ${ch.filter(isD).length} 次，共 ${ch.length} 次</span></div>${track}${ni>=0?`<p class="muted sm" style="margin-top:10px">下次：${mdw(ch[ni].date)} ${clock(ch[ni].time)}</p>`:''}</section>`;
+}
+function vPlan(){
+ if(S.set.plan==='free')ui.planAll=false;
+ let h=memberBar(true)+`<header class="top"><h1>${ui.planAll?'全家日程':'日程'}</h1>${ui.planAll?'':`<button class="toplink" onclick="openPlanForm()">＋ 加日程</button>`}</header>`;
+ if(ui.planAll){
+  const all=[];S.members.forEach(m=>(S.data[m.id]||emptyData()).rem.forEach(r=>all.push([r,m.id])));
+  const late=all.filter(([r])=>!r.done&&du(r.date)<0).sort((a,b)=>byDT(a[0],b[0]));
+  const up=all.filter(([r])=>!r.done&&du(r.date)>=0).sort((a,b)=>byDT(a[0],b[0]));
+  h+=`<p class="muted" style="margin:-8px 4px 6px">一家人的安排排在一起，点一条会切换到那位家人。</p>`;
+  if(late.length)h+=`<h4 class="mh warn">过了日期还没勾的</h4><div class="group">${late.map(([r,m])=>remRow(r,m)).join('')}</div>`;
+  if(!up.length)h+='<p class="empty">接下来没有安排</p>';
+  const g={};up.forEach(x=>{const k=x[0].date.slice(0,7);(g[k]=g[k]||[]).push(x)});
+  Object.keys(g).forEach(k=>{h+=`<h4 class="mh">${+k.slice(5,7)}月</h4><div class="group">${g[k].map(([r,m])=>remRow(r,m)).join('')}</div>`});
+  return h;
+ }
+ Object.entries(courseGroups(D().rem)).forEach(([name,ch])=>{h+=courseCard(name,ch)});
+ const late=D().rem.filter(r=>!r.done&&du(r.date)<0).sort(byDT),up=upcoming();
+ if(late.length)h+=`<h4 class="mh warn">过了日期还没勾的</h4><div class="group">${late.map(r=>remRow(r)).join('')}</div>`;
+ if(!up.length)h+='<p class="empty">接下来没有安排</p>';
+ const g={};up.forEach(r=>{const k=r.date.slice(0,7);(g[k]=g[k]||[]).push(r)});
+ Object.keys(g).forEach(k=>{h+=`<h4 class="mh">${+k.slice(5,7)}月</h4><div class="group">${g[k].map(r=>remRow(r)).join('')}</div>`});
+ h+=`<button class="link" onclick="push('done')">看做完的</button>`;
+ return h;
+}
+function pDone(){
+ const list=D().rem.filter(r=>r.done).sort((a,b)=>byDT(b,a));
+ return `${backBtn('日程')}<header class="top"><h1>做完的</h1></header>${list.length?`<div class="group">${list.map(r=>remRow(r)).join('')}</div>`:'<p class="empty">还没有</p>'}`;
+}
+function togDone(id,mid){const r=(mid?S.data[mid]:D()).rem.find(x=>x.id===id);r.done=!r.done;save();render();toast(r.done?'做完了，真棒':'改回没做')}
+function openRem(id){const r=D().rem.find(x=>x.id===id);if(r)openPlanForm(r)}
+let afterPlan=null;
+function openPlanForm(r,after){
+ afterPlan=after||null;
+ const ed=r&&r.id;const v=r||{type:'复查',title:'',date:addDays(TODAY,1),time:'09:00',note:''};
+ ui.pf={type:v.type,repeat:false};
+ sheet(`<div class="sh-h"><h2>${ed?'改日程':'加日程'}</h2><button class="x" onclick="closeSheet()" aria-label="关闭">×</button></div>
+ <div class="fld"><label>是什么事</label><div class="pills" id="pfType">${TYPES.map(t=>`<button class="pill ${t===v.type?'on':''}" onclick="ui.pf.type='${t}';document.querySelectorAll('#pfType .pill').forEach(b=>b.classList.toggle('on',b.textContent==='${t}'))">${t}</button>`).join('')}</div></div>
+ <div class="fld"><label for="pTitle">写几个字</label><div class="inwrap"><input id="pTitle" value="${esc(v.title)}" placeholder="例如 B超复查">${micBtn()}</div></div>
+ <div class="two"><div class="fld"><label for="pDate">哪天</label><input type="date" id="pDate" value="${v.date}"></div><div class="fld"><label for="pTime">几点</label><input type="time" id="pTime" value="${v.time||''}"></div></div>
+ <div class="fld"><label for="pNote">要带什么、要注意什么（可以不填）</label><div class="inwrap"><input id="pNote" value="${esc(v.note||'')}">${micBtn()}</div></div>
+ ${ed?'':`<label class="switch"><span>这是一个疗程，要重复好几次<br><span class="muted sm">比如化疗、放疗、透析、康复理疗</span></span><input type="checkbox" onchange="ui.pf.repeat=this.checked;$('#pRep').style.display=this.checked?'block':'none'"></label>
+ <div id="pRep" style="display:none"><div class="fld"><label for="pCourse">疗程叫什么（会显示进度）</label><input id="pCourse" placeholder="例如 化疗、康复理疗"></div><div class="two"><div class="fld"><label for="pEvery">每隔几天</label><input id="pEvery" inputmode="numeric" value="21"></div><div class="fld"><label for="pCount">一共几次</label><input id="pCount" inputmode="numeric" value="3"></div></div></div>`}
+ <button class="btn" onclick="savePlan('${ed?r.id:''}')">保存</button>
+ ${ed?`<button class="link danger" style="margin-top:8px" onclick="confirmTap(this,()=>delRem('${r.id}'))">删除这个日程</button>`:''}`);
+}
+function savePlan(id){
+ const title=$('#pTitle').value.trim(),date=$('#pDate').value;
+ if(!title){toast('写几个字说明是什么事');return}if(!date){toast('选一下日期');return}
+ const base={type:ui.pf.type,title,date,time:$('#pTime').value,note:$('#pNote').value.trim()};
+ if(id){Object.assign(D().rem.find(x=>x.id===id),base)}
+ else if(ui.pf.repeat){const ev=parseInt($('#pEvery').value),n=Math.min(parseInt($('#pCount').value),24);if(!(ev>0&&n>0)){toast('请填好间隔天数和次数');return}
+  const course=($('#pCourse').value||'').trim();
+  for(let i=0;i<n;i++)D().rem.push({...base,id:uid(),...(course?{course}:{}),date:addDays(date,ev*i),title:n>1?`${title}（第${i+1}次）`:title,done:false})}
+ else D().rem.push({...base,id:uid(),done:false});
+ save();closeSheet();if(afterPlan){afterPlan();save();afterPlan=null}render();toast('日程保存好了');
+}
+function delRem(id){D().rem=D().rem.filter(x=>x.id!==id);save();closeSheet();render();toast('日程已删除')}
+
+/* ───────── 加号、设置 ───────── */
+function openAdd(){
+ sheet(`<div class="sh-h"><h2>要记什么？</h2><button class="x" onclick="closeSheet()" aria-label="关闭">×</button></div>
+ <button class="big" onclick="openShoot()"><span class="bi">${ICON.cam}</span><span>拍报告<small>化验单、片子报告、出院小结</small></span></button>
+ <button class="big" onclick="closeSheet();openJournal()"><span class="bi">${ICON.heart}</span><span>记点什么<small>想到什么写什么，也可以直接说</small></span></button>
+ <button class="big" onclick="openPlanForm()"><span class="bi">${ICON.cal}</span><span>加日程<small>复查、治疗、抽血、吃药</small></span></button>
+ <button class="big" onclick="openQuick()"><span class="bi">${ICON.ask}</span><span>记一个想问医生的问题<small>看病时不会忘</small></span></button>`);
+}
+function openQuick(){
+ sheet(`<div class="sh-h"><h2>想问医生什么？</h2><button class="x" onclick="closeSheet()" aria-label="关闭">×</button></div>
+ <div class="inwrap"><textarea id="qq" placeholder="想到什么写什么，也可以点右边说话"></textarea>${micBtn()}</div><button class="btn" onclick="const v=$('#qq').value.trim();if(!v){toast('先写下问题');return}D().qs.push({t:v,done:false});save();closeSheet();render();toast('记下了，看病时会提醒你')">记下</button>`);
+}
+function openSettings(){
+ sheet(`<div class="sh-h"><h2>设置</h2><button class="x" onclick="closeSheet()" aria-label="关闭">×</button></div>
+ <label class="switch"><span>大字模式</span><input type="checkbox" ${S.set.big?'checked':''} onchange="S.set.big=this.checked;save();applySet();render()"></label>
+ <div class="group" style="background:var(--bg);margin-top:14px">
+  <button class="row" onclick="closeSheet();push('pro')"><div class="main"><p class="t">家庭版${isPro()?'<span class="protag">已开通</span>':''}</p><p class="s">${isPro()?'全家共用，有效期至 '+S.set.until.slice(0,4)+'年'+md(S.set.until):'免费版，开通后可以替家人管、看病录音、一起看、整理理赔'}</p></div><span class="chev">›</span></button>
+  <button class="row" onclick="closeSheet();push('members')"><div class="main"><p class="t">管理家人${isPro()?'':'<span class="protag">家庭版</span>'}</p><p class="s">${S.members.map(m=>esc(m.name)).join('、')}</p></div><span class="chev">›</span></button>
+  <button class="row" onclick="closeSheet();push('share')"><div class="main"><p class="t">家人一起看<span class="protag">家庭版</span></p><p class="s">让不在身边的家人也能看到、帮忙管</p></div><span class="chev">›</span></button>
+  <button class="row" onclick="closeSheet();push('promise')"><div class="main"><p class="t">我们的承诺</p><p class="s">资料只属于你，不卖、不给、不放广告</p></div><span class="chev">›</span></button>
+ </div>
+ <div><button class="link" onclick="confirmTap(this,()=>{S=seed();save();applySet();closeSheet();go('today');toast('已恢复示例数据')})">恢复示例数据</button></div>
+ <div><button class="link danger" onclick="confirmTap(this,()=>{S={members:[{id:'m1',name:'我',rel:'本人',chemo:false,color:AV[0]}],cur:'m1',data:{m1:emptyData()},shares:[],set:S.set};save();closeSheet();go('today');toast('已清空')})">清空全部数据</button></div>
+ <p class="foot">这里只帮你整理和提醒，不替代医生的判断。原型的数据只存在这台设备的浏览器里。</p>`);
+}
+
+/* ───────── 管理家人 ───────── */
+function pMembers(){
+ let h=`${backBtn('返回')}<header class="top"><h1>管理家人</h1></header>
+ <p class="muted" style="margin:-8px 4px 14px">一个账号可以替好几位家人管资料。每个人的报告、日程、笔记分开放，不会混在一起。</p>
+ <div class="group">${S.members.map(m=>`<button class="row" onclick="openMember('${m.id}')">${avatar(m).replace('class="av"','class="av lg"')}<div class="main"><p class="t">${esc(m.name)}</p><p class="s">${esc(m.rel)}</p></div><span class="chev">›</span></button>`).join('')}</div>
+ <button class="btn sec" onclick="openMember()">＋ 添加家人</button>
+ <p class="foot">替家人管理健康资料，请先征得本人同意；未成年人由监护人管理。</p>`;
+ return h;
+}
+function openMember(id){
+ if(!id&&!isPro()){upsell('免费版只管自己的资料。替家人管、一起看，需要开通家庭版，最多可以管 6 位家人。');return}
+ if(!id&&S.members.length>=6){toast('最多管 6 位家人');return}
+ const m=id?S.members.find(x=>x.id===id):null;
+ ui.mf={rel:m?m.rel:'母亲',chemo:m?!!m.chemo:false};
+ sheet(`<div class="sh-h"><h2>${m?'改一下':'添加家人'}</h2><button class="x" onclick="closeSheet()" aria-label="关闭">×</button></div>
+ <div class="fld"><label for="mName">怎么称呼</label><input id="mName" value="${esc(m?m.name:'')}" placeholder="例如 妈妈、外婆、王阿姨"></div>
+ <div class="fld"><label>是你的</label><div class="pills" id="mRel">${RELS.map(r=>`<button class="pill ${r===ui.mf.rel?'on':''}" onclick="ui.mf.rel='${r}';document.querySelectorAll('#mRel .pill').forEach(b=>b.classList.toggle('on',b.textContent==='${r}'))">${r}</button>`).join('')}</div></div>
+ ${m?'':`<label class="consent2"><input type="checkbox" id="mOk"> 已征得本人同意（未成年人由监护人管理）</label>`}
+ <button class="btn" onclick="saveMember('${id||''}')">保存</button>
+ ${m&&m.rel!=='本人'?`<button class="link danger" style="margin-top:8px" onclick="confirmTap(this,()=>delMember('${m.id}'))">删除这位家人和 Ta 的全部资料</button>`:''}`);
+}
+function saveMember(id){
+ const name=$('#mName').value.trim();if(!name){toast('写一下怎么称呼');return}
+ if(id){Object.assign(S.members.find(x=>x.id===id),{name,rel:ui.mf.rel,chemo:ui.mf.chemo})}
+ else{
+  if(!$('#mOk').checked){toast('请先确认已征得本人同意');return}
+  const nid='m'+uid();S.members.push({id:nid,name,rel:ui.mf.rel,chemo:ui.mf.chemo,color:AV[S.members.length%AV.length]});S.data[nid]=emptyData();S.cur=nid;
+ }
+ save();closeSheet();render();toast(id?'改好了':`已添加：${name}`);
+}
+function delMember(id){
+ S.members=S.members.filter(m=>m.id!==id);delete S.data[id];S.shares=(S.shares||[]).filter(x=>x.who!==id);
+ if(S.cur===id)S.cur=S.members[0].id;save();closeSheet();render();toast('已删除');
+}
+
+/* ───────── 家人一起看 ───────── */
+function pShare(){
+ const shares=S.shares||[];
+ let h=`${backBtn('返回')}<header class="top"><h1>家人一起看</h1></header>
+ <section class="card para"><p>让不在身边的家人，也能看到报告、日程和看病笔记。比如你替妈妈管，可以邀请姐姐一起看，或者一起帮忙管。</p></section>
+ <h4 class="mh">已邀请的家人</h4>
+ <div class="group">${shares.length?shares.map(x=>{const m=S.members.find(y=>y.id===x.who);return `<div class="row"><div class="main"><p class="t">${esc(x.name)}${x.status==='pending'?'<span class="tag2">等待加入</span>':''}</p><p class="s">可以看：${esc(m?m.name:'')}，${x.perm==='help'?'可以帮忙改':'只能看'}</p></div><button class="link danger" onclick="confirmTap(this,()=>{S.shares=S.shares.filter(y=>y.id!=='${x.id}');save();render();toast('已取消')})">取消</button></div>`}).join(''):'<p class="empty" style="padding:20px">还没有邀请家人</p>'}</div>
+ <button class="btn" onclick="openInvite()">邀请家人</button>
+ <label class="switch" style="margin-top:12px"><span>有新报告、新看病笔记时，提醒一起看的家人</span><input type="checkbox" ${S.set.notifyFamily?'checked':''} onchange="S.set.notifyFamily=this.checked;save()"></label>
+ <label class="switch"><span>日程到时间，也提醒“可以帮忙改”的家人</span><input type="checkbox" ${S.set.remindFamily?'checked':''} onchange="S.set.remindFamily=this.checked;save()"></label>
+ <p class="foot">被邀请的人只能看到你选的那一位家人的资料，看不到其他人。随时可以取消，取消后对方马上就看不到了。</p>`;
+ return h;
+}
+function openInvite(){
+ if(!isPro()){upsell('邀请家人一起看、一起帮忙管，是家庭版的功能。');return}
+ ui.inv={who:S.cur,perm:'view'};
+ sheet(`<div class="sh-h"><h2>邀请家人</h2><button class="x" onclick="closeSheet()" aria-label="关闭">×</button></div>
+ <div class="fld"><label>让 Ta 看谁的资料</label><div class="pills" id="iWho">${S.members.map(m=>`<button class="pill ${m.id===ui.inv.who?'on':''}" data-v="${m.id}" onclick="ui.inv.who='${m.id}';document.querySelectorAll('#iWho .pill').forEach(b=>b.classList.toggle('on',b.dataset.v==='${m.id}'))">${esc(m.name)}</button>`).join('')}</div></div>
+ <div class="fld"><label for="iName">Ta 是谁</label><input id="iName" placeholder="例如 姐姐、表哥"></div>
+ <div class="fld"><label>可以做什么</label><div class="pills" id="iPerm"><button class="pill on" data-v="view" onclick="ui.inv.perm='view';document.querySelectorAll('#iPerm .pill').forEach(b=>b.classList.toggle('on',b.dataset.v==='view'))">只能看</button><button class="pill" data-v="help" onclick="ui.inv.perm='help';document.querySelectorAll('#iPerm .pill').forEach(b=>b.classList.toggle('on',b.dataset.v==='help'))">可以帮忙改</button></div></div>
+ <button class="btn" onclick="makeInvite()">生成邀请码</button><div id="iOut"></div>`);
+}
+function makeInvite(){
+ const name=$('#iName').value.trim();if(!name){toast('写一下 Ta 是谁');return}
+ const code=String(Math.floor(100000+Math.random()*900000));
+ (S.shares=S.shares||[]).push({id:uid(),name,who:ui.inv.who,perm:ui.inv.perm,status:'pending'});save();render();
+ $('#iOut').innerHTML=`<div class="confirm"><p class="muted sm">把邀请码发给${esc(name)}</p><p class="what" style="font-size:2rem;letter-spacing:.2em">${code}</p><p class="muted sm">Ta 下载 App、登录后输入这个码就能加入。邀请码 24 小时内有效（原型演示）。</p></div><button class="btn sec" onclick="toast('原型演示：正式版会直接打开微信，把邀请发给 Ta')">发微信给 Ta</button>`;
+}
+
+/* ───────── 我们的承诺 ───────── */
+function pPromise(){
+ const items=[
+  ['资料只属于你','你和家人的报告、录音、笔记，我们不卖，也不给任何第三方。'],
+  ['不放广告','不替任何药品、医院、保险做推荐，也不在你难受的时候推销东西。'],
+  ['不做诊断','这里只帮你整理、对比和提醒，看病的判断交给医生。AI 整理的内容都会标明“可能有错”。'],
+  ['理赔材料由你决定','整理好的理赔材料只有你点了“发送”才会发出去，只包含你勾选的那几份。随手记、看病录音和笔记不会放进去。保险公司拿不到你的其他资料，也不能用来定保费或拒赔。'],
+  ['随时带走，随时删除','可以把全部资料导出带走，也可以一键彻底删除。报告原件可以单独删除。'],
+  ['保护得很严','资料加密保存在境内的服务器上，只有你和你邀请的家人能看。录音整理完就删除。'],
+  ['有变化提前说','这些规则如果要改，会提前告诉你，你可以选择不同意。'],
+  ['出了问题如实说','万一发生问题，我们会第一时间如实告诉你发生了什么、影响多大、做了什么。']
+ ];
+ return `${backBtn('返回')}<header class="top"><h1>我们的承诺</h1></header>${items.map(([t,d],i)=>`<section class="card"><h3>${i+1}. ${t}</h3><p style="margin-top:6px;line-height:1.75">${d}</p></section>`).join('')}<p class="foot">合作的保险公司、服务商会在这里公开列出名字（原型暂无）。</p>`;
+}
+
+/* ───────── 理赔材料 ───────── */
+function lastStay(){
+ const dc=D().docs.filter(d=>d.cat==='出院小结').sort((a,b)=>b.date.localeCompare(a.date))[0];if(!dc)return null;
+ const ad=D().docs.filter(d=>d.cat==='病历'&&/入院/.test(d.title)&&d.date<=dc.date).sort((a,b)=>b.date.localeCompare(a.date))[0];
+ return {from:ad?ad.date:addDays(dc.date,-3),to:dc.date};
+}
+function claimRange(){const ls=lastStay();return ls?{...ls,label:'最近一次住院'}:{from:addDays(TODAY,-30),to:TODAY,label:'最近 30 天'}}
+function claimDocs(c){return D().docs.filter(d=>d.date>=c.from&&d.date<=c.to).sort(byDate)}
+function setClaimRange(from,to,label){Object.assign(ui.claim,{from,to,label,sel:null});render()}
+function pClaim(){
+ if(!ui.claim||ui.claim.m!==S.cur)ui.claim={m:S.cur,...claimRange(),insurer:'示例保险',sel:null};
+ const c=ui.claim,docs=claimDocs(c);
+ if(!c.sel)c.sel=docs.map(d=>d.id);
+ const groups=[['费用票据',d=>d.cat==='费用票据'],['病历和出院小结',d=>['病历','出院小结','药单医嘱'].includes(d.cat)],['检查报告',d=>!['费用票据','病历','出院小结','药单医嘱'].includes(d.cat)]];
+ const ls=lastStay();
+ const quick=[...(ls?[['最近一次住院',ls.from,ls.to]]:[]),['最近 30 天',addDays(TODAY,-30),TODAY],['最近 90 天',addDays(TODAY,-90),TODAY]];
+ let h=`${backBtn('报告')}<header class="top"><div><p class="date">${esc(M().name)}的资料</p><h1>整理理赔材料</h1></div></header>
+ <section class="card"><h3>报销哪段时间的看病？</h3><div class="pills" style="margin-top:10px">${quick.map(([l,f,t])=>`<button class="pill ${c.label===l?'on':''}" onclick="setClaimRange('${f}','${t}','${l}')">${l}</button>`).join('')}</div>
+ <div class="two" style="margin-top:12px"><div class="fld" style="margin:0"><label for="cf">从</label><input type="date" id="cf" value="${c.from}" onchange="setClaimRange(this.value,ui.claim.to,'')"></div><div class="fld" style="margin:0"><label for="ct">到</label><input type="date" id="ct" value="${c.to}" onchange="setClaimRange(ui.claim.from,this.value,'')"></div></div></section>`;
+ if(!docs.length)h+='<p class="empty">这段时间没有报告和票据</p>';
+ groups.forEach(([name,fn])=>{const list=docs.filter(fn);if(!list.length)return;
+  h+=`<h4 class="mh">${name}</h4><div class="group">${list.map(d=>`<label class="row" style="cursor:pointer"><input type="checkbox" class="cbx" ${c.sel.includes(d.id)?'checked':''} onchange="togClaim('${d.id}',this.checked)"><div class="main"><p class="t">${esc(d.title)}</p><p class="s">${md(d.date)}，${esc(d.hosp||'')}</p></div></label>`).join('')}</div>`});
+ h+=`<p class="okline">随手记、看病录音和笔记不会放进理赔材料。只发你勾选的这几份。</p>
+ <div class="fld"><label for="cIns">交给哪家保险公司</label><input id="cIns" value="${esc(c.insurer)}" oninput="ui.claim.insurer=this.value" style="background:var(--surface)"></div>
+ <button class="btn" ${c.sel.length?'':'disabled'} onclick="openClaimPreview()">生成理赔材料（${c.sel.filter(id=>docs.some(d=>d.id===id)).length} 份）</button>`;
+ const hist=(D().claims||[]).slice().sort((a,b)=>b.date.localeCompare(a.date));
+ h+=`<h4 class="mh">发送记录</h4>${hist.length?`<div class="group">${hist.map(x=>`<div class="row"><div class="main"><p class="t">${md(x.date)} 发给${esc(x.insurer)}</p><p class="s">${x.n} 份材料，看病时间 ${md(x.from)} 到 ${md(x.to)}</p></div></div>`).join('')}</div>`:'<p class="empty" style="padding:16px">还没有发过</p>'}
+ <p class="foot">以后和保险公司系统直连时，可以在这里随时取消授权。</p>`;
+ return h;
+}
+function togClaim(id,on){const s=ui.claim.sel;const i=s.indexOf(id);if(on&&i<0)s.push(id);if(!on&&i>=0)s.splice(i,1);render()}
+function wm(text){return `<div class="wm" aria-hidden="true">${Array.from({length:14},()=>`<span>${esc(text)}</span>`).join('')}</div>`}
+function openClaimPreview(){
+ if(!isPro()){upsell('一键整理理赔材料是家庭版的功能。免费版可以先看看这段时间有哪些材料。');return}
+ const c=ui.claim,docs=claimDocs(c).filter(d=>c.sel.includes(d.id));
+ if(!docs.length){toast('至少勾选一份');return}
+ const ins=(c.insurer||'').trim()||'保险公司';
+ const mark=`仅用于${ins}理赔，${md(TODAY)}生成`;
+ const cover=`<div class="paper"><p class="ph">理赔材料清单</p><p class="pt">由患者本人及家属整理并主动提交</p>
+  <span class="sumline"><b>患者</b>${esc(M().name)}（示例）</span><span class="sumline"><b>保险公司</b>${esc(ins)}</span><span class="sumline"><b>看病时间</b>${md(c.from)} 到 ${md(c.to)}</span><span class="sumline"><b>材料</b>${docs.length} 份</span>
+  ${docs.map((d,i)=>`<span class="sumline"><b>${i+1}</b>${esc(d.title)}，${md(d.date)}</span>`).join('')}
+  <p class="pn">本材料仅用于本次理赔，不得用于核保、定价或其他用途。</p></div>`;
+ layer(`<div class="lhd"><button class="back" onclick="closeLayer()">‹ 返回</button><span class="muted">预览，共 ${docs.length+1} 页</span><span style="width:52px"></span></div>
+ <div class="lbody">${[cover,...docs.map(d=>paper(d,0))].map(p=>`<div class="wmwrap">${p}${wm(mark)}</div>`).join('')}</div>
+ <div class="lfoot"><button class="btn line" onclick="closeLayer()">再改改</button><button class="btn" onclick="sendClaim(${docs.length})">发给保险公司</button></div>`);
+}
+function sendClaim(n){
+ const c=ui.claim;(D().claims=D().claims||[]).push({id:uid(),date:TODAY,insurer:(c.insurer||'').trim()||'保险公司',n,from:c.from,to:c.to});
+ save();closeLayer();render();toast('原型演示：正式版会生成 PDF，由你自己发给保险公司');
+}
+
+/* ───────── 家庭版（付费） ───────── */
+const FREE={members:1,ocr:30};
+function isPro(){return S.set.plan==='family'}
+function recUsed(){const mo=TODAY.slice(0,7);let n=0;S.members.forEach(m=>(S.data[m.id]||emptyData()).visits.forEach(v=>{if(v.demo&&v.date.startsWith(mo))n++}));return n}
+function priceBox(){return `<p class="price">¥12<small>/月</small><span class="or">或</span>¥98<small>/年</small></p><p class="muted sm">一人开通，全家共用。价格还要验证（原型演示）。</p>`}
+function goPro(){S.set.plan='family';S.set.until=addDays(TODAY,365);save();closeSheet();render();toast('已开通家庭版（原型演示）')}
+function upsell(reason){
+ sheet(`<div class="sh-h"><h2>这是家庭版功能</h2><button class="x" onclick="closeSheet()" aria-label="关闭">×</button></div>
+ <p style="line-height:1.75">${esc(reason)}</p>
+ <div class="probox">${priceBox()}
+ <ul class="plist2"><li>替最多 6 位家人管资料</li><li>看病录音，自动整理成笔记</li><li>家人一起看、一起帮忙管</li><li>一键整理理赔材料</li><li>报告识别不限次数，原件空间更大</li></ul></div>
+ <button class="btn" onclick="goPro()">开通家庭版</button>
+ <button class="btn line" onclick="closeSheet();push('pro')">了解更多，或送给家人</button>
+ <p class="foot">拍报告、记点什么、日程提醒、给医生看、导出和删除资料，免费版都能用。</p>`);
+}
+function pPro(){
+ const pro=isPro();
+ const rows=[['管谁的资料','只管自己','最多 6 位家人'],['拍报告、自动识别','每月 30 份','不限'],['看病录音和整理','—','每月 20 次'],['报告原件空间','1 GB','20 GB'],['家人一起看、一起帮忙管','—','✓'],['一键整理理赔材料','—','✓'],['保单夹（规划中）','—','✓']];
+ return `${backBtn('返回')}<header class="top"><h1>家庭版</h1></header>
+ <section class="card ${pro?'procur':''}">${pro?`<p class="t">已开通家庭版</p><p class="muted sm">有效期至 ${S.set.until?S.set.until.slice(0,4)+'年'+md(S.set.until):''}，由“我”开通，全家都能用</p>`:`<p class="t">现在是免费版</p><p class="muted sm">管好自己的报告、日程和随手记；替家人管、看病录音、一起看、整理理赔需要家庭版</p>`}</section>
+ <h4 class="mh">免费版和家庭版</h4>
+ <section class="card" style="padding:6px 16px"><table class="ptable"><thead><tr><th></th><th>免费版</th><th>家庭版</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td class="pv">${r[2]}</td></tr>`).join('')}</tbody></table></section>
+ <h4 class="mh">免费版就能用</h4><section class="card para"><p>拍报告和识别（每月 30 份）、记点什么、日程提醒、化验对比、给医生看、准备清单、导出和删除资料。</p></section>
+ <h4 class="mh">价格</h4><section class="card">${priceBox()}${pro?'':`<button class="btn" onclick="goPro()">开通家庭版</button>`}</section>
+ <h4 class="mh">送给家人一份</h4><section class="card"><p style="line-height:1.7">家人或朋友生病了，可以送 Ta 一年家庭版。Ta 打开就能用，你也可以一起帮忙管。</p><button class="btn sec" onclick="giftCard()">送一份礼品卡（¥98 一年）</button></section>
+ <h4 class="mh">保险公司的客户</h4><section class="card para"><p>如果你的保险公司和我们合作，可以免费用家庭版。保险公司只为这项服务付钱，拿不到你的任何资料。</p><button class="btn line" onclick="toast('原型演示：输入保险公司给的兑换码即可开通')">我有兑换码</button></section>
+ <label class="switch"><span>体验免费版（原型演示）<br><span class="muted sm">看看免费版的限制是什么样</span></span><input type="checkbox" ${pro?'':'checked'} onchange="S.set.plan=this.checked?'free':'family';if(!this.checked)S.set.until=addDays(TODAY,300);save();render()"></label>`;
+}
+function giftCard(){
+ sheet(`<div class="sh-h"><h2>送一份礼品卡</h2><button class="x" onclick="closeSheet()" aria-label="关闭">×</button></div>
+ <div class="fld"><label for="gTo">送给谁</label><input id="gTo" placeholder="例如 王阿姨"></div>
+ <div class="fld"><label for="gMsg">想对 Ta 说的话</label><div class="inwrap"><textarea id="gMsg" style="min-height:80px">早日康复，有我在。</textarea>${micBtn()}</div></div>
+ <button class="btn" onclick="makeGift()">生成礼品卡（¥98 一年）</button><div id="gOut"></div>`);
+}
+function makeGift(){
+ const to=$('#gTo').value.trim()||'你';const msg=$('#gMsg').value.trim();
+ $('#gOut').innerHTML=`<div class="gift">${rainbow()}<p class="gt">送给${esc(to)}</p><p class="gm">${esc(msg)}</p><p class="gs">病程记录家庭版，一年</p></div><button class="btn sec" onclick="toast('原型演示：正式版会发到微信，Ta 点开就能领取')">发微信给 Ta</button>`;
+}
+
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet();if(!ui.rec)closeLayer()}});
+render();
+</script>
+</body>
+</html>

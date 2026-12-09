@@ -1,0 +1,14 @@
+[functions.recognize]
+verify_jwt = true
+
+[functions.visit]
+verify_jwt = true
+
+[functions.pay]
+verify_jwt = true
+
+[functions.pay-notify]
+verify_jwt = false
+
+[functions.sms-hook]
+verify_jwt = false

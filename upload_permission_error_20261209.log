@@ -1,0 +1,120 @@
+﻿12-09 13:53:17.776 I/NotificationService( 2849): pag com.huawei.hwid dosen't have notification permission
+12-09 13:53:17.794 I/NotificationService( 2849): pag com.hihonor.brain dosen't have notification permission
+12-09 13:53:17.815 I/WindowManager( 2849): EHDR real capture,task: Task{6e92430 #120 type=standard A=10029:com.hihonor.email} ,snapshot: TaskSnapshot{ mId=1796795597808 mCaptureTime=754646324011715 mTopActivityComponent=com.hihonor.email/com.android.email.activity.Welcome mSnapshot=android.hardware.HardwareBuffer@fb2cad6 (1122x2442) mColorSpace=Display P3 (id=7, model=RGB) mOrientation=1 mRotation=0 mTaskSize=Point(1122, 2442) mContentInsets=[0,100][0,117] mLetterboxInsets=[0,0][0,0] mIsLowResolution=false mIsRealSnapshot=true mWindowingMode=1 mAppearance=8 mIsTranslucent=false mHasImeSurface=false mIsForceRotate=false mInternalReferences=0
+12-09 13:53:18.603 I/NotificationService( 2849): pag com.hihonor.brain dosen't have notification permission
+12-09 13:53:18.986 W/RMS.ExitCatch( 2849): Unable to write /proc/31261/unexpected_die_catch msg=/proc/31261/unexpected_die_catch: open failed: EACCES (Permission denied)
+12-09 13:53:18.996 I/VariableRefreshRateHandler( 1918): checkDisplayModePermission pid: 2376 AGP-pid: 2376
+12-09 13:53:18.996 E/HnStackViewAdapter(30002): Error HnLogger : BaseCardPosition exception : -1
+12-09 13:53:18.996 E/HnStackViewAdapter(30002): Error HnLogger : BaseCardPosition exception : -1
+12-09 13:53:18.996 E/HnStackViewAdapter(30002): Error HnLogger : BaseCardPosition exception : -1
+12-09 13:53:18.996 E/HnStackViewAdapter(30002): Error HnLogger : BaseCardPosition exception : -1
+12-09 13:53:18.996 E/HnStackViewAdapter(30002): Error HnLogger : BaseCardPosition exception : -1
+12-09 13:53:18.997 E/HnStackViewAdapter(30002): Error HnLogger : BaseCardPosition exception : -1
+12-09 13:53:18.997 E/HnStackViewAdapter(30002): Error HnLogger : BaseCardPosition exception : -1
+12-09 13:53:18.997 E/HnStackViewAdapter(30002): Error HnLogger : BaseCardPosition exception : -1
+12-09 13:53:18.998 I/VariableRefreshRateHandler( 1918): checkDisplayModePermission pid: 2376 AGP-pid: 2376
+12-09 13:53:18.998 W/ServiceManagerCppClient( 2376): Failed to get isDeclared for vendor.honor.hardware.hwdisplay.IDisplay/default: Status(-1, EX_SECURITY): 'SELinux denied.'
+12-09 13:53:19.002 W/ServiceManagerCppClient( 2376): Failed to get isDeclared for vendor.honor.hardware.hwdisplay.IDisplay/default: Status(-1, EX_SECURITY): 'SELinux denied.'
+12-09 13:53:19.014 D/AWARENESS_UploadHelper(30498): up type:RawActivityStatus
+12-09 13:53:19.020 D/AWARENESS_TimeAbility(30498): AppRecoAssembler_PredictSolutionTrigger_TimedAppFe sub for 1796795604013
+12-09 13:53:19.021 I/AWARENESS_TM(30498): add:1796795604013
+12-09 13:53:19.023 D/AWARENESS_TM(30498): reset 1796795604013(13:53:24:013)
+12-09 13:53:19.024 W/AWARENESS_TM(30498): ftt:1796795604013,Top10:[1796795604013, 1796798451618, 1796798757675, 1796802158011, 1796802352864, 1796802352898, 1796802767235, 1796803738294, 1796803870000, 1796807031000]
+12-09 13:53:19.068 W/libc    (11123): Access denied finding property "itouch.predict_opt"
+12-09 13:53:19.061 W/u.input_hihonor(11123): type=1400 audit(0.0:67173): avc:  denied  { read } for  name="u:object_r:itouch_prop:s0" dev="tmpfs" ino=443 scontext=u:r:untrusted_app_32:s0:c94,c256,c512,c768 tcontext=u:object_r:itouch_prop:s0 tclass=file permissive=0
+12-09 13:53:19.078 I/Brain_AppRecHaReportUtil( 8530): onEvent: eventId: 883401011.
+12-09 13:53:19.108 I/VariableRefreshRateHandler( 1918): checkDisplayModePermission pid: 2376 AGP-pid: 2376
+12-09 13:53:19.109 W/ServiceManagerCppClient( 2376): Failed to get isDeclared for vendor.honor.hardware.hwdisplay.IDisplay/default: Status(-1, EX_SECURITY): 'SELinux denied.'
+12-09 13:53:19.109 I/HianalyticsSDK-1.0.5.300-EventSqliteHandler(30002): [HaSdk-com.hihonor.android.launcher:30002:141 SourceFile:0 I] doClearDeletableEvents spendTime=0.3.401771,delNum=6
+12-09 13:53:19.223 I/Brain_AiReportUtil( 8530): type:0,switch:1,haId:883401010059,hiViewId:0
+12-09 13:53:19.295 I/activity_recognition_service( 1794): (EventCb:305):EventCb: AR_GET_STATE_REPORT_EVENT: upload_num 3, list_size 3
+12-09 13:53:19.401 I/SecurityCompSSL10205311beta: SecureX509TrustManager( 8530): checkServerTrusted begin ,server ca chain size is : 2 ,auth type is : GENERIC
+12-09 13:53:19.401 I/SecurityCompSSL10205311beta: SecureX509TrustManager( 8530): check server i : 0
+12-09 13:53:19.401 I/SecurityCompSSL10205311beta: SecureX509TrustManager( 8530): client root ca size is : 43
+12-09 13:53:19.505 I/VariableRefreshRateHandler( 1918): checkDisplayModePermission pid: 2376 AGP-pid: 2376
+12-09 13:53:19.506 E/HnStackViewAdapter(30002): Error HnLogger : BaseCardPosition exception : -1
+12-09 13:53:19.506 E/HnStackViewAdapter(30002): Error HnLogger : BaseCardPosition exception : -1
+12-09 13:53:19.506 W/ServiceManagerCppClient( 2376): Failed to get isDeclared for vendor.honor.hardware.hwdisplay.IDisplay/default: Status(-1, EX_SECURITY): 'SELinux denied.'
+12-09 13:53:19.506 E/HnStackViewAdapter(30002): Error HnLogger : BaseCardPosition exception : -1
+12-09 13:53:19.506 E/HnStackViewAdapter(30002): Error HnLogger : BaseCardPosition exception : -1
+12-09 13:53:19.506 E/HnStackViewAdapter(30002): Error HnLogger : BaseCardPosition exception : -1
+12-09 13:53:19.506 E/HnStackViewAdapter(30002): Error HnLogger : BaseCardPosition exception : -1
+12-09 13:53:19.506 E/HnStackViewAdapter(30002): Error HnLogger : BaseCardPosition exception : -1
+12-09 13:53:19.506 E/HnStackViewAdapter(30002): Error HnLogger : BaseCardPosition exception : -1
+12-09 13:53:19.534 I/HianalyticsSDK-1.0.5.300-EventManager(30002): [HaSdk-com.hihonor.android.launcher:30002:151 SourceFile:0 I] onEvent newTag2=_default_config_tag,eventId=990204039,type=0,nowSize=1,isAddTask=true,size=6,length=155,isEncrypt=true
+12-09 13:53:19.537 I/HianalyticsSDK-1.0.5.300-NewEventRecordTask(30002): [HaSdk-com.hihonor.android.launcher:30002:776 SourceFile:0 I] recordEvent haNormalTime=(0.0.68594,0.0.777292,0.1.282343),getEventDesc=(1,),eventDesc=(true,1,0,0,eventRegion=(384),384&990204039&com.hihonor.android.launcher&2026-12-09 13:53:19.534),tagTypeInfoSize=1,limitSize=5,limitNum=30,isNetworkOK=true,interval=10772,reportInterval=14885,storeState=EventStoreState#211461781{totalSize=4730,totalNum=10,info=(1,_default_config_tag_0_2_main_1:Pair{4353 9},)
+12-09 13:53:19.543 W/RMS.ExitCatch( 2849): Unable to write /proc/30002/unexpected_die_catch msg=/proc/30002/unexpected_die_catch: open failed: EACCES (Permission denied)
+12-09 13:53:19.739 I/AdvancedQoeConfigInfo( 4118): dumpByteBuffer: 0100640008000A000C000F0014002800C8009001BC02E80300000000000000000000000000000000000000000A00280046006400C800F401E803B004DC05D007BC02080002000000102700008813000001001400002800000100E8030001FFFF01001E0064000A000A00FFFF01000A00E803E903EA03EB03EC03D007D107D207D307D407B90BBA0B0000000000000000020002000200020002000200020002000200020003000300000000000000000001001E0064000A000A00FFFF000003000B0003000B00FFFF0000102703000B00010000200008FFFF01000200AAFFA7FF010056000A0056000A0003000100580156000A00580156000A000300010014000A000300000003000B0003000B00FFFF0000102703000B00010005000C000000500000004B000000010005000300140014000A003200140014000A003200FFFF000008000000010001000500140014000A003200140014000A003200000008000000010001000600030006000100C8002003D007401F1027E803E803E80310270100080004000A000100030001000300000003000300FFFF00000000000000000000000000000000000000000000000000000000000000000000E8032C0150000A0005000300FFFF01000C000A003C001900FFFF01000C000A0019003200FFFF0000FFFF0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000FFFF000000000000FFFF00000000000000000000000000000000000000000000000000002C01140014001E00FFFF00002C01140014001900E8030500FFFF
+12-09 13:53:20.163 I/sensors-hal( 1818): HandleFingerEvent:403, HandleFingerEvent finger data = 3912,3932,3920,3912,3928,3924,3916,3924,3904,3912,3936,3924,3932,3936,3904,3916,3904,3892,3884,3880,3900,3900,3916,3912,3928,3924,3924,3936,3940,3944,3952,3940,3920,3936,3928,3912,3892,3900,3904,3896,3912,3924,3920,3916,3924,3920,3912,3920,3916,3912,3916,3912,3936,3940,3916,3916,3924,3924,3916,3924,3924,3900,3896,3916,3912,3904,3924,3912,3912,3920,3912,3908,3912,3940,3928,3920,3912,3900,3900,3908,3908,3900,3940,3904,3916,3924,3928,3916,3912,3912,3912,3936,3920,3908,3940,3920,3908,3920,3912,3900,3908,3904,3912,3924,3916,3920,3912,3912,3916,3920,3936,3932,3928,3936,3920,3928,3936,3844,3476,3696,3692,3816,3948,3992,4088,4120,4148,4148,
+12-09 13:53:22.473 I/sensors-hal( 1818): handle_sns_std_sensor_event:199, ambient_light_event: ts = 754650973397403, lux=576, cct=1, aod=6
+12-09 13:53:23.752 I/sensors-hal( 1818): HandleFingerEvent:403, HandleFingerEvent finger data = 3904,3924,3916,3904,3928,3908,3920,3912,3912,3912,3916,3924,3924,3904,3900,3916,3924,3928,3912,3916,3916,3924,3920,3904,3920,3940,3932,3920,3932,3904,3900,3900,3916,3916,3904,3896,3912,3920,3908,3928,3924,3912,3908,3920,3920,3920,3912,3920,3932,3932,3908,3916,3904,3916,3904,3916,3916,3900,3908,3916,3908,3900,3912,3928,3908,3912,3916,3932,3920,3920,3912,3904,3928,3912,3920,3920,3924,3924,3920,3912,3924,3916,3932,3904,3928,3908,3912,3904,3920,3928,3916,3932,3916,3912,3920,3924,3912,3908,3916,3908,3888,3912,3924,3904,3904,3912,3936,3912,3884,3580,3204,3200,3324,3520,3772,4012,4208,4368,4480,4544,4548,4472,4376,4204,4040,3880,3732,3612,
+12-09 13:53:23.753 I/osfingersense( 2849): Acc pack start3904 3924 3916 3904 3928 3908 3920 3912 3912 3912 3916 3924 3924 3904 3900 3916 3924 3928 3912 3916 3916 3924 3920 3904 3920 3940 3932 3920 3932 3904 3900 3900 3916 3916 3904 3896 3912 3920 3908 3928 3924 3912 3908 3920 3920 3920 3912 3920 3932 3932 3908 3916 3904 3916 3904 3916 3916 3900 3908 3916 3908 3900 3912 3928 3908 3912 3916 3932 3920 3920 3912 3904 3928 3912 3920 3920 3924 3924 3920 3912 3924 3916 3932 3904 3928 3908 3912 3904 3920 3928 3916 3932 3916 3912 3920 3924 3912 3908 3916 3908 3888 3912 3924 3904 3904 3912 3936 3912 3884 3580 3204 3200 3324 3520 3772 4012 4208 4368 4480 4544 4548 4472 4376 4204 4040 3880 3732 3612Acc pack end
+12-09 13:53:24.035 W/AWARENESS_TM(30498):  received:1796795604013(13:53:24:013)
+12-09 13:53:24.035 D/AWARENESS_TM(30498): trigger at:1796795604035,firstTime:1796795604013
+12-09 13:53:24.039 W/AWARENESS_TM(30498): publish to:{1796795604013=[AppRecoAssembler_PredictSolutionTrigger_TimedAppFence_APP_STARTUP_NONE]}
+12-09 13:53:24.042 D/AWARENESS_TimeAbility(30498): AppRecoAssembler_PredictSolutionTrigger_TimedAppFe un for 1796795604013
+12-09 13:53:24.826 I/sensors-hal( 1818): HandleFingerEvent:403, HandleFingerEvent finger data = 3924,3916,3924,3908,3920,3920,3908,3920,3916,3912,3912,3924,3920,3924,3924,3928,3924,3920,3912,3916,3908,3896,3912,3944,3912,3912,3924,3932,3928,3904,3924,3912,3924,3908,3912,3904,3912,3900,3912,3924,3904,3928,3924,3912,3908,3924,3932,3916,3920,3908,3936,3924,3912,3920,3912,3920,3912,3912,3912,3924,3924,3920,3928,3916,3920,3900,3904,3900,3896,3916,3908,3916,3924,3916,3900,3916,3904,3916,3908,3908,3916,3928,3916,3920,3912,3912,3920,3904,3920,3904,3920,3912,3924,3916,3904,3908,3920,3924,3912,3912,3932,3912,3920,3916,3908,3944,3924,3892,3920,3900,3924,3892,3676,3592,3692,3700,3804,3884,3972,4024,4060,4100,4124,4132,4140,4116,4080,4024,
+12-09 13:53:24.831 I/sensors-hal( 1818): HandleFingerEvent:403, HandleFingerEvent finger data = 3924,3916,3924,3908,3920,3920,3908,3920,3916,3912,3912,3924,3920,3924,3924,3928,3924,3920,3912,3916,3908,3896,3912,3944,3912,3912,3924,3932,3928,3904,3924,3912,3924,3908,3912,3904,3912,3900,3912,3924,3904,3928,3924,3912,3908,3924,3932,3916,3920,3908,3936,3924,3912,3920,3912,3920,3912,3912,3912,3924,3924,3920,3928,3916,3920,3900,3904,3900,3896,3916,3908,3916,3924,3916,3900,3916,3904,3916,3908,3908,3916,3928,3916,3920,3912,3912,3920,3904,3920,3904,3920,3912,3924,3916,3904,3908,3920,3924,3912,3912,3932,3912,3920,3916,3908,3944,3924,3892,3920,3900,3924,3892,3676,3592,3692,3700,3804,3884,3972,4024,4060,4100,4124,4132,4140,4116,4080,4024,
+12-09 13:53:24.916 E/libprocessgroup( 2456): set_timerslack_ns write failed: Permission denied
+12-09 13:53:24.909 W/iaware  ( 2456): type=1400 audit(0.0:67174): avc:  denied  { write } for  name="timerslack_ns" dev="proc" ino=10378285 scontext=u:r:hwpged:s0 tcontext=u:r:mediaprovider_app:s0:c165,c256,c512,c768 tclass=file permissive=0
+12-09 13:53:24.917 W/ule:PhotoPicker(31645): type=1400 audit(0.0:67175): avc:  denied  { ioctl } for  path="/proc/31645/rtg" dev="proc" ino=10276605 ioctlcmd=0xab0a scontext=u:r:mediaprovider_app:s0:c165,c256,c512,c768 tcontext=u:r:mediaprovider_app:s0:c165,c256,c512,c768 tclass=file permissive=0
+12-09 13:53:24.925 V/GrammaticalInflectionUtils( 2849): AttributionSource: android.content.AttributionSource@6eaec24 does not have READ_SYSTEM_GRAMMATICAL_GENDER permission.
+12-09 13:53:24.926 E/libprocessgroup( 2456): set_timerslack_ns write failed: Permission denied
+12-09 13:53:24.921 W/iaware  ( 2456): type=1400 audit(0.0:67176): avc:  denied  { write } for  name="timerslack_ns" dev="proc" ino=10378285 scontext=u:r:hwpged:s0 tcontext=u:r:mediaprovider_app:s0:c165,c256,c512,c768 tclass=file permissive=0
+12-09 13:53:24.937 W/appthread-read(31645): type=1400 audit(0.0:67177): avc:  denied  { write } for  name="fmps" dev="tmpfs" ino=1666 scontext=u:r:mediaprovider_app:s0:c165,c256,c512,c768 tcontext=u:object_r:fmps_device:s0 tclass=chr_file permissive=0
+12-09 13:53:24.944 D/AWARENESS_UploadHelper(30498): up type:RawActivityStatus
+12-09 13:53:24.941 W/iaware  ( 2456): type=1400 audit(0.0:67178): avc:  denied  { write } for  name="timerslack_ns" dev="proc" ino=10378285 scontext=u:r:hwpged:s0 tcontext=u:r:mediaprovider_app:s0:c165,c256,c512,c768 tclass=file permissive=0
+12-09 13:53:24.949 E/libprocessgroup( 2456): set_timerslack_ns write failed: Permission denied
+12-09 13:53:24.950 E/libprocessgroup( 2456): set_timerslack_ns write failed: Permission denied
+12-09 13:53:24.950 W/RMS.ExitCatch( 2849): Unable to write /proc/31645/unexpected_die_catch msg=/proc/31645/unexpected_die_catch: open failed: EACCES (Permission denied)
+12-09 13:53:24.945 W/iaware  ( 2456): type=1400 audit(0.0:67179): avc:  denied  { write } for  name="timerslack_ns" dev="proc" ino=10374926 scontext=u:r:hwpged:s0 tcontext=u:r:mediaprovider_app:s0:c165,c256,c512,c768 tclass=file permissive=0
+12-09 13:53:24.951 I/AppFastHibernation( 4200): rev F_Z exception for visible pkg: com.android.providers.media.module
+12-09 13:53:24.958 W/HnCurvatureRoundUtils(31645): java.lang.NumberFormatException: For input string: ""
+12-09 13:53:24.958 W/HnCurvatureRoundUtils(31645): java.lang.NumberFormatException: For input string: ""
+12-09 13:53:24.961 W/HnCurvatureRoundUtils(31645): java.lang.NumberFormatException: For input string: ""
+12-09 13:53:24.961 W/HnCurvatureRoundUtils(31645): java.lang.NumberFormatException: For input string: ""
+12-09 13:53:24.984 W/libc    (31645): Access denied finding property "itouch.predict_opt"
+12-09 13:53:25.008 W/libc    (31645): Access denied finding property "sf.hwui.viewBlurBackground"
+12-09 13:53:25.022 I/VariableRefreshRateHandler( 1918): checkDisplayModePermission pid: 2376 AGP-pid: 2376
+12-09 13:53:25.024 I/VariableRefreshRateHandler( 1918): checkDisplayModePermission pid: 2376 AGP-pid: 2376
+12-09 13:53:25.024 W/ServiceManagerCppClient( 2376): Failed to get isDeclared for vendor.honor.hardware.hwdisplay.IDisplay/default: Status(-1, EX_SECURITY): 'SELinux denied.'
+12-09 13:53:25.027 W/ServiceManagerCppClient( 2376): Failed to get isDeclared for vendor.honor.hardware.hwdisplay.IDisplay/default: Status(-1, EX_SECURITY): 'SELinux denied.'
+12-09 13:53:25.096 W/libc    (11123): Access denied finding property "itouch.predict_opt"
+12-09 13:53:25.102 I/VariableRefreshRateHandler( 1918): checkDisplayModePermission pid: 2376 AGP-pid: 2376
+12-09 13:53:25.107 W/ServiceManagerCppClient( 2376): Failed to get isDeclared for vendor.honor.hardware.hwdisplay.IDisplay/default: Status(-1, EX_SECURITY): 'SELinux denied.'
+12-09 13:53:25.176 I/VariableRefreshRateHandler( 1918): checkDisplayModePermission pid: 2376 AGP-pid: 2376
+12-09 13:53:25.178 W/ServiceManagerCppClient( 2376): Failed to get isDeclared for vendor.honor.hardware.hwdisplay.IDisplay/default: Status(-1, EX_SECURITY): 'SELinux denied.'
+12-09 13:53:25.256 I/VariableRefreshRateHandler( 1918): checkDisplayModePermission pid: 1918 AGP-pid: 2376
+12-09 13:53:25.832 I/sensors-hal( 1818): HandleFingerEvent:403, HandleFingerEvent finger data = 3904,3920,3904,3896,3912,3928,3904,3912,3904,3908,3912,3924,3940,3924,3932,3924,3928,3920,3916,3908,3900,3904,3892,3904,3904,3936,3932,3904,3916,3904,3936,3920,3908,3908,3920,3932,3924,3908,3908,3924,3912,3920,3916,3928,3932,3928,3924,3916,3920,3932,3912,3928,3924,3912,3900,3900,3900,3884,3904,3892,3916,3936,3928,3924,3944,3920,3936,3948,3904,3920,3912,3904,3924,3908,3900,3912,3932,3908,3916,3896,3912,3900,3904,3920,3908,3904,3904,3920,3900,3904,3900,3908,3908,3924,3924,3932,3916,3896,3896,3908,3908,3916,3924,3908,3924,3912,3908,3928,3932,3928,3916,3940,3904,3920,3908,3892,3888,3908,3852,3488,3148,3052,3132,3588,3976,4364,4628,4732,
+12-09 13:53:25.839 W/libc    (31645): Access denied finding property "sys.itouch.config.trace_scenes"
+12-09 13:53:26.774 I/sensors-hal( 1818): HandleFingerEvent:403, HandleFingerEvent finger data = 3908,3928,3928,3928,3920,3916,3908,3912,3920,3916,3932,3920,3916,3932,3916,3908,3924,3904,3900,3908,3924,3912,3928,3928,3904,3884,3908,3924,3920,3936,3928,3924,3912,3916,3912,3920,3896,3896,3916,3912,3916,3924,3920,3916,3920,3928,3928,3904,3932,3928,3912,3912,3912,3916,3908,3932,3912,3912,3908,3904,3932,3924,3916,3928,3924,3920,3928,3912,3920,3912,3916,3900,3892,3896,3920,3908,3920,3908,3900,3908,3924,3912,3920,3916,3924,3916,3920,3920,3912,3916,3916,3924,3908,3928,3916,3928,3908,3920,3904,3924,3912,3884,3920,3908,3924,3912,3916,3904,3916,3928,3924,3932,3908,3912,3928,3912,3928,3904,3916,3900,3928,3552,3724,3720,3856,3968,3996,4072,
+12-09 13:53:26.780 I/sensors-hal( 1818): HandleFingerEvent:403, HandleFingerEvent finger data = 3908,3928,3928,3928,3920,3916,3908,3912,3920,3916,3932,3920,3916,3932,3916,3908,3924,3904,3900,3908,3924,3912,3928,3928,3904,3884,3908,3924,3920,3936,3928,3924,3912,3916,3912,3920,3896,3896,3916,3912,3916,3924,3920,3916,3920,3928,3928,3904,3932,3928,3912,3912,3912,3916,3908,3932,3912,3912,3908,3904,3932,3924,3916,3928,3924,3920,3928,3912,3920,3912,3916,3900,3892,3896,3920,3908,3920,3908,3900,3908,3924,3912,3920,3916,3924,3916,3920,3920,3912,3916,3916,3924,3908,3928,3916,3928,3908,3920,3904,3924,3912,3884,3920,3908,3924,3912,3916,3904,3916,3928,3924,3932,3908,3912,3928,3912,3928,3904,3916,3900,3928,3552,3724,3720,3856,3968,3996,4072,
+12-09 13:53:26.881 W/ule:PhotoPicker(31645): type=1400 audit(0.0:67184): avc:  denied  { ioctl } for  path="/proc/31645/rtg" dev="proc" ino=10276605 ioctlcmd=0xab0a scontext=u:r:mediaprovider_app:s0:c165,c256,c512,c768 tcontext=u:r:mediaprovider_app:s0:c165,c256,c512,c768 tclass=file permissive=0
+12-09 13:53:26.891 E/WindowManager( 2849): Process Permission error! uid:10165
+12-09 13:53:26.892 I/VariableRefreshRateHandler( 1918): checkDisplayModePermission pid: 2376 AGP-pid: 2376
+12-09 13:53:26.894 I/VariableRefreshRateHandler( 1918): checkDisplayModePermission pid: 2376 AGP-pid: 2376
+12-09 13:53:26.895 W/ServiceManagerCppClient( 2376): Failed to get isDeclared for vendor.honor.hardware.hwdisplay.IDisplay/default: Status(-1, EX_SECURITY): 'SELinux denied.'
+12-09 13:53:26.901 W/ServiceManagerCppClient( 2376): Failed to get isDeclared for vendor.honor.hardware.hwdisplay.IDisplay/default: Status(-1, EX_SECURITY): 'SELinux denied.'
+12-09 13:53:26.901 D/AWARENESS_UploadHelper(30498): up type:RawActivityStatus
+12-09 13:53:26.907 D/AWARENESS_UploadHelper(30498): up type:RawAppGeneral
+12-09 13:53:26.915 W/libc    (11123): Access denied finding property "itouch.predict_opt"
+12-09 13:53:26.909 W/u.input_hihonor(11123): type=1400 audit(0.0:67185): avc:  denied  { read } for  name="u:object_r:itouch_prop:s0" dev="tmpfs" ino=443 scontext=u:r:untrusted_app_32:s0:c94,c256,c512,c768 tcontext=u:object_r:itouch_prop:s0 tclass=file permissive=0
+12-09 13:53:26.981 I/VariableRefreshRateHandler( 1918): checkDisplayModePermission pid: 2376 AGP-pid: 2376
+12-09 13:53:26.982 W/ServiceManagerCppClient( 2376): Failed to get isDeclared for vendor.honor.hardware.hwdisplay.IDisplay/default: Status(-1, EX_SECURITY): 'SELinux denied.'
+12-09 13:53:27.057 I/VariableRefreshRateHandler( 1918): checkDisplayModePermission pid: 2376 AGP-pid: 2376
+12-09 13:53:27.058 W/ServiceManagerCppClient( 2376): Failed to get isDeclared for vendor.honor.hardware.hwdisplay.IDisplay/default: Status(-1, EX_SECURITY): 'SELinux denied.'
+12-09 13:53:27.066 W/RMS.ExitCatch( 2849): Unable to write /proc/31645/unexpected_die_catch msg=/proc/31645/unexpected_die_catch: open failed: EACCES (Permission denied)
+12-09 13:53:27.993 W/binder:1440_4( 1440): type=1400 audit(0.0:67186): avc:  denied  { read } for  name="wakeup38" dev="sysfs" ino=132434 scontext=u:r:system_suspend:s0 tcontext=u:object_r:sysfs:s0 tclass=dir permissive=0
+12-09 13:53:27.997 W/binder:1440_4( 1440): type=1400 audit(0.0:67187): avc:  denied  { read } for  name="wakeup18" dev="sysfs" ino=117241 scontext=u:r:system_suspend:s0 tcontext=u:object_r:sysfs:s0 tclass=dir permissive=0
+12-09 13:53:27.997 W/binder:1440_4( 1440): type=1400 audit(0.0:67188): avc:  denied  { read } for  name="wakeup36" dev="sysfs" ino=131944 scontext=u:r:system_suspend:s0 tcontext=u:object_r:sysfs:s0 tclass=dir permissive=0
+12-09 13:53:28.001 W/binder:1440_4( 1440): type=1400 audit(0.0:67189): avc:  denied  { read } for  name="wakeup44" dev="sysfs" ino=135231 scontext=u:r:system_suspend:s0 tcontext=u:object_r:sysfs:s0 tclass=dir permissive=0
+12-09 13:53:28.001 W/binder:1440_4( 1440): type=1400 audit(0.0:67190): avc:  denied  { read } for  name="wakeup62" dev="sysfs" ino=145310 scontext=u:r:system_suspend:s0 tcontext=u:object_r:sysfs:s0 tclass=dir permissive=0
+12-09 13:53:28.005 W/binder:1440_4( 1440): type=1400 audit(0.0:67191): avc:  denied  { read } for  name="wakeup9" dev="sysfs" ino=105855 scontext=u:r:system_suspend:s0 tcontext=u:object_r:sysfs:s0 tclass=dir permissive=0
+12-09 13:53:28.005 W/binder:1440_4( 1440): type=1400 audit(0.0:67192): avc:  denied  { read } for  name="wakeup42" dev="sysfs" ino=135140 scontext=u:r:system_suspend:s0 tcontext=u:object_r:sysfs:s0 tclass=dir permissive=0
+12-09 13:53:28.005 W/binder:1440_4( 1440): type=1400 audit(0.0:67193): avc:  denied  { read } for  name="wakeup32" dev="sysfs" ino=128079 scontext=u:r:system_suspend:s0 tcontext=u:object_r:sysfs:s0 tclass=dir permissive=0
+12-09 13:53:28.401 I/AdAttr-ToPkgHelper(30350): [v1.0.20.300]-------------------> [reportNonAttributedReason] UPDATE NonAttributedInfo result:1
+12-09 13:53:29.192 I/sensors-hal( 1818): handle_sns_std_sensor_event:199, ambient_light_event: ts = 754657693222403, lux=571, cct=1, aod=6
+12-09 13:53:31.008 D/Calculate_Wifi_Bandwidth( 4118): CalcChannelBandwidthByRatio, isDownLink: 1, calculated result is: 401.493408 100kbps.
+12-09 13:53:31.008 D/Calculate_Wifi_Bandwidth( 4118): EvalWlanBandwidth, TxBandWidth is 1060 level is 7, RxBandWidth is 401 level is 6, TxBandWidthLevelPre is 6, RxBandWidthLevelPre is 6
+12-09 13:53:32.071 D/Calculate_Wifi_Bandwidth( 4118): CalcChannelBandwidthByTable, isDownLink: 1, rateInTable: 250.195999 Mbps, calculated result: 2094.140381 100kbps.
+12-09 13:53:33.794 I/sensors-hal( 1818): handle_sns_std_sensor_event:199, ambient_light_event: ts = 754662291222403, lux=590, cct=1, aod=6

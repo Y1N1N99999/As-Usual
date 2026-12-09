@@ -1,0 +1,442 @@
+import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart' as share_plus;
+import 'pro.dart';
+import 'store.dart';
+import 'ui_common.dart';
+
+/// 每个页面最上面的家人切换条。免费版只显示自己和一个“＋”。
+class MemberBar extends StatelessWidget {
+  const MemberBar({super.key, required this.store, this.allSelected = false, this.onAll});
+  final RecordStore store;
+  final bool allSelected;
+  final VoidCallback? onAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final ms = store.visibleMembers;
+    return SizedBox(
+      height: 48,
+      child: ListView(scrollDirection: Axis.horizontal, children: [
+        for (final m in ms)
+          _Chip(
+            label: m.name,
+            avatar: m.name.characters.last,
+            color: hexColor(m.color),
+            selected: !allSelected && m.id == store.current.id,
+            onTap: () async {
+              final changed = m.id != store.current.id || allSelected;
+              await store.setCurrent(m.id);
+              if (allSelected) onAll?.call();
+              if (changed && context.mounted) message(context, '现在看的是：${m.name}');
+            },
+          ),
+        if (onAll != null && store.isFamily && ms.length > 1)
+          _Chip(label: '全家', avatar: '全', color: muted, selected: allSelected, onTap: onAll!),
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: ActionChip(
+            label: const Text('＋', style: TextStyle(fontSize: 18, color: teal, fontWeight: FontWeight.bold)),
+            tooltip: '添加家人',
+            onPressed: () => openMemberEditor(context, store),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip({required this.label, required this.avatar, required this.color, required this.selected, required this.onTap});
+  final String label, avatar;
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: ChoiceChip(
+          avatar: CircleAvatar(backgroundColor: color, child: Text(avatar, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold))),
+          label: Text(label, style: TextStyle(fontWeight: selected ? FontWeight.w700 : FontWeight.normal)),
+          selected: selected,
+          showCheckmark: false,
+          onSelected: (_) => onTap(),
+        ),
+      );
+}
+
+// ───────── 管理家人 ─────────
+
+const relations = ['本人', '母亲', '父亲', '配偶', '子女', '其他'];
+
+class MembersPage extends StatelessWidget {
+  const MembersPage({super.key, required this.store});
+  final RecordStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('管理家人')),
+      body: ListenableBuilder(
+        listenable: store,
+        builder: (context, _) {
+          final mine = store.members.where((m) => m.owner == store.uid).toList()..sort((a, b) => a.isSelf ? -1 : (b.isSelf ? 1 : 0));
+          final shared = store.members.where((m) => m.owner != store.uid).toList();
+          return ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 40), children: [
+            const Text('一个账号可以替好几位家人管资料。每个人的报告、日程、笔记分开放，不会混在一起。', style: TextStyle(color: muted, height: 1.6)),
+            if (!store.isFamily && mine.length > 1)
+              const Padding(
+                padding: EdgeInsets.only(top: 10),
+                child: Text('家庭版已到期，家人的资料仍然保留，续费后可以继续查看和管理。', style: TextStyle(color: amber)),
+              ),
+            const SectionLabel('我管的'),
+            Group(children: [
+              for (final m in mine)
+                Tile(
+                  leading: CircleAvatar(backgroundColor: hexColor(m.color), child: Text(m.name.characters.last, style: const TextStyle(color: Colors.white))),
+                  title: m.name,
+                  subtitle: m.relation,
+                  trailing: const Icon(Icons.chevron_right, color: muted),
+                  onTap: () => openMemberEditor(context, store, member: m),
+                ),
+            ]),
+            BigButton('＋ 添加家人', tone: BigTone.soft, onPressed: () => openMemberEditor(context, store)),
+            if (shared.isNotEmpty) ...[
+              const SectionLabel('家人邀请我一起看的'),
+              Group(children: [
+                for (final m in shared)
+                  Tile(
+                    leading: CircleAvatar(backgroundColor: hexColor(m.color), child: Text(m.name.characters.last, style: const TextStyle(color: Colors.white))),
+                    title: m.name,
+                    subtitle: store.canEdit(m.id) ? '可以帮忙改' : '只能看',
+                  ),
+              ]),
+            ],
+            const Padding(
+              padding: EdgeInsets.only(top: 16),
+              child: Text('替家人管理健康资料，请先征得本人同意；未成年人由监护人管理。', style: TextStyle(color: muted, fontSize: 13)),
+            ),
+          ]);
+        },
+      ),
+    );
+  }
+}
+
+Future<void> openMemberEditor(BuildContext context, RecordStore store, {Member? member}) async {
+  if (member == null && !store.isFamily) {
+    await showUpsell(context, store, '免费版只管自己的资料。替家人管、一起看，需要开通家庭版，最多可以管 6 位家人。');
+    return;
+  }
+  if (member == null && store.members.where((m) => m.owner == store.uid).length >= 6) {
+    message(context, '最多可以管 6 位家人');
+    return;
+  }
+  await showSheet<void>(context, _MemberEditor(store: store, member: member));
+}
+
+class _MemberEditor extends StatefulWidget {
+  const _MemberEditor({required this.store, this.member});
+  final RecordStore store;
+  final Member? member;
+
+  @override
+  State<_MemberEditor> createState() => _MemberEditorState();
+}
+
+class _MemberEditorState extends State<_MemberEditor> {
+  late final name = TextEditingController(text: widget.member?.name ?? '');
+  late String relation = widget.member?.relation ?? '母亲';
+  bool agreed = false, busy = false;
+
+  @override
+  void dispose() {
+    name.dispose();
+    super.dispose();
+  }
+
+  Future<void> save() async {
+    if (name.text.trim().isEmpty) {
+      message(context, '写一下怎么称呼');
+      return;
+    }
+    if (widget.member == null && !agreed) {
+      message(context, '请先确认已征得本人同意');
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      if (widget.member == null) {
+        await widget.store.addMember(name.text.trim(), relation);
+      } else {
+        await widget.store.updateMember(widget.member!, name.text.trim(), relation);
+      }
+      if (mounted) {
+        message(context, widget.member == null ? '已添加：${name.text.trim()}' : '改好了');
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      if (mounted) message(context, humanError(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.member;
+    return EditorFrame(
+      title: m == null ? '添加家人' : '改一下',
+      busy: busy,
+      onSave: save,
+      deleteLabel: '删除这位家人和 Ta 的全部资料',
+      onDelete: m == null || m.isSelf ? null : () => widget.store.deleteMember(m),
+      children: [
+        TextField(controller: name, maxLength: 20, decoration: const InputDecoration(labelText: '怎么称呼', hintText: '例如 妈妈、外婆、王阿姨')),
+        const Text('是你的', style: TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final r in relations.where((r) => m?.isSelf == true || r != '本人'))
+            ChoiceChip(label: Text(r, style: const TextStyle(fontSize: 16)), selected: relation == r, onSelected: m?.isSelf == true ? null : (_) => setState(() => relation = r)),
+        ]),
+        if (m == null)
+          Container(
+            margin: const EdgeInsets.only(top: 16),
+            decoration: BoxDecoration(color: amberSoft, borderRadius: BorderRadius.circular(14)),
+            child: CheckboxListTile(
+              value: agreed,
+              onChanged: (v) => setState(() => agreed = v == true),
+              title: const Text('已征得本人同意（未成年人由监护人管理）'),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+// ───────── 家人一起看 ─────────
+
+class SharePage extends StatelessWidget {
+  const SharePage({super.key, required this.store});
+  final RecordStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('家人一起看')),
+      body: ListenableBuilder(
+        listenable: store,
+        builder: (context, _) {
+          final mine = store.shares.where((s) => s.owner == store.uid && s.status != 'revoked').toList();
+          return ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 40), children: [
+            const CardBox(
+              child: Text('让不在身边的家人，也能看到报告、日程和看病笔记。比如你替妈妈管，可以邀请姐姐一起看，或者一起帮忙管。', style: TextStyle(fontSize: 16, height: 1.7)),
+            ),
+            const SectionLabel('已邀请的家人'),
+            Group(children: [
+              if (mine.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Text('还没有邀请家人', style: TextStyle(color: muted))),
+              for (final s in mine)
+                Tile(
+                  title: s.label,
+                  subtitle: '可以看：${store.memberById(s.memberId)?.name ?? ''}，${s.perm == 'edit' ? '可以帮忙改' : '只能看'}${s.status == 'pending' ? '，等待加入' : ''}',
+                  trailing: TextButton(
+                    onPressed: () async {
+                      if (!await confirm(context, '取消对${s.label}的邀请？', '取消后对方马上就看不到了。', ok: '取消邀请')) return;
+                      try {
+                        await store.revokeShare(s);
+                      } catch (e) {
+                        if (context.mounted) message(context, humanError(e));
+                      }
+                    },
+                    child: const Text('取消', style: TextStyle(color: rose)),
+                  ),
+                ),
+            ]),
+            BigButton('邀请家人', onPressed: () => store.isFamily
+                ? showSheet<void>(context, _InviteSheet(store: store))
+                : showUpsell(context, store, '邀请家人一起看、一起帮忙管，是家庭版的功能。')),
+            BigButton('输入家人发来的邀请码', tone: BigTone.outline, onPressed: () => openAcceptInvite(context, store)),
+            const Padding(
+              padding: EdgeInsets.only(top: 16),
+              child: Text('被邀请的人只能看到你选的那一位家人的资料，看不到其他人。随时可以取消，取消后对方马上就看不到了。有新报告、新看病笔记时，对方打开 App 就能看到提醒。',
+                  style: TextStyle(color: muted, fontSize: 13, height: 1.6)),
+            ),
+          ]);
+        },
+      ),
+    );
+  }
+}
+
+class _InviteSheet extends StatefulWidget {
+  const _InviteSheet({required this.store});
+  final RecordStore store;
+
+  @override
+  State<_InviteSheet> createState() => _InviteSheetState();
+}
+
+class _InviteSheetState extends State<_InviteSheet> {
+  late String who = widget.store.members.where((m) => m.owner == widget.store.uid).firstWhere((m) => m.id == widget.store.current.id, orElse: () => widget.store.self).id;
+  String perm = 'view';
+  final label = TextEditingController();
+  String? code;
+  bool busy = false;
+
+  @override
+  void dispose() {
+    label.dispose();
+    super.dispose();
+  }
+
+  Future<void> make() async {
+    if (label.text.trim().isEmpty) {
+      message(context, '写一下 Ta 是谁');
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      final c = await widget.store.createInvite(who, label.text.trim(), perm);
+      setState(() => code = c);
+    } catch (e) {
+      if (mounted) message(context, humanError(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mine = widget.store.members.where((m) => m.owner == widget.store.uid).toList();
+    final name = widget.store.memberById(who)?.name ?? '';
+    return SheetFrame(title: '邀请家人', children: [
+      const Text('让 Ta 看谁的资料', style: TextStyle(fontWeight: FontWeight.w600)),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final m in mine) ChoiceChip(label: Text(m.name, style: const TextStyle(fontSize: 16)), selected: who == m.id, onSelected: code == null ? (_) => setState(() => who = m.id) : null),
+      ]),
+      const SizedBox(height: 14),
+      TextField(controller: label, maxLength: 20, enabled: code == null, decoration: const InputDecoration(labelText: 'Ta 是谁', hintText: '例如 姐姐、表哥')),
+      const Text('可以做什么', style: TextStyle(fontWeight: FontWeight.w600)),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, children: [
+        ChoiceChip(label: const Text('只能看', style: TextStyle(fontSize: 16)), selected: perm == 'view', onSelected: code == null ? (_) => setState(() => perm = 'view') : null),
+        ChoiceChip(label: const Text('可以帮忙改', style: TextStyle(fontSize: 16)), selected: perm == 'edit', onSelected: code == null ? (_) => setState(() => perm = 'edit') : null),
+      ]),
+      if (code == null)
+        BigButton(busy ? '请稍候…' : '生成邀请码', onPressed: busy ? null : make)
+      else ...[
+        Container(
+          margin: const EdgeInsets.only(top: 16),
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(color: pageBg, borderRadius: BorderRadius.circular(18)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('把邀请码发给${label.text.trim()}', style: const TextStyle(color: muted)),
+            Text(code!, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.bold, letterSpacing: 6)),
+            const Text('Ta 下载 App、登录后，在“设置 → 家人一起看”里输入这个码就能加入。邀请码 24 小时内有效。', style: TextStyle(color: muted, height: 1.6)),
+          ]),
+        ),
+       BigButton('发给 Ta', tone: BigTone.soft, onPressed: () => share_plus.Share.share('我在“病程记录”里邀请你一起看$name的看病资料。下载 App 登录后，在“设置 → 家人一起看”里输入邀请码：$code（24 小时内有效）')),
+      ],
+    ]);
+  }
+}
+
+Future<void> openAcceptInvite(BuildContext context, RecordStore store) async {
+  final c = TextEditingController();
+  await showSheet<void>(
+    context,
+    Builder(
+      builder: (s) => SheetFrame(title: '输入邀请码', children: [
+        TextField(controller: c, autofocus: true, keyboardType: TextInputType.number, maxLength: 6, style: const TextStyle(fontSize: 28, letterSpacing: 6), decoration: const InputDecoration(hintText: '6 位数字')),
+        BigButton('加入', onPressed: () async {
+          try {
+            final name = await store.acceptInvite(c.text);
+            if (s.mounted) {
+              Navigator.pop(s);
+              message(s, '加入成功，现在可以看到$name的资料了');
+            }
+          } catch (e) {
+            if (s.mounted) message(s, humanError(e));
+          }
+        }),
+      ]),
+    ),
+  );
+  c.dispose();
+}
+
+// ───────── 家人动态 ─────────
+
+class ActivityPage extends StatefulWidget {
+  const ActivityPage({super.key, required this.store});
+  final RecordStore store;
+
+  @override
+  State<ActivityPage> createState() => _ActivityPageState();
+}
+
+class _ActivityPageState extends State<ActivityPage> {
+  @override
+  void initState() {
+    super.initState();
+    widget.store.markActivitySeen();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = widget.store;
+    final items = store.activity.where((a) => a.actor != store.uid).toList();
+    return Scaffold(
+      appBar: AppBar(title: const Text('家人动态')),
+      body: ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 40), children: [
+        if (items.isEmpty) const Padding(padding: EdgeInsets.all(32), child: Text('还没有动态', textAlign: TextAlign.center, style: TextStyle(color: muted))),
+        if (items.isNotEmpty)
+          Group(children: [
+            for (final a in items)
+              Tile(
+                title: '${store.memberById(a.memberId)?.name ?? ''}：${a.kind == 'visit' ? '新的看病笔记' : '新的报告'}',
+                subtitle: '${a.title}，${a.at.month}月${a.at.day}日 ${a.at.hour.toString().padLeft(2, '0')}:${a.at.minute.toString().padLeft(2, '0')}',
+                onTap: () async {
+                  await store.setCurrent(a.memberId);
+                  if (context.mounted) Navigator.pop(context);
+                },
+              ),
+          ]),
+      ]),
+    );
+  }
+}
+
+// ───────── 我们的承诺 ─────────
+
+class PromisePage extends StatelessWidget {
+  const PromisePage({super.key});
+
+  static const items = [
+    ['资料只属于你', '你和家人的报告、录音、笔记，我们不卖，也不给任何第三方。'],
+    ['不放广告', '不替任何药品、医院、保险做推荐，也不在你难受的时候推销东西。'],
+    ['不做诊断', '这里只帮你整理、对比和提醒，看病的判断交给医生。AI 整理的内容都会标明“可能有错”。'],
+    ['理赔材料由你决定', '整理好的理赔材料只有你点了“发送”才会发出去，只包含你勾选的那几份。随手记、看病录音和笔记不会放进去。保险公司拿不到你的其他资料，也不能用来定保费或拒赔。'],
+    ['随时带走，随时删除', '可以把全部资料导出带走，也可以一键彻底删除。报告原件可以单独删除。'],
+    ['保护得很严', '资料加密保存在境内的服务器上，只有你和你邀请的家人能看。录音整理完就删除。'],
+    ['有变化提前说', '这些规则如果要改，会提前告诉你，你可以选择不同意。'],
+    ['出了问题如实说', '万一发生问题，我们会第一时间如实告诉你发生了什么、影响多大、做了什么。'],
+  ];
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('我们的承诺')),
+        body: ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 40), children: [
+          for (var i = 0; i < items.length; i++)
+            CardBox(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${i + 1}. ${items[i][0]}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                Text(items[i][1], style: const TextStyle(fontSize: 16, height: 1.7)),
+              ]),
+            ),
+        ]),
+      );
+}

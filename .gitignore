@@ -1,0 +1,6 @@
+.dart_tool/
+build/
+config.json
+.env
+*.jks
+*.keystore

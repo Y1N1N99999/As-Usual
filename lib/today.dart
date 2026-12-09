@@ -1,0 +1,274 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'domain.dart';
+import 'family.dart';
+import 'journal.dart';
+import 'main.dart' show notifications, RainbowPainter;
+import 'plan.dart';
+import 'pro.dart';
+import 'store.dart';
+import 'ui_common.dart';
+
+class TodayTab extends StatefulWidget {
+  const TodayTab({super.key, required this.store, required this.onReschedule});
+  final RecordStore store;
+  final Future<void> Function() onReschedule;
+
+  @override
+  State<TodayTab> createState() => _TodayTabState();
+}
+
+class _TodayTabState extends State<TodayTab> {
+  int quoteOffset = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = widget.store;
+    final now = DateTime.now();
+    final greet = now.hour < 11 ? '早上好' : now.hour < 14 ? '中午好' : now.hour < 18 ? '下午好' : '晚上好';
+    final next = upcoming(store.of('reminder')).firstOrNull;
+    final today = store.of('note').where((n) => n.data['date'] == newDay()).toList()..sort(byDateTime);
+    return RefreshIndicator(
+      onRefresh: store.refresh,
+      child: ListView(padding: const EdgeInsets.fromLTRB(18, 8, 18, 110), children: [
+        MemberBar(store: store),
+        const SizedBox(height: 10),
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(weekdayLabel(newDay()), style: const TextStyle(color: muted, fontSize: 15)),
+              Text(greet, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+            ]),
+          ),
+          IconButton.filledTonal(
+            onPressed: () => openSettings(context, store, widget.onReschedule),
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: '设置',
+            style: IconButton.styleFrom(backgroundColor: Colors.white, minimumSize: const Size(48, 48)),
+          ),
+        ]),
+        const SizedBox(height: 18),
+        Semantics(
+          button: true,
+          label: '换一句',
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => quoteOffset++),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(children: [
+                const SizedBox(width: 44, height: 24, child: CustomPaint(painter: RainbowPainter())),
+                const SizedBox(width: 12),
+                Expanded(child: Text(quotes[quoteIndex(now, quoteOffset)], style: const TextStyle(fontSize: 18, height: 1.6))),
+              ]),
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        if (store.unseenActivity > 0)
+          CardBox(
+            color: amberSoft,
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ActivityPage(store: store))),
+            child: Row(children: [
+              const Icon(Icons.notifications_active_outlined, color: amber),
+              const SizedBox(width: 10),
+              Expanded(child: Text('家人有 ${store.unseenActivity} 条新动态：新的报告或看病笔记', style: const TextStyle(color: amber, fontWeight: FontWeight.w600))),
+              const Icon(Icons.chevron_right, color: amber),
+            ]),
+          ),
+        if (next != null)
+          _Hero(reminder: next, onTap: () => store.canEdit() ? openPlanEditor(context, store, old: next) : null)
+        else
+          CardBox(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('最近没有安排', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
+              if (store.canEdit()) BigButton('加一个日程', tone: BigTone.soft, onPressed: () => openPlanEditor(context, store)),
+            ]),
+          ),
+        CardBox(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(store.current.isSelf ? '今天想记点什么？' : '替${store.current.name}记点什么？', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
+            if (today.isEmpty)
+              const Padding(padding: EdgeInsets.only(top: 4), child: Text('想到什么就写什么，也可以直接说。', style: TextStyle(color: muted)))
+            else
+              for (final n in today)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Material(
+                    color: pageBg,
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => openJournal(context, store, old: n),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('${n.data['time'] ?? ''}', style: const TextStyle(color: muted, fontSize: 13)),
+                          if ('${n.data['text'] ?? ''}'.isNotEmpty) Text('${n.data['text']}', style: const TextStyle(fontSize: 16, height: 1.6)),
+                          if (n.data['temp'] != null) Text('体温 ${n.data['temp']}℃', style: const TextStyle(color: muted, fontSize: 13)),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+            if (store.canEdit()) BigButton(today.isEmpty ? '写一写' : '再记一笔', onPressed: () => openJournal(context, store)),
+            BigButton('这周记下的', tone: BigTone.outline, onPressed: () => openWeek(context, store, weekStart(DateTime.now()))),
+          ]),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(4, 8, 4, 0),
+          child: Text('这里只帮你整理和提醒，不替代医生的判断。', style: TextStyle(color: muted, fontSize: 13)),
+        ),
+      ]),
+    );
+  }
+}
+
+class _Hero extends StatelessWidget {
+  const _Hero({required this.reminder, required this.onTap});
+  final Record reminder;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = daysFromToday(reminder.data['date']) ?? 0;
+    final note = '${reminder.data['note'] ?? ''}'.trim();
+    const white = TextStyle(color: Colors.white);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Material(
+        color: teal,
+        borderRadius: BorderRadius.circular(26),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(26),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text.rich(TextSpan(children: [
+                TextSpan(text: n <= 2 ? daysText(n) : '$n', style: white.copyWith(fontSize: 46, fontWeight: FontWeight.bold, height: 1)),
+                if (n > 2) TextSpan(text: ' 天后', style: white.copyWith(fontSize: 18, fontWeight: FontWeight.w600)),
+              ])),
+              const SizedBox(height: 14),
+              Text('${reminder.data['title']}', style: white.copyWith(fontSize: 22, fontWeight: FontWeight.bold, height: 1.35)),
+              const SizedBox(height: 4),
+              Text('${weekdayLabel(reminder.data['date'])} ${clockText(reminder.data['time'])}', style: white.copyWith(fontSize: 16, color: Colors.white.withValues(alpha: .9))),
+              if (note.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Divider(color: Colors.white.withValues(alpha: .25), height: 1),
+                const SizedBox(height: 10),
+                Text(note, style: white.copyWith(fontSize: 15, color: Colors.white.withValues(alpha: .92))),
+              ],
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+void openSettings(BuildContext context, RecordStore store, Future<void> Function() reschedule) {
+  showSheet<void>(
+    context,
+    StatefulBuilder(
+      builder: (c, setSheet) => SheetFrame(title: '设置', children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('大字模式', style: TextStyle(fontSize: 17)),
+          value: bigText.value,
+          onChanged: (v) async {
+            bigText.value = v;
+            setSheet(() {});
+            await const FlutterSecureStorage().write(key: 'big_text', value: v ? '1' : '0');
+          },
+        ),
+        const Divider(color: line),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Row(children: [const Text('家庭版', style: TextStyle(fontSize: 17)), if (store.isFamily) const Tag('已开通', color: teal, background: tealSoft)]),
+          subtitle: Text(store.isFamily && store.status.until != null
+              ? '全家共用，有效期至 ${store.status.until!.year}年${store.status.until!.month}月${store.status.until!.day}日'
+              : '免费版，开通后可以替家人管、看病录音、一起看、整理理赔'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () {
+            Navigator.pop(c);
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => FamilyPlanPage(store: store)));
+          },
+        ),
+        const Divider(color: line),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Row(children: [const Text('管理家人', style: TextStyle(fontSize: 17)), if (!store.isFamily) const Tag('家庭版')]),
+          subtitle: Text(store.visibleMembers.map((m) => m.name).join('、')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () {
+            Navigator.pop(c);
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => MembersPage(store: store)));
+          },
+        ),
+        const Divider(color: line),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Row(children: [const Text('家人一起看', style: TextStyle(fontSize: 17)), if (!store.isFamily) const Tag('家庭版')]),
+          subtitle: const Text('让不在身边的家人也能看到、帮忙管；也在这里输入家人发来的邀请码'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () {
+            Navigator.pop(c);
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => SharePage(store: store)));
+          },
+        ),
+        const Divider(color: line),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('我们的承诺', style: TextStyle(fontSize: 17)),
+          subtitle: const Text('资料只属于你，不卖、不给、不放广告'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () {
+            Navigator.pop(c);
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PromisePage()));
+          },
+        ),
+        const Divider(color: line),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('开启日程提醒', style: TextStyle(fontSize: 17)),
+          subtitle: Text(notifications.ready ? '到时间手机会提醒你' : '通知没有准备好，请重启 App'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () async {
+            if (!notifications.ready) return;
+            final ok = await notifications.request();
+            await reschedule();
+            if (c.mounted) message(c, ok ? '提醒已开启' : '请到手机设置里允许“病程记录”发送通知');
+          },
+        ),
+        const Divider(color: line),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('删除全部报告原件', style: TextStyle(fontSize: 17)),
+          subtitle: const Text('照片和 PDF 会从云端删除，识别出的文字和数字保留'),
+          onTap: () async {
+            if (!await confirm(c, '删除全部报告原件？', '照片和 PDF 会从云端删除，不能恢复。识别出的文字和数字会保留。', ok: '删除')) return;
+            try {
+              final n = await store.deleteAllOriginals();
+              if (c.mounted) message(c, '已删除 $n 个原件');
+            } catch (e) {
+              if (c.mounted) message(c, humanError(e));
+            }
+          },
+        ),
+        const Divider(color: line),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('退出登录', style: TextStyle(fontSize: 17, color: rose)),
+          onTap: () async {
+            await notifications.clear();
+            await store.client.auth.signOut();
+            if (c.mounted) Navigator.pop(c);
+          },
+        ),
+        const SizedBox(height: 12),
+        Text('${store.client.auth.currentUser?.email ?? ''}\n这里只帮你整理和提醒，不替代医生的判断。', style: const TextStyle(color: muted, fontSize: 13, height: 1.6)),
+      ]),
+    ),
+  );
+}

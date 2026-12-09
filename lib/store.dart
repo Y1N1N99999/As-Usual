@@ -1,0 +1,755 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
+import 'domain.dart';
+
+/// 报告原件路径：所有者/家人/文件；录音路径：录音人/文件。两个桶都是私有的。
+const originalsBucket = 'originals';
+const recordingsBucket = 'recordings';
+const memberColors = [
+  '#1E6A72',
+  '#B4613E',
+  '#4F63B0',
+  '#86569F',
+  '#3F8A5C',
+  '#9A7A2E',
+];
+
+class Member {
+  Member(
+    this.id,
+    this.owner,
+    this.name,
+    this.relation,
+    this.color,
+    this.isSelf,
+  );
+  factory Member.fromJson(Json j) => Member(
+    '${j['id']}',
+    '${j['owner']}',
+    '${j['name']}',
+    '${j['relation'] ?? '其他'}',
+    '${j['color'] ?? memberColors.first}',
+    j['is_self'] == true,
+  );
+  final String id, owner, name, relation, color;
+  final bool isSelf;
+}
+
+class Share {
+  Share(this.json);
+  final Json json;
+  String get id => '${json['id']}';
+  String get memberId => '${json['member_id']}';
+  String get owner => '${json['owner']}';
+  String? get grantee => json['grantee'] as String?;
+  String get label => '${json['label']}';
+  String get perm => '${json['perm']}';
+  String get status => '${json['status']}';
+  bool get remind => json['remind'] != false;
+}
+
+class PlanStatus {
+  PlanStatus(this.json);
+  final Json json;
+  bool get family => json['family'] == true;
+  DateTime? get until => DateTime.tryParse('${json['until'] ?? ''}')?.toLocal();
+  int get ocrUsed => (json['ocr_used'] as num?)?.toInt() ?? 0;
+  int? get ocrLimit => (json['ocr_limit'] as num?)?.toInt();
+  int get visitUsed => (json['visit_used'] as num?)?.toInt() ?? 0;
+  int get visitLimit => (json['visit_limit'] as num?)?.toInt() ?? 0;
+  int get storageUsed => (json['storage_used'] as num?)?.toInt() ?? 0;
+  int get storageLimit => (json['storage_limit'] as num?)?.toInt() ?? 0;
+}
+
+class Activity {
+  Activity(this.json);
+  final Json json;
+  int get id => (json['id'] as num).toInt();
+  String get memberId => '${json['member_id']}';
+  String? get actor => json['actor'] as String?;
+  String get kind => '${json['kind']}';
+  String get title => '${json['title']}';
+  DateTime get at =>
+      DateTime.tryParse('${json['created_at']}')?.toLocal() ?? DateTime.now();
+}
+
+class RecordStore extends ChangeNotifier {
+  RecordStore(this.client);
+  final SupabaseClient client;
+  static const _secure = FlutterSecureStorage();
+
+  List<Record> records = [];
+  List<Member> members = [];
+  List<Share> shares = [];
+  List<Activity> activity = [];
+  PlanStatus status = PlanStatus(const {});
+  String selfId = '';
+  String currentId = '';
+  int lastSeenActivity = 0;
+  bool loading = true;
+  String? error;
+  final subs = <StreamSubscription>[];
+  bool _resolvingPendingUploads = false;
+
+  String get uid => client.auth.currentUser!.id;
+  bool get isFamily => status.family;
+
+  Member? memberById(String id) => members.where((m) => m.id == id).firstOrNull;
+  // 根据医疗记录 ID 查找记录
+  Record? byId(String id) => records.where((r) => r.id == id).firstOrNull;
+  Member get self =>
+      memberById(selfId) ??
+      Member(selfId, uid, '我', '本人', memberColors.first, true);
+
+  /// 顶部能切换到的家人：家庭版是自己的全部家人；免费版只有自己。别人邀请我看的家人始终可见。
+  List<Member> get visibleMembers =>
+      [
+        for (final m in members)
+          if (m.owner != uid || m.isSelf || isFamily) m,
+      ]..sort(
+        (a, b) => a.isSelf
+            ? -1
+            : (b.isSelf ? 1 : (a.owner == uid ? (b.owner == uid ? 0 : -1) : 1)),
+      );
+
+  Member get current =>
+      visibleMembers.where((m) => m.id == currentId).firstOrNull ?? self;
+
+  /// 当前家人是不是别人邀请我看的（不是我自己管的）。
+  bool get viewingShared => current.owner != uid;
+
+  /// 当前家人我能不能改：自己管的能改；被邀请的看权限。
+  bool canEdit([String? memberId]) {
+    final m = memberById(memberId ?? current.id);
+    if (m == null) return false;
+    if (m.owner == uid) return true;
+    return shares.any(
+      (s) =>
+          s.memberId == m.id &&
+          s.grantee == uid &&
+          s.status == 'active' &&
+          s.perm == 'edit',
+    );
+  }
+
+  /// 当前家人的记录，按日期和时间从新到旧。
+  List<Record> of(String kind, {String? member}) {
+    final id = member ?? current.id;
+    return records.where((r) => r.kind == kind && r.memberId == id).toList()
+      ..sort((a, b) => byDateTime(b, a));
+  }
+
+  /// 所有能看到的家人的记录（全家日程用）。
+  List<Record> ofVisible(String kind) {
+    final ids = visibleMembers.map((m) => m.id).toSet();
+    return records
+        .where((r) => r.kind == kind && ids.contains(r.memberId))
+        .toList()
+      ..sort(byDateTime);
+  }
+
+  /// 需要在本机提醒的日程：自己管的家人，加上我“可以帮忙改”且开了提醒的家人。
+  List<Record> get remindersForThisPhone {
+    final ids = <String>{
+      for (final m in visibleMembers)
+        if (m.owner == uid) m.id,
+      for (final s in shares)
+        if (s.grantee == uid &&
+            s.status == 'active' &&
+            s.perm == 'edit' &&
+            s.remind)
+          s.memberId,
+    };
+    return records
+        .where((r) => r.kind == 'reminder' && ids.contains(r.memberId))
+        .toList();
+  }
+
+  int get unseenActivity =>
+      activity.where((a) => a.id > lastSeenActivity && a.actor != uid).length;
+
+  Future<void> start() async {
+    try {
+      selfId = '${await client.rpc('ensure_self')}';
+      currentId = await _secure.read(key: 'current_member_$uid') ?? selfId;
+      lastSeenActivity =
+          int.tryParse(await _secure.read(key: 'seen_activity_$uid') ?? '') ??
+          0;
+    } catch (_) {
+      error = '连接失败，请检查网络后重试';
+    }
+    subs.add(
+      client
+          .from('records')
+          .stream(primaryKey: ['id'])
+          .listen(
+            (rows) {
+              records = rows.map(Record.fromJson).toList();
+              loading = false;
+              error = null;
+              notifyListeners();
+              unawaited(_resolvePendingUploadCleanup());
+            },
+            onError: (Object e) {
+              loading = false;
+              error = '同步连接失败，请检查网络后重试';
+              notifyListeners();
+            },
+          ),
+    );
+    subs.add(
+      client.from('members').stream(primaryKey: ['id']).listen((rows) {
+        members = rows.map(Member.fromJson).toList();
+        notifyListeners();
+      }, onError: (_) {}),
+    );
+    subs.add(
+      client.from('shares').stream(primaryKey: ['id']).listen((rows) {
+        shares = rows.map(Share.new).toList();
+        notifyListeners();
+      }, onError: (_) {}),
+    );
+    await refreshStatus();
+    await refreshActivity();
+  }
+
+  Future<void> refresh() async {
+    try {
+      final r = await client.from('records').select();
+      final m = await client.from('members').select();
+      final s = await client.from('shares').select();
+      records = r.map(Record.fromJson).toList();
+      members = m.map(Member.fromJson).toList();
+      shares = s.map(Share.new).toList();
+      error = null;
+      loading = false;
+      notifyListeners();
+      await _resolvePendingUploadCleanup();
+      await refreshStatus();
+      await refreshActivity();
+    } catch (_) {
+      error = '读取失败，请检查网络';
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  Future<void> refreshStatus() async {
+    try {
+      status = PlanStatus(
+        Map<String, dynamic>.from(await client.rpc('my_status') as Map),
+      );
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> refreshActivity() async {
+    try {
+      final rows = await client
+          .from('activity')
+          .select()
+          .order('id', ascending: false)
+          .limit(50);
+      activity = rows.map(Activity.new).toList();
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> markActivitySeen() async {
+    if (activity.isEmpty) return;
+    lastSeenActivity = activity
+        .map((a) => a.id)
+        .reduce((a, b) => a > b ? a : b);
+    await _secure.write(key: 'seen_activity_$uid', value: '$lastSeenActivity');
+    notifyListeners();
+  }
+
+  Future<void> setCurrent(String id) async {
+    currentId = id;
+    notifyListeners();
+    await _secure.write(key: 'current_member_$uid', value: id);
+  }
+
+  /// 新建或修改，返回记录 id。新建时默认属于当前家人。
+  ///
+  /// [id] 允许调用方预先生成稳定 ID。网络超时导致插入结果不确定时，
+  /// 会按这个 ID 回查，避免误删一条可能已经提交成功的记录所引用的原件。
+  Future<String> save(
+    String kind,
+    Json data, {
+    Record? old,
+    String? memberId,
+    String? id,
+  }) async {
+    if (old == null) {
+      final recordId = id ?? const Uuid().v4();
+      final targetMember = memberId ?? current.id;
+
+      print(
+        '[ASUSUAL][STORE][$kind] INSERT_BEGIN id=$recordId at=${DateTime.now().toIso8601String()}',
+      );
+
+      Object? insertFailure;
+      StackTrace? insertStack;
+      try {
+        await client.from('records').insert({
+          'id': recordId,
+          'member_id': targetMember,
+          'kind': kind,
+          'data': data,
+        });
+        print(
+          '[ASUSUAL][STORE][$kind] INSERT_SUCCESS id=$recordId at=${DateTime.now().toIso8601String()}',
+        );
+      } catch (e, st) {
+        insertFailure = e;
+        insertStack = st;
+        print('[ASUSUAL][STORE][$kind] INSERT_ERROR id=$recordId error=$e');
+        print(st);
+      }
+
+      final failedInsert = insertFailure;
+      if (failedInsert != null) {
+        // 请求失败不代表数据库一定没有提交：网络可能在服务端提交后中断。
+        // 先按稳定 ID 回查；只有确认不存在时才把失败交给上层清理原件。
+        Map<String, dynamic>? existing;
+        try {
+          final row = await client
+              .from('records')
+              .select('id,kind,member_id')
+              .eq('id', recordId)
+              .maybeSingle();
+          existing = row == null ? null : Map<String, dynamic>.from(row);
+        } catch (verifyError, verifyStack) {
+          print(
+            '[ASUSUAL][STORE][$kind] VERIFY_UNKNOWN id=$recordId error=$verifyError',
+          );
+          print(verifyStack);
+          throw RecordSaveOutcomeUnknown(recordId);
+        }
+
+        if (existing == null ||
+            existing['kind'] != kind ||
+            '${existing['member_id']}' != targetMember) {
+          Error.throwWithStackTrace(
+            failedInsert,
+            insertStack ?? StackTrace.current,
+          );
+        }
+        print('[ASUSUAL][STORE][$kind] INSERT_CONFIRMED_BY_ID id=$recordId');
+      }
+
+      // 数据库写入（或回查确认）成功后，刷新失败不能再被当作保存失败。
+      // 否则上层可能删除原件，造成“记录存在、原件丢失”。
+      try {
+        print('[ASUSUAL][STORE][$kind] REFRESH_BEGIN id=$recordId');
+        await refresh();
+        print('[ASUSUAL][STORE][$kind] REFRESH_SUCCESS id=$recordId');
+      } catch (e, st) {
+        print(
+          '[ASUSUAL][STORE][$kind] REFRESH_AFTER_SAVE_FAILED id=$recordId error=$e',
+        );
+        print(st);
+        if (!records.any((r) => r.id == recordId)) {
+          records = [...records, Record(recordId, kind, data, 1, targetMember)];
+          notifyListeners();
+        }
+      }
+      return recordId;
+    }
+
+    final changed = await client
+        .from('records')
+        .update({'data': data})
+        .eq('id', old.id)
+        .eq('revision', old.revision)
+        .select('id');
+    if (changed.isEmpty) throw StateError('这条记录已在另一台设备修改或删除。请刷新后重新编辑。');
+    try {
+      await refresh();
+    } catch (e, st) {
+      print(
+        '[ASUSUAL][STORE][$kind] REFRESH_AFTER_UPDATE_FAILED id=${old.id} error=$e',
+      );
+      print(st);
+      records = records
+          .map(
+            (r) => r.id == old.id
+                ? Record(old.id, old.kind, data, old.revision + 1, old.memberId)
+                : r,
+          )
+          .toList();
+      notifyListeners();
+    }
+    return old.id;
+  }
+
+  Future<void> delete(Record r) async {
+    final rows = await client
+        .from('records')
+        .delete()
+        .eq('id', r.id)
+        .eq('revision', r.revision)
+        .select('id');
+    if (rows.isEmpty) throw StateError('记录已发生变化，请刷新后再删除');
+    final paths = filesOf(
+      r,
+    ).map((f) => '${f['path'] ?? ''}').where((p) => p.isNotEmpty).toList();
+    if (paths.isNotEmpty) await removeFiles(originalsBucket, paths);
+    await refresh();
+  }
+
+  Future<void> insertMany(
+    String kind,
+    List<Json> data, {
+    String? memberId,
+  }) async {
+    final m = memberId ?? current.id;
+    await client.from('records').insert([
+      for (final d in data)
+        {'id': const Uuid().v4(), 'member_id': m, 'kind': kind, 'data': d},
+    ]);
+    await refresh();
+  }
+
+  String get _pendingUploadCleanupKey => 'pending_upload_cleanup_$uid';
+
+  /// 将清理任务保存在本机。网络中断时，后续刷新记录列表会自动判断是否仍被记录引用。
+  Future<void> rememberUploadCleanup({
+    String? recordId,
+    required List<String> paths,
+  }) async {
+    final cleanPaths = paths.where((p) => p.trim().isNotEmpty).toSet().toList();
+    if (cleanPaths.isEmpty) return;
+    try {
+      final raw = await _secure.read(key: _pendingUploadCleanupKey);
+      final entries = raw == null
+          ? <Map<String, dynamic>>[]
+          : (jsonDecode(raw) as List)
+                .map((e) => Map<String, dynamic>.from(e as Map))
+                .toList();
+      entries.removeWhere(
+        (e) =>
+            e['record_id'] == recordId &&
+            (e['paths'] as List).toSet().containsAll(cleanPaths),
+      );
+      entries.add({'record_id': recordId, 'paths': cleanPaths});
+      await _secure.write(
+        key: _pendingUploadCleanupKey,
+        value: jsonEncode(entries),
+      );
+    } catch (e, st) {
+      debugPrint(
+        '[ASUSUAL][STORAGE] PENDING_CLEANUP_QUEUE_WRITE_FAILED error=$e',
+      );
+      debugPrintStack(stackTrace: st);
+    }
+  }
+
+  Future<void> _resolvePendingUploadCleanup() async {
+    if (_resolvingPendingUploads) return;
+    _resolvingPendingUploads = true;
+    try {
+      final raw = await _secure.read(key: _pendingUploadCleanupKey);
+      if (raw == null || raw.isEmpty) return;
+      final entries = (jsonDecode(raw) as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+      final pending = <Map<String, dynamic>>[];
+
+      for (final entry in entries) {
+        final recordId = entry['record_id'] as String?;
+        final paths = (entry['paths'] as List? ?? const [])
+            .map((p) => '$p')
+            .where((p) => p.isNotEmpty)
+            .toList();
+        if (paths.isEmpty) continue;
+
+        final record = recordId == null
+            ? null
+            : records.where((r) => r.id == recordId).firstOrNull;
+        final referenced = record == null
+            ? <String>{}
+            : filesOf(record).map((f) => '${f['path'] ?? ''}').toSet();
+        final pathsToRemove = record == null
+            ? paths
+            : paths.where((p) => !referenced.contains(p)).toList();
+
+        if (pathsToRemove.isNotEmpty) {
+          try {
+            await removeFilesChecked(originalsBucket, pathsToRemove);
+          } catch (e, st) {
+            debugPrint(
+              '[ASUSUAL][STORAGE] PENDING_CLEANUP_FAILED record=$recordId paths=${pathsToRemove.length} error=$e',
+            );
+            debugPrintStack(stackTrace: st);
+            pending.add({'record_id': recordId, 'paths': pathsToRemove});
+          }
+        }
+      }
+
+      if (pending.isEmpty) {
+        await _secure.delete(key: _pendingUploadCleanupKey);
+      } else {
+        await _secure.write(
+          key: _pendingUploadCleanupKey,
+          value: jsonEncode(pending),
+        );
+      }
+    } catch (e, st) {
+      debugPrint('[ASUSUAL][STORAGE] PENDING_CLEANUP_RESOLVE_FAILED error=$e');
+      debugPrintStack(stackTrace: st);
+    } finally {
+      _resolvingPendingUploads = false;
+    }
+  }
+
+  /// 原件存到这位家人的所有者名下；录音存到录音人自己名下。
+  Future<String> upload(
+    String bucket,
+    Uint8List bytes, {
+    required String contentType,
+    required String ext,
+    String? memberId,
+  }) async {
+    if (bytes.isEmpty) throw StateError('文件内容为空，请重新选择文件。');
+
+    Member? m;
+    if (bucket == originalsBucket) {
+      const maxOriginalBytes = 20 * 1024 * 1024;
+      const allowedTypes = {
+        'image/jpeg',
+        'image/png',
+        'image/webp',
+        'application/pdf',
+      };
+      if (bytes.length > maxOriginalBytes)
+        throw StateError('单个报告文件不能超过 20 MB，请选择较小的文件。');
+      if (!allowedTypes.contains(contentType))
+        throw StateError('暂不支持这种报告文件格式，请选择 JPG、PNG、WebP 图片或 PDF。');
+      m = memberById(memberId ?? current.id);
+      if (m == null) throw StateError('当前家人资料已变化，请刷新后重新选择报告。');
+
+      // 在上传前读取这位家人的实际云端额度。RLS 仍会在真正写入时再次兜底。
+      final result = await client.rpc(
+        'check_original_upload',
+        params: {'p_member_id': m.id, 'p_size': bytes.length},
+      );
+      final check = Map<String, dynamic>.from(result as Map);
+      if (check['allowed'] != true) {
+        final remaining = (check['remaining'] as num?)?.toInt() ?? 0;
+        final remainingMb = (remaining / (1024 * 1024)).floor();
+        throw StateError('云端原件空间不足，目前约剩余 $remainingMb MB。请删除不需要的原件或开通家庭版。');
+      }
+    }
+
+    late final String path;
+    if (bucket == originalsBucket) {
+      final ownerMember = m!;
+      path = '${ownerMember.owner}/${ownerMember.id}/${const Uuid().v4()}.$ext';
+    } else {
+      path = '$uid/${const Uuid().v4()}.$ext';
+    }
+    try {
+      await client.storage
+          .from(bucket)
+          .uploadBinary(
+            path,
+            bytes,
+            fileOptions: FileOptions(contentType: contentType, upsert: false),
+          );
+      return path;
+    } catch (uploadError, uploadStack) {
+      // 明确的权限/格式/大小拒绝不会创建对象，不需要做删除请求。
+      final detail = uploadError.toString().toLowerCase();
+      final isRowPolicyRejection = detail.contains('row-level security');
+      if (isRowPolicyRejection && bucket == originalsBucket && m != null) {
+        // RLS 同时承担最终额度兜底。若刚好有并发上传，重新查一次额度，
+        // 尽量把“额度刚刚用尽”和“确实没有编辑权限”区分开。
+        try {
+          final result = await client.rpc(
+            'check_original_upload',
+            params: {'p_member_id': m.id, 'p_size': bytes.length},
+          );
+          final check = Map<String, dynamic>.from(result as Map);
+          if (check['allowed'] != true) {
+            final remaining = (check['remaining'] as num?)?.toInt() ?? 0;
+            final remainingMb = (remaining / (1024 * 1024)).floor();
+            throw StateError('云端原件空间不足，目前约剩余 $remainingMb MB。请删除不需要的原件或开通家庭版。');
+          }
+        } on StateError {
+          rethrow;
+        } catch (_) {
+          // 额度复查本身失败时保留原始 Storage 错误，不猜测失败原因。
+        }
+      }
+
+      final definitelyRejected =
+          isRowPolicyRejection ||
+          detail.contains('permission denied') ||
+          detail.contains('not authorized') ||
+          detail.contains('forbidden') ||
+          detail.contains('payload too large') ||
+          detail.contains('file size limit') ||
+          detail.contains('entity too large') ||
+          detail.contains('bucket not found') ||
+          detail.contains('no such bucket') ||
+          detail.contains('413');
+      if (definitelyRejected)
+        Error.throwWithStackTrace(uploadError, uploadStack);
+
+      // 网络在服务端完成写入后断开时，uploadBinary 可能抛错但对象已经存在。
+      // 尝试按本次唯一对象路径回滚；若回滚也失败，交给上层显示清理未完成。
+      try {
+        await removeFilesChecked(bucket, [path]);
+      } catch (cleanupError, cleanupStack) {
+        debugPrint(
+          '[ASUSUAL][STORAGE] UPLOAD_AND_ROLLBACK_FAILED path=$path uploadError=$uploadError cleanupError=$cleanupError',
+        );
+        debugPrintStack(stackTrace: uploadStack);
+        debugPrintStack(stackTrace: cleanupStack);
+        throw UploadCleanupPending(path, uploadError, cleanupError);
+      }
+      Error.throwWithStackTrace(uploadError, uploadStack);
+    }
+  }
+
+  Future<String> signedUrl(String bucket, String path, {int seconds = 300}) =>
+      client.storage.from(bucket).createSignedUrl(path, seconds);
+
+  Future<Uint8List> download(String bucket, String path) =>
+      client.storage.from(bucket).download(path);
+
+  /// 严格删除：供上传回滚使用。失败必须抛出，调用方才能提示用户并记录清理未完成。
+  Future<void> removeFilesChecked(String bucket, List<String> paths) async {
+    if (paths.isEmpty) return;
+    await client.storage.from(bucket).remove(paths);
+  }
+
+  /// 尽力删除：保留既有删除流程的行为，但记录清理失败，便于诊断。
+  Future<void> removeFiles(String bucket, List<String> paths) async {
+    if (paths.isEmpty) return;
+    try {
+      await removeFilesChecked(bucket, paths);
+    } catch (e, st) {
+      debugPrint(
+        '[ASUSUAL][STORAGE] REMOVE_FAILED bucket=$bucket paths=${paths.length} error=$e',
+      );
+      debugPrintStack(stackTrace: st);
+    }
+  }
+
+  /// 删除自己管的所有家人的报告原件，识别出的文字和数字保留。
+  Future<int> deleteAllOriginals() async {
+    var n = 0;
+    final mine = members.where((m) => m.owner == uid).map((m) => m.id).toSet();
+    for (final r in records.where(
+      (r) => r.kind == 'doc' && mine.contains(r.memberId),
+    )) {
+      final files = filesOf(r);
+      if (files.isEmpty) continue;
+      await removeFiles(
+        originalsBucket,
+        files.map((f) => '${f['path']}').toList(),
+      );
+      await save('doc', {...r.data, 'files': <Json>[]}, old: r);
+      n += files.length;
+    }
+    return n;
+  }
+
+  // ───────── 家人 ─────────
+
+  Future<void> addMember(String name, String relation) async {
+    final own = members.where((m) => m.owner == uid).length;
+    final row = await client
+        .from('members')
+        .insert({
+          'owner': uid,
+          'name': name,
+          'relation': relation,
+          'color': memberColors[own % memberColors.length],
+        })
+        .select()
+        .single();
+    await refresh();
+    await setCurrent('${row['id']}');
+  }
+
+  Future<void> updateMember(Member m, String name, String relation) async {
+    await client
+        .from('members')
+        .update({'name': name, 'relation': relation})
+        .eq('id', m.id);
+    await refresh();
+  }
+
+  /// 删除家人和 Ta 的全部资料（包括报告原件）。
+  Future<void> deleteMember(Member m) async {
+    final paths = [
+      for (final r in records.where(
+        (r) => r.memberId == m.id && r.kind == 'doc',
+      ))
+        for (final f in filesOf(r)) '${f['path']}',
+    ];
+    await removeFiles(originalsBucket, paths);
+    await client.from('members').delete().eq('id', m.id);
+    if (currentId == m.id) await setCurrent(selfId);
+    await refresh();
+  }
+
+  // ───────── 家人一起看 ─────────
+
+  Future<String> createInvite(
+    String memberId,
+    String label,
+    String perm,
+  ) async {
+    final code =
+        '${await client.rpc('create_invite', params: {'p_member': memberId, 'p_label': label, 'p_perm': perm})}';
+    await refresh();
+    return code;
+  }
+
+  Future<void> revokeShare(Share s) async {
+    await client
+        .from('shares')
+        .update({'status': 'revoked', 'code': null})
+        .eq('id', s.id);
+    await refresh();
+  }
+
+  Future<void> setShareFlag(Share s, String field, bool value) async {
+    await client.from('shares').update({field: value}).eq('id', s.id);
+    await refresh();
+  }
+
+  /// 输入家人发来的邀请码，返回能看的家人称呼。
+  Future<String> acceptInvite(String code) async {
+    final name =
+        '${await client.rpc('accept_invite', params: {'p_code': code.trim()})}';
+    await refresh();
+    return name;
+  }
+
+  // ───────── 家庭版 ─────────
+
+  Future<DateTime?> redeem(String code) async {
+    final t = await client.rpc('redeem_code', params: {'p_code': code.trim()});
+    await refreshStatus();
+    return DateTime.tryParse('$t')?.toLocal();
+  }
+
+  @override
+  void dispose() {
+    for (final s in subs) {
+      s.cancel();
+    }
+    super.dispose();
+  }
+}
