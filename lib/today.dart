@@ -4,7 +4,8 @@ import 'docs.dart';
 import 'domain.dart';
 import 'family.dart';
 import 'journal.dart';
-import 'main.dart' show notifications, RainbowPainter;
+import 'main.dart' show RainbowPainter;
+import 'notifications.dart';
 import 'plan.dart';
 import 'pro.dart';
 import 'store.dart';
@@ -412,8 +413,21 @@ void openSettings(BuildContext context, RecordStore store, Future<void> Function
           onTap: () async {
             if (!notifications.ready) return;
             final ok = await notifications.request();
+            var extra = '';
+            if (ok) {
+              final exact = await notifications.exactAlarmsAllowed();
+              if (exact == false && c.mounted) {
+                final go = await confirm(c, '准点提醒', '手机可能会把提醒往后推。允许“闹钟和提醒”后，看病提醒会尽量准点。不允也可以，提醒仍会响，只是可能晚一点。', ok: '去允许');
+                if (go) {
+                  final granted = await notifications.requestExactAlarms();
+                  extra = granted ? '，会尽量准点响' : '。没有准点权限时，提醒可能晚一点';
+                } else {
+                  extra = '。没有准点权限时，提醒可能晚一点';
+                }
+              }
+            }
             await reschedule();
-            if (c.mounted) message(c, ok ? '提醒已开启' : '请到手机设置里允许“如常”发送通知');
+            if (c.mounted) message(c, ok ? '提醒已开启$extra' : '请到手机设置里允许“如常”发送通知');
           },
         ),
         const Divider(color: line),

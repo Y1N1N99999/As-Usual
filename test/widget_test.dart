@@ -149,6 +149,21 @@ void main() {
     expect(paid, 'alipay|王阿姨|早日康复，有我在。');
     expect(find.text('微信 ¥98'), findsOneWidget);
   });
+
+  testWidgets('later reports offer the next visit as the default step', (tester) async {
+    var scheduled = 0, later = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: NextCheckSheet(onSchedule: () => scheduled++, onLater: () => later++),
+      ),
+    ));
+    expect(find.text('报告存好了'), findsOneWidget);
+    expect(find.text('记下下次复查的时间'), findsOneWidget);
+    await tester.tap(find.text('记下下次复查的时间'));
+    await tester.tap(find.text('先这样'));
+    expect(scheduled, 1);
+    expect(later, 1);
+  });
 }
 
 void _noop() {}

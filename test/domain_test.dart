@@ -107,11 +107,38 @@ void main() {
     final soon = rec('reminder', {'date': '2026-12-11', 'time': '10:00', 'type': '复查', 'title': '门诊'}, 's');
     final notices = localNotices([visit, meds, soon], now);
     final prep = notices.where((n) => n.payload.startsWith('prep:')).toList();
-    expect(prep.map((n) => '${n.payload}@${n.when.month}-${n.when.day}'), ['prep:v@12-17', 'prep:v@12-19']);
+    expect(prep.map((n) => '${n.payload}@${n.when.month}-${n.when.day}'), ['prep:s@12-11', 'prep:v@12-17', 'prep:v@12-19', 'prep:v@12-20']);
     expect(prep.every((n) => n.title == '如常 · 就诊准备'), isTrue);
-    expect(prep.every((n) => !n.body.contains('血常规') && !n.body.contains('门诊')), isTrue);
+    expect(prep.every((n) => n.body.contains('就诊包')), isTrue);
+    expect(prep.every((n) => !n.body.contains('准备清单') && !n.body.contains('血常规') && !n.body.contains('门诊')), isTrue);
     expect(notices.where((n) => n.payload == 'm').length, 1);
-    expect(notices.where((n) => n.payload == 'v').single.when, DateTime(2026, 12, 20, 9, 30));
+    expect(notices.where((n) => n.payload == 'v'), isEmpty);
+    expect(prep.where((n) => n.payload == 'prep:v').last.when, DateTime(2026, 12, 20, 9, 30));
+    expect(
+      uploadSpaceBlock(incomingBytes: 100, usedBytes: 0, limitBytes: 1000, phoneFreeBytes: 5000),
+      isNull,
+    );
+    final cloud = uploadSpaceBlock(
+      incomingBytes: 30 * 1024 * 1024,
+      usedBytes: 1024 * 1024 * 1024 - 10 * 1024 * 1024,
+      limitBytes: 1024 * 1024 * 1024,
+    );
+    expect(cloud, contains('还剩'));
+    expect(cloud, contains('删掉不需要的原件'));
+    final phone = uploadSpaceBlock(
+      incomingBytes: 8 * 1024 * 1024,
+      usedBytes: 0,
+      limitBytes: 1024 * 1024 * 1024,
+      phoneFreeBytes: 2 * 1024 * 1024,
+    );
+    expect(phone, contains('手机'));
+    final big = uploadSpaceBlock(
+      incomingBytes: 21 * 1024 * 1024,
+      usedBytes: 0,
+      limitBytes: 1024 * 1024 * 1024,
+      largestFileBytes: 21 * 1024 * 1024,
+    );
+    expect(big, contains('20'));
     expect(yearlySavingsYuan, 46);
     expect(yearlySavingsLine(), '比按月付一年省 ¥46');
     expect(

@@ -173,11 +173,53 @@ bool isClinicVisit(Record reminder) {
   return RegExp('门诊|复诊').hasMatch('${reminder.data['title'] ?? ''}');
 }
 
-/// 本机要响的一条通知。payload 以 `prep:` 开头时打开就诊准备清单。
+/// 本机要响的一条通知。payload 以 `prep:` 开头时打开就诊包。
 class LocalNotice {
   const LocalNotice({required this.when, required this.title, required this.body, required this.payload});
   final DateTime when;
   final String title, body, payload;
+}
+
+const maxOriginalBytes = 20 * 1024 * 1024;
+
+/// 把字节数说成 “1.2 MB” 这样。
+String byteSize(int bytes) {
+  var n = bytes;
+  if (n < 0) n = 0;
+  const kb = 1024, mb = 1024 * 1024, gb = 1024 * 1024 * 1024;
+  if (n >= gb) {
+    final v = n / gb;
+    return '${v >= 10 ? v.toStringAsFixed(0) : v.toStringAsFixed(1)} GB';
+  }
+  if (n >= mb) {
+    final v = n / mb;
+    return '${v >= 10 ? v.toStringAsFixed(0) : v.toStringAsFixed(1)} MB';
+  }
+  if (n >= kb) return '${(n / kb).round()} KB';
+  return '$n B';
+}
+
+/// 上传前的空间说明。返回 null 表示这份大小放得下。
+String? uploadSpaceBlock({
+  required int incomingBytes,
+  required int usedBytes,
+  required int limitBytes,
+  int? phoneFreeBytes,
+  int largestFileBytes = 0,
+  int maxFileBytes = maxOriginalBytes,
+}) {
+  if (largestFileBytes > maxFileBytes) {
+    return '单个文件不能超过 ${byteSize(maxFileBytes)}。这份大约 ${byteSize(largestFileBytes)}。请换成小一点的文件，或删掉几页。';
+  }
+  final remaining = limitBytes - usedBytes;
+  final left = remaining < 0 ? 0 : remaining;
+  if (incomingBytes > left) {
+    return '云端原件还剩 ${byteSize(left)}（一共 ${byteSize(limitBytes)}）。这份大约 ${byteSize(incomingBytes)}，放不下。可以删掉不需要的原件，或换成小一点的文件。';
+  }
+  if (phoneFreeBytes != null && incomingBytes > phoneFreeBytes) {
+    return '手机还剩大约 ${byteSize(phoneFreeBytes)}，这份大约 ${byteSize(incomingBytes)}，空间不够。请先清出一点空间，或换成小一点的文件。';
+  }
+  return null;
 }
 
 /// 就诊类日程额外在 3 天前、1 天前的早上 9 点提醒准备。到点的日程提醒仍保留。
@@ -195,23 +237,24 @@ List<LocalNotice> localNotices(List<Record> reminders, DateTime now, {int limit 
     all.add(LocalNotice(
       when: DateTime(at.year, at.month, at.day - 3, 9),
       title: title,
-      body: '还有 3 天要去看病。先打开准备清单，把要带的报告放好。',
+      body: '还有 3 天要去看病。先打开就诊包，把要带的报告放好。',
       payload: 'prep:${r.id}',
     ));
     all.add(LocalNotice(
       when: DateTime(at.year, at.month, at.day - 1, 9),
       title: title,
-      body: '明天要去看病。打开准备清单，核对要带的报告。',
+      body: '明天要去看病。打开就诊包，核对要带的报告。',
       payload: 'prep:${r.id}',
     ));
   }
   for (final r in upcoming) {
     final at = reminderDate(r)!;
+    final clinic = isClinicVisit(r);
     all.add(LocalNotice(
       when: at,
-      title: '如常 · 日程提醒',
-      body: '你有一项安排，请打开 App 查看',
-      payload: r.id,
+      title: clinic ? '如常 · 就诊准备' : '如常 · 日程提醒',
+      body: clinic ? '到了看病的时间。打开就诊包，给医生看。' : '你有一项安排，请打开 App 查看',
+      payload: clinic ? 'prep:${r.id}' : r.id,
     ));
   }
   final future = all.where((n) => n.when.isAfter(now)).toList()

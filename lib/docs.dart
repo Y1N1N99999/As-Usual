@@ -1,14 +1,13 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
+import 'capture.dart';
 import 'claims.dart';
 import 'domain.dart';
 import 'family.dart';
@@ -350,132 +349,47 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
   }
   if (!context.mounted) return;
 
-  final hash = sha256.convert(pages.first).toString();
-  final dup = store
-      .of('doc')
-      .where((d) => d.data['source_hash'] == hash)
-      .firstOrNull;
-  if (dup != null) {
-    message(context, '这份报告已经存过了');
-    openDoc(context, store, dup.id);
-    return;
-  }
-
-  final status = ValueNotifier<String>('正在上传…');
-  showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => PopScope(
-      canPop: false,
-      child: AlertDialog(
-        content: Row(
-          children: [
-            const CircularProgressIndicator(),
-            const SizedBox(width: 20),
-            Expanded(
-              child: ValueListenableBuilder<String>(
-                valueListenable: status,
-                builder: (_, s, __) =>
-                    Text(s, style: const TextStyle(fontSize: 17)),
-              ),
+  final ready = await Navigator.of(context).push<CaptureReady>(
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => CapturePage(
+        store: store,
+        pages: [
+          for (var i = 0; i < pages.length; i++)
+            ShotPage(
+              bytes: pages[i],
+              mime: pdf ? 'application/pdf' : 'image/jpeg',
+              label: pdf ? 'PDF' : '第 ${i + 1} 页',
             ),
-          ],
-        ),
+        ],
       ),
     ),
   );
-  final files = <Json>[];
-  Json draft = {
-    'category': '其他',
-    'title': '其他',
-    'date': newDay(),
-    'hospital': '',
-    'items': <Json>[],
-  };
-  var recognized = false, overQuota = false;
-  Object? failure;
-  try {
-    for (final b in pages) {
-      final path = await store.upload(
-        originalsBucket,
-        b,
-        contentType: pdf ? 'application/pdf' : 'image/jpeg',
-        ext: pdf ? 'pdf' : 'jpg',
-      );
-      files.add({'path': path, 'mime': pdf ? 'application/pdf' : 'image/jpeg'});
-    }
-    if (!pdf) {
-      status.value = '正在认是什么报告…';
-      try {
-        final res = await store.client.functions.invoke(
-          'recognize',
-          body: {'path': files.first['path']},
-        );
-        draft = {...draft, ...Map<String, dynamic>.from(res.data as Map)};
-        recognized = true;
-      } on FunctionException catch (e) {
-        overQuota = e.status == 429;
-      } catch (_) {
-        // 识别失败也能保存，只是需要自己填一下类型和日期。
-      }
-    }
-  } catch (e) {
-    failure = e;
-    if (e is UploadCleanupPending) {
-      files.add({
-        'path': e.path,
-        'mime': pdf ? 'application/pdf' : 'image/jpeg',
-      });
-    }
-  }
-  if (context.mounted) Navigator.of(context).pop();
-  if (failure != null) {
-    final cleaned = await _cleanupUploadedFiles(
-      store,
-      files.map((f) => '${f['path']}').toList(),
-    );
-    if (context.mounted) {
-      final detail = humanError(failure);
-      message(context, cleaned ? detail : '$detail 已上传的部分文件未能清理，请保持网络连接后重试清理。');
-    }
+  if (ready == null || !context.mounted) return;
+  if (ready.duplicateId != null) {
+    message(context, '这份报告已经存过了');
+    openDoc(context, store, ready.duplicateId!);
     return;
   }
-  if (!context.mounted) {
-    await _cleanupUploadedFiles(
-      store,
-      files.map((f) => '${f['path']}').toList(),
-    );
-    return;
-  }
-  if (overQuota)
-    message(
-      context,
-      store.isFamily ? '这一小时识别得太多了，请自己填一下或稍后再试' : '本月免费识别次数用完了，可以自己填一下，或开通家庭版',
-    );
-  await store.refreshStatus();
-  if (!context.mounted) {
-    await _cleanupUploadedFiles(
-      store,
-      files.map((f) => '${f['path']}').toList(),
-    );
-    return;
-  }
-  if ('${draft['date']}'.isEmpty) draft['date'] = newDay();
-  if ('${draft['title'] ?? ''}'.isEmpty) draft['title'] = draft['category'];
+  final files = ready.files;
+  final recognized = ready.recognized;
   final data = <String, dynamic>{
-    ...draft,
+    ...ready.draft,
     'files': files,
-    'source_hash': hash,
+    'source_hash': ready.hash,
     'in_pack': false,
     'reviewed': true,
   };
+  if ('${data['date'] ?? ''}'.isEmpty) data['date'] = newDay();
+  if ('${data['title'] ?? ''}'.isEmpty) data['title'] = data['category'] ?? '其他';
 
   final choice = await showSheet<String>(
     context,
     _ShootConfirm(
       data: data,
-      preview: pdf ? null : pages.first,
+      preview: ready.preview,
       recognized: recognized,
+      warning: ready.warning,
     ),
   );
   // 点了「对，保存」之后，即使页面刚好被关掉，也要把报告留下。放弃或去修改时，页面没了就清掉临时原件。
@@ -560,6 +474,12 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
     }
     return;
   }
+  final scheduleNext = await showNextCheckPrompt(context);
+  if (!context.mounted) return;
+  if (scheduleNext) {
+    await openPlanEditor(context, store);
+    return;
+  }
   if (savedDirectly) message(context, '已放进报告');
 }
 
@@ -588,10 +508,12 @@ class _ShootConfirm extends StatelessWidget {
     required this.data,
     required this.preview,
     required this.recognized,
+    this.warning,
   });
   final Json data;
   final Uint8List? preview;
   final bool recognized;
+  final String? warning;
 
   @override
   Widget build(BuildContext context) {
@@ -605,6 +527,10 @@ class _ShootConfirm extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             child: Image.memory(preview!, height: 200, fit: BoxFit.contain),
           ),
+        if (warning != null && warning!.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text(warning!, style: const TextStyle(color: amber, height: 1.5)),
+        ],
         const SizedBox(height: 12),
         Container(
           padding: const EdgeInsets.all(18),

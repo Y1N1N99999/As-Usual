@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'domain.dart';
 import 'family.dart';
+import 'notifications.dart';
 import 'store.dart';
 import 'ui_common.dart';
 
@@ -243,6 +244,10 @@ class _PlanEditorState extends State<PlanEditor> {
         ]);
       } else {
         id = await widget.store.save('reminder', base, old: widget.old);
+      }
+      if (mounted && isClinicVisit(Record('new', 'reminder', base, 0))) {
+        await promptClinicNotifications(context);
+        await notifications.sync(widget.store.remindersForThisPhone);
       }
       if (mounted) {
         message(context, '日程保存好了');

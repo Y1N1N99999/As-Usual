@@ -41,3 +41,39 @@ export function validateReport(input: unknown, today = new Date().toISOString().
     birads: str(r.birads, 10),
   };
 }
+
+export type Report = ReturnType<typeof validateReport>;
+
+/** 多页认出来的内容并成一份。类型优先用不是“其他”的那一页，同一项不重复。 */
+export function mergeReports(parts: Report[]): Report {
+  if (!parts.length) throw Error('no pages');
+  const category = parts.map((p) => p.category).find((c) => c !== '其他') ?? '其他';
+  const title = parts.map((p) => p.title).find((t) => t && t !== '其他') ?? category;
+  const date = parts.map((p) => p.date).find((d) => d) ?? '';
+  const hospital = parts.map((p) => p.hospital).find((h) => h) ?? '';
+  const items: Report['items'] = [];
+  const seen = new Set<string>();
+  for (const part of parts) {
+    for (const it of part.items) {
+      const key = `${it.name}|${it.value}|${it.unit}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      items.push(it);
+      if (items.length >= 150) break;
+    }
+    if (items.length >= 150) break;
+  }
+  const findings = [...new Set(parts.map((p) => p.findings).filter(Boolean))].join('\n').slice(0, 1500);
+  return {
+    category,
+    title,
+    date,
+    hospital,
+    items,
+    findings,
+    lesion: parts.map((p) => p.lesion).find(Boolean) ?? '',
+    size1: parts.map((p) => p.size1).find(Boolean) ?? '',
+    size2: parts.map((p) => p.size2).find(Boolean) ?? '',
+    birads: parts.map((p) => p.birads).find(Boolean) ?? '',
+  };
+}

@@ -23,6 +23,10 @@
         </activity>
         
         <meta-data android:name="flutterEmbedding" android:value="2" />
+        <service
+            android:name=".VisitRecordingService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
     <receiver android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" android:exported="false" /><receiver android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /><action android:name="android.intent.action.QUICKBOOT_POWERON" /><action android:name="com.htc.intent.action.QUICKBOOT_POWERON" /></intent-filter></receiver></application>
     
     <queries>
@@ -31,4 +35,4 @@
             <data android:mimeType="text/plain" />
         </intent>
     <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent><package android:name="com.tencent.mm" /><package android:name="com.eg.android.AlipayGphone" /></queries>
-<uses-permission android:name="android.permission.INTERNET" /><uses-permission android:name="android.permission.POST_NOTIFICATIONS" /><uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" /><uses-permission android:name="android.permission.RECORD_AUDIO" /></manifest>
+<uses-permission android:name="android.permission.INTERNET" /><uses-permission android:name="android.permission.POST_NOTIFICATIONS" /><uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" /><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" /><uses-permission android:name="android.permission.RECORD_AUDIO" /><uses-permission android:name="android.permission.FOREGROUND_SERVICE" /><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" /><uses-permission android:name="android.permission.WAKE_LOCK" /></manifest>

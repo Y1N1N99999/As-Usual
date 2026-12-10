@@ -16,7 +16,6 @@ import 'ui_common.dart';
 import 'visit.dart';
 import 'visit_pack.dart';
 
-final notifications = Notifications();
 const secure = FlutterSecureStorage();
 const backendUrl = String.fromEnvironment('SUPABASE_URL');
 const backendKey = String.fromEnvironment('SUPABASE_ANON_KEY');
@@ -52,8 +51,11 @@ Future<void> main() async {
   try {
     bigText.value = await secure.read(key: 'big_text') == '1';
   } catch (_) {}
-  openVisitPackPage = (context, store) {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => PrepPage(store: store)));
+  openDocFromActivity = (context, store, id) {
+    openDoc(context, store, id);
+  };
+  openVisitFromActivity = (context, store, id) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => NotePage(store: store, id: id)));
   };
   runApp(App(problem: problem));
 }
@@ -298,6 +300,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     store = RecordStore(Supabase.instance.client)..addListener(changed);
     store.start().then((_) => Purchases.instance.init(store)).catchError((_) {});
+    openVisitPackPage = (context, store) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      if (mounted) setState(() => tab = 2);
+    };
     notifications.onOpen = _openFromNotification;
     final pending = notifications.pendingId;
     if (pending != null) {
@@ -315,9 +321,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     _lastNotice = payload;
     _lastNoticeAt = now;
     notifications.pendingId = null;
+    Navigator.of(context).popUntil((route) => route.isFirst);
     if (payload.startsWith('prep:')) {
       setState(() => tab = 2);
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => PrepPage(store: store)));
       return;
     }
     setState(() => tab = 3);
@@ -359,6 +365,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     notifications.onOpen = null;
+    openVisitPackPage = null;
     store.removeListener(changed);
     store.dispose();
     super.dispose();
@@ -383,10 +390,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           BigChoice(icon: Icons.event_outlined, title: '加日程', subtitle: '复查、治疗、抽血、吃药', onTap: () {
             Navigator.pop(context);
             openPlanEditor(context, store);
-          }),
-          BigChoice(icon: Icons.contact_support_outlined, title: '记一个想问医生的问题', subtitle: '看病时不会忘', onTap: () {
-            Navigator.pop(context);
-            openQuestion(context, store);
           }),
         ]),
       );

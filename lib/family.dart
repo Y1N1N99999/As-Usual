@@ -3,6 +3,7 @@ import 'package:share_plus/share_plus.dart' as share_plus;
 import 'pro.dart';
 import 'store.dart';
 import 'ui_common.dart';
+import 'visit_pack.dart';
 
 /// 每个页面最上面的家人切换条。免费版只显示自己和一个“＋”。
 class MemberBar extends StatelessWidget {
@@ -442,7 +443,17 @@ class _ActivityPageState extends State<ActivityPage> {
                 subtitle: '${a.title}，${a.at.month}月${a.at.day}日 ${a.at.hour.toString().padLeft(2, '0')}:${a.at.minute.toString().padLeft(2, '0')}',
                 onTap: () async {
                   await store.setCurrent(a.memberId);
-                  if (context.mounted) Navigator.pop(context);
+                  if (!context.mounted) return;
+                  final id = a.recordId;
+                  if (a.kind == 'doc' && id != null && openDocFromActivity != null) {
+                    openDocFromActivity!(context, store, id);
+                    return;
+                  }
+                  if (a.kind == 'visit' && id != null && openVisitFromActivity != null) {
+                    openVisitFromActivity!(context, store, id);
+                    return;
+                  }
+                  Navigator.pop(context);
                 },
               ),
           ]),
@@ -462,7 +473,7 @@ class PromisePage extends StatelessWidget {
     ['不做诊断', '这里只帮你整理、对比和提醒，看病的判断交给医生。AI 整理的内容都会标明“可能有错”。'],
     ['理赔材料由你决定', '整理好的理赔材料只有你点了“发送”才会发出去，只包含你勾选的那几份。随手记、看病录音和笔记不会放进去。保险公司拿不到你的其他资料，也不能用来定保费或拒赔。'],
     ['随时带走，随时删除', '可以把全部资料导出带走，也可以一键彻底删除。报告原件可以单独删除。'],
-    ['保护得很严', '资料加密保存在境内的服务器上，只有你和你邀请的家人能看。录音整理完就删除。'],
+    ['保护得很严', '资料加密保存在境内的服务器上，只有你和你邀请的家人能看。看病录音也只私下留给你，整理成文字后仍然保留。'],
     ['有变化提前说', '这些规则如果要改，会提前告诉你，你可以选择不同意。'],
     ['出了问题如实说', '万一发生问题，我们会第一时间如实告诉你发生了什么、影响多大、做了什么。'],
   ];

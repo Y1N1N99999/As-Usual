@@ -1,3 +1,4 @@
+-keep class com.example.as_usual.VisitRecordingService { *; }
 -keep class javax.xml.stream.** { *; }
 -dontwarn javax.xml.stream.**
 -keep class org.apache.tika.** { *; }

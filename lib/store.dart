@@ -75,6 +75,14 @@ class Activity {
   String? get actor => json['actor'] as String?;
   String get kind => '${json['kind']}';
   String get title => '${json['title']}';
+
+  /// 新动态才有。旧数据没有这一列时为 null，点进去只切换到这位家人。
+  String? get recordId {
+    final v = json['record_id'];
+    if (v == null) return null;
+    final s = '$v';
+    return s.isEmpty || s == 'null' ? null : s;
+  }
   DateTime get at =>
       DateTime.tryParse('${json['created_at']}')?.toLocal() ?? DateTime.now();
 }
@@ -520,6 +528,16 @@ class RecordStore extends ChangeNotifier {
       debugPrintStack(stackTrace: st);
     } finally {
       _resolvingPendingUploads = false;
+    }
+  }
+
+  /// 上传前问云端：这位家人的原件空间还够不够。失败时返回 null，调用方再用本机缓存的额度。
+  Future<Map<String, dynamic>?> originalSpace(int bytes) async {
+    try {
+      final result = await client.rpc('check_original_upload', params: {'p_member_id': current.id, 'p_size': bytes});
+      return Map<String, dynamic>.from(result as Map);
+    } catch (_) {
+      return null;
     }
   }
 
