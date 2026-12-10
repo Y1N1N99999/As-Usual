@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'domain.dart';
 
-const teal = Color(0xff1e6a72);
-const tealSoft = Color(0xffe3eff0);
+const teal = Color(0xff0f4c54);
+const tealSoft = Color(0xffe6f1f2);
 const rose = Color(0xffb83c62);
 const roseSoft = Color(0xfff7e6ec);
 const blue = Color(0xff3557b7);
@@ -12,7 +12,7 @@ const amberSoft = Color(0xfff6eedc);
 const ink = Color(0xff1f2633);
 const muted = Color(0xff6b7380);
 const line = Color(0xffe4e7eb);
-const pageBg = Color(0xfff4f5f7);
+const pageBg = Color(0xfff7f5f0);
 const rainbow = [
   Color(0xffe8736c),
   Color(0xfff0a35e),
@@ -21,6 +21,17 @@ const rainbow = [
   Color(0xff5fa8c9),
   Color(0xff6f86c9),
   Color(0xffa07cc5),
+];
+
+/// 今天页安慰短句旁的彩虹，比原来更淡。
+const softRainbow = [
+  Color(0xffe7b4ae),
+  Color(0xffefc9a4),
+  Color(0xffe6d7a4),
+  Color(0xffb7d4c0),
+  Color(0xffb5d0dc),
+  Color(0xffc3cbe4),
+  Color(0xffd4c4e0),
 ];
 
 /// 大字模式开关（全局）。
@@ -202,7 +213,11 @@ class BigButton extends StatelessWidget {
         RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       textStyle: const WidgetStatePropertyAll(
-        TextStyle(fontSize: 17, fontWeight: FontWeight.w600, fontFamilyFallback: ['Noto Sans SC', 'PingFang SC']),
+        TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
+          fontFamilyFallback: ['Noto Sans SC', 'PingFang SC'],
+        ),
       ),
     );
     return Padding(
@@ -263,13 +278,25 @@ class CardBox extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
-      child: Material(
-        color: color,
-        borderRadius: BorderRadius.circular(22),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(padding: padding, child: child),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(26),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x141C2430),
+              blurRadius: 16,
+              offset: Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Material(
+          color: color,
+          borderRadius: BorderRadius.circular(26),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(padding: padding, child: child),
+          ),
         ),
       ),
     );
