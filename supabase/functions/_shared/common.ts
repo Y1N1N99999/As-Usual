@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { messageText } from './model.ts';
 
 export const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -23,18 +24,35 @@ export async function userClient(req: Request) {
 export const dashscopeKey = (specific?: string) => (specific ? Deno.env.get(specific) : undefined) ?? Deno.env.get('DASHSCOPE_API_KEY');
 
 /** 兼容 OpenAI 格式的对话接口（百炼的 compatible-mode）。 */
-export async function chat(opts: { base: string; key: string; model: string; messages: unknown[]; timeoutMs?: number }) {
+export async function chat(opts: { base: string; key: string; model: string; messages: unknown[]; timeoutMs?: number; json?: boolean }) {
+  const body: Record<string, unknown> = {
+    model: opts.model,
+    temperature: 0,
+    messages: opts.messages,
+    // 新版千问默认会先思考。非流式调用必须关掉，否则正文为空或接口直接拒绝。
+    enable_thinking: false,
+  };
+  if (opts.json) body.response_format = { type: 'json_object' };
   const r = await fetch(opts.base.replace(/\/$/, '') + '/chat/completions', {
     method: 'POST',
     headers: { Authorization: `Bearer ${opts.key}`, 'Content-Type': 'application/json' },
     signal: AbortSignal.timeout(opts.timeoutMs ?? 90000),
-    body: JSON.stringify({ model: opts.model, temperature: 0, messages: opts.messages }),
+    body: JSON.stringify(body),
   });
-  if (!r.ok) throw Error(`provider ${r.status}`);
+  if (!r.ok) {
+    let code = '';
+    try {
+      const errBody = await r.json();
+      const raw = errBody?.error?.code ?? errBody?.code ?? '';
+      if (typeof raw === 'string') code = raw.replace(/[^\w.-]/g, '').slice(0, 80);
+    } catch {
+      // 错误正文可能含报告内容，不写入日志。
+    }
+    console.error(`provider_http ${r.status}${code ? ` ${code}` : ''}`);
+    throw Error(`provider ${r.status}`);
+  }
   const json = await r.json();
-  const content = json.choices?.[0]?.message?.content;
-  if (typeof content !== 'string') throw Error('invalid provider response');
-  return content;
+  return messageText(json.choices?.[0]?.message?.content);
 }
 
 /** 从模型回复里取出 JSON（模型偶尔会包一层 ```json）。 */

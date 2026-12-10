@@ -412,6 +412,9 @@ class RecordStore extends ChangeNotifier {
   }
 
   Future<void> delete(Record r) async {
+    final paths = filesOf(
+      r,
+    ).map((f) => '${f['path'] ?? ''}').where((p) => p.isNotEmpty).toList();
     final rows = await client
         .from('records')
         .delete()
@@ -419,10 +422,17 @@ class RecordStore extends ChangeNotifier {
         .eq('revision', r.revision)
         .select('id');
     if (rows.isEmpty) throw StateError('记录已发生变化，请刷新后再删除');
-    final paths = filesOf(
-      r,
-    ).map((f) => '${f['path'] ?? ''}').where((p) => p.isNotEmpty).toList();
-    if (paths.isNotEmpty) await removeFiles(originalsBucket, paths);
+    if (paths.isNotEmpty) {
+      try {
+        await removeFilesChecked(originalsBucket, paths);
+      } catch (e, st) {
+        debugPrint(
+          '[ASUSUAL][STORAGE] DELETE_ORIGINAL_FAILED paths=${paths.length} error=$e',
+        );
+        debugPrintStack(stackTrace: st);
+        await rememberUploadCleanup(recordId: r.id, paths: paths);
+      }
+    }
     await refresh();
   }
 

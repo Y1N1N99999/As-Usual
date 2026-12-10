@@ -1,5 +1,6 @@
 import { encodeBase64 } from 'jsr:@std/encoding@1/base64';
 import { chat, dashscopeKey, extractJson, headers, reply, str, userClient } from '../_shared/common.ts';
+import { currentModel } from '../_shared/model.ts';
 import { PdfError, pdfHeaderDamaged, renderPdfJpegs } from './pdf_pages.ts';
 import { mergeReports, validateReport, type Report } from './validation.ts';
 
@@ -48,7 +49,9 @@ Deno.serve(async (req) => {
     const { client } = who;
     const key = dashscopeKey('OCR_API_KEY');
     const base = Deno.env.get('OCR_BASE_URL') ?? 'https://dashscope.aliyuncs.com/compatible-mode/v1';
-    const model = Deno.env.get('OCR_MODEL') ?? 'qwen-vl-max';
+    const requested = (Deno.env.get('OCR_MODEL') ?? '').trim();
+    const model = currentModel(requested, 'qwen3.7-plus');
+    if (requested && model !== requested) console.warn('ocr_model_retired');
     if (!key) return reply({ error: 'recognition_not_configured' }, 503);
     if (!base.startsWith('https://')) return reply({ error: 'invalid_provider_url' }, 503);
 
@@ -103,7 +106,7 @@ Deno.serve(async (req) => {
       try {
         const image = encodeBase64(job.bytes);
         const content = await chat({
-          base, key, model, timeoutMs: 45000,
+          base, key, model, timeoutMs: 45000, json: true,
           messages: [
             { role: 'system', content: PROMPT },
             { role: 'user', content: [{ type: 'text', text: '转录这一页检查报告。' }, { type: 'image_url', image_url: { url: `data:${job.mime};base64,${image}` } }] },

@@ -1186,6 +1186,19 @@ class DocPage extends StatelessWidget {
                     DocEditor(store: store, initial: d.data, old: d),
                   ),
                 ),
+              if (store.canEdit(d.memberId))
+                TextButton(
+                  onPressed: () async {
+                    if (!await confirm(context, '删除这份报告？', '报告和云端原件都会删除，不能恢复。', ok: '删除')) return;
+                    try {
+                      await store.delete(d);
+                      if (context.mounted) Navigator.pop(context);
+                    } catch (e) {
+                      if (context.mounted) message(context, humanError(e));
+                    }
+                  },
+                  child: const Text('删除这份报告', style: TextStyle(color: rose, fontSize: 16)),
+                ),
             ],
           );
         },

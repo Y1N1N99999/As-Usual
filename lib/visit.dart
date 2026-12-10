@@ -10,7 +10,6 @@ import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException;
 import 'package:uuid/uuid.dart';
 import 'docs.dart';
 import 'family.dart';
-import 'pro.dart';
 import 'domain.dart';
 import 'journal.dart';
 import 'notifications.dart';
@@ -327,10 +326,6 @@ class _DoctorViewState extends State<DoctorView> {
 // ───────────────────────── 看病录音 ─────────────────────────
 
 void openRecording(BuildContext context, RecordStore store, {PendingAudio? resume}) {
-  if (!store.isFamily) {
-    showUpsell(context, store, '看病录音、自动整理成笔记，是家庭版的功能。');
-    return;
-  }
   if (!store.canEdit()) {
     message(context, '你只能看${store.current.name}的资料，不能录音');
     return;
@@ -339,7 +334,7 @@ void openRecording(BuildContext context, RecordStore store, {PendingAudio? resum
     Navigator.of(context).push(MaterialPageRoute(fullscreenDialog: true, builder: (_) => RecordingPage(store: store, resume: resume)));
     return;
   }
-  if (store.status.visitUsed >= store.status.visitLimit) {
+  if (store.status.visitLimit > 0 && store.status.visitUsed >= store.status.visitLimit) {
     message(context, '本月的看病录音整理次数已经用完了');
     return;
   }

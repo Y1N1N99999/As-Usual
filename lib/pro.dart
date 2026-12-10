@@ -130,7 +130,7 @@ Future<void> showUpsell(BuildContext context, RecordStore store, String reason) 
               Text(yearlySavingsLine(), style: const TextStyle(color: teal, fontWeight: FontWeight.w700)),
               const Text('也可以 ¥12 / 月。一人开通，全家共用。', style: TextStyle(color: muted)),
               const SizedBox(height: 10),
-              const Text('· 替最多 6 位家人管资料\n· 看病录音，自动整理成笔记\n· 家人一起看、一起帮忙管\n· 一键整理理赔材料\n· 报告识别不限次数，原件空间更大', style: TextStyle(fontSize: 16, height: 1.8)),
+              const Text('· 替最多 6 位家人管资料\n· 家人一起看、一起帮忙管\n· 一键整理理赔材料\n· 报告识别不限次数，原件空间更大', style: TextStyle(fontSize: 16, height: 1.8)),
             ]),
           ),
           BigButton('开通家庭版', onPressed: () {
@@ -140,7 +140,7 @@ Future<void> showUpsell(BuildContext context, RecordStore store, String reason) 
           BigButton('先不用', tone: BigTone.outline, onPressed: () => Navigator.pop(c)),
           const Padding(
             padding: EdgeInsets.only(top: 10),
-            child: Text('拍报告、记点什么、日程提醒、给医生看、导出和删除资料，免费版都能用。', style: TextStyle(color: muted, fontSize: 13)),
+            child: Text('拍报告、看病录音、记点什么、日程提醒、给医生看、导出和删除资料，免费版都能用。', style: TextStyle(color: muted, fontSize: 13)),
           ),
         ]),
       ),
@@ -241,7 +241,7 @@ class _FamilyPlanPageState extends State<FamilyPlanPage> {
       ['化验对比、给医生看、就诊包', '✓', '✓'],
       ['导出和删除资料', '✓', '✓'],
       ['报告原件空间', '1 GB', '20 GB'],
-      ['看病录音和整理', '—', '每月 20 次'],
+      ['看病录音和整理', '每月 20 次', '每月 20 次'],
       ['家人一起看、一起帮忙管', '—', '✓'],
       ['一键整理理赔材料', '—', '✓'],
     ];
@@ -258,12 +258,12 @@ class _FamilyPlanPageState extends State<FamilyPlanPage> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(st.family ? '已开通家庭版' : '现在是免费版', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
                 Text(
-                  st.family && until != null ? '有效期至 ${until.year}年${until.month}月${until.day}日，全家共用' : '管好自己的报告、日程和随手记；替家人管、看病录音、一起看、整理理赔需要家庭版',
+                  st.family && until != null ? '有效期至 ${until.year}年${until.month}月${until.day}日，全家共用' : '管好自己的报告、日程、随手记和看病录音；替家人管、一起看、整理理赔需要家庭版',
                   style: const TextStyle(color: muted, height: 1.6),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '本月已识别 ${st.ocrUsed} 份${st.ocrLimit == null ? '' : '（每月 ${st.ocrLimit} 份）'}；原件已用 ${_size(st.storageUsed)}，共 ${_size(st.storageLimit)}${st.family ? '；本月看病录音已整理 ${st.visitUsed} 次（每月 ${st.visitLimit} 次）' : ''}',
+                  '本月已识别 ${st.ocrUsed} 份${st.ocrLimit == null ? '' : '（每月 ${st.ocrLimit} 份）'}；原件已用 ${_size(st.storageUsed)}，共 ${_size(st.storageLimit)}；本月看病录音已整理 ${st.visitUsed} 次（每月 ${st.visitLimit} 次）',
                   style: const TextStyle(color: muted, fontSize: 13, height: 1.6),
                 ),
               ]),

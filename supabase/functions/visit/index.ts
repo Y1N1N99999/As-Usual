@@ -1,11 +1,12 @@
 import { chat, dashscopeKey, extractJson, headers, reply, userClient } from '../_shared/common.ts';
+import { currentModel } from '../_shared/model.ts';
 import { formatForModel, prompt, toLines, validateSummary, type Line } from './parse.ts';
 
-// 转文字：阿里云百炼录音文件识别（提交任务后轮询）。整理：百炼的千问旗舰模型。
+// 转文字：阿里云百炼录音文件识别（提交任务后轮询）。整理笔记：qwen3.7-plus。
 const ASR_BASE = () => (Deno.env.get('ASR_BASE_URL') ?? 'https://dashscope.aliyuncs.com').replace(/\/$/, '');
 const ASR_MODEL = () => Deno.env.get('ASR_MODEL') ?? 'qwen-audio-3.1-asr-flash-filetrans';
 const NOTE_BASE = () => Deno.env.get('NOTE_BASE_URL') ?? 'https://dashscope.aliyuncs.com/compatible-mode/v1';
-const NOTE_MODEL = () => Deno.env.get('NOTE_MODEL') ?? 'qwen3-max';
+const NOTE_MODEL = () => currentModel(Deno.env.get('NOTE_MODEL'), 'qwen3.7-plus');
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers });

@@ -364,7 +364,7 @@ void openSettings(BuildContext context, RecordStore store, Future<void> Function
           title: Row(children: [const Text('家庭版', style: TextStyle(fontSize: 17)), if (store.isFamily) const Tag('已开通', color: teal, background: tealSoft)]),
           subtitle: Text(store.isFamily && store.status.until != null
               ? '全家共用，有效期至 ${store.status.until!.year}年${store.status.until!.month}月${store.status.until!.day}日'
-              : '免费版，开通后可以替家人管、看病录音、一起看、整理理赔'),
+              : '免费版，开通后可以替家人管、一起看、整理理赔'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () {
             Navigator.pop(c);
