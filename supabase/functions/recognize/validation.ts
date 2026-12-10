@@ -2,8 +2,78 @@ import { isDate, str } from '../_shared/common.ts';
 
 export const CATEGORIES = ['影像', '血常规', '肝肾功能', '血糖血脂', '甲状腺功能', '肿瘤标志物', '尿常规', '大便常规', '病理', '病历', '出院小结', '药单医嘱', '费用票据', '其他'];
 export type Item = { name: string; value: string; unit: string; low: string; high: string; reference: string; flag: string };
+export type Lesion = { location: string; size1: string; size2: string; terms: string[]; note: string };
 
 const num = /^[+-]?(\d+(\.\d*)?|\.\d+)$/;
+
+function termsOf(v: unknown): string[] {
+  const raw = Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[、,，;；]/) : [];
+  const out: string[] = [];
+  for (const x of raw) {
+    const t = str(x, 20);
+    if (!t || out.includes(t)) continue;
+    out.push(t);
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+
+/** 只接受纯数字。带厘米的写法换算成毫米；<0.1 这类不是纯数字，留空。 */
+export function sizeField(v: unknown): string {
+  const s = str(v, 20).replace(/\s/g, '').toLowerCase();
+  const cm = s.match(/^(\d+(?:\.\d+)?)(cm|厘米)$/);
+  if (cm) {
+    const mm = Number(cm[1]) * 10;
+    if (Number.isFinite(mm) && mm > 0) return String(Math.round(mm * 10) / 10);
+    return '';
+  }
+  const mm = s.match(/^(\d+(?:\.\d+)?)(mm|毫米)?$/);
+  if (mm && Number(mm[1]) > 0) return mm[1];
+  return '';
+}
+
+export function modalityOf(v: string): string {
+  const s = v.toLowerCase();
+  if (/磁共振|mri|(^|[^a-z])mr([^a-z]|$)/.test(s)) return '磁共振';
+  if (s.includes('ct')) return 'CT';
+  if (/超声|b超|彩超/.test(s)) return '超声';
+  if (s.includes('钼靶')) return '钼靶';
+  if (s.includes('pet')) return 'PET';
+  if (/x线|x光|dr|平片|胸片/.test(s)) return 'X线';
+  return '';
+}
+
+function splitReference(reference: string): { low: string; high: string } {
+  let s = reference.trim().replace(/\s/g, '').replace(/[()（）]/g, '');
+  s = s.replace(/[～~—–至到]/g, '-');
+  if (!s || /阴性|阳性|正常|未见/.test(s)) return { low: '', high: '' };
+  const between = s.match(/^(\d+(?:\.\d+)?|\.\d+)-(\d+(?:\.\d+)?|\.\d+)$/);
+  if (between) {
+    const a = Number(between[1]);
+    const b = Number(between[2]);
+    if (Number.isFinite(a) && Number.isFinite(b) && a <= b) return { low: between[1], high: between[2] };
+    return { low: '', high: '' };
+  }
+  const lt = s.match(/^[<≤](\d+(?:\.\d+)?|\.\d+)$/);
+  if (lt) return { low: '', high: lt[1] };
+  const gt = s.match(/^[>≥](\d+(?:\.\d+)?|\.\d+)$/);
+  if (gt) return { low: gt[1], high: '' };
+  return { low: '', high: '' };
+}
+
+function lesionOf(x: unknown): Lesion | null {
+  if (!x || typeof x !== 'object') return null;
+  const m = x as Record<string, unknown>;
+  const lesion: Lesion = {
+    location: str(m.location ?? m.lesion, 60),
+    size1: sizeField(m.size1),
+    size2: sizeField(m.size2),
+    terms: termsOf(m.terms),
+    note: str(m.note ?? m.change_words, 80),
+  };
+  if (!lesion.location && !lesion.size1 && !lesion.size2 && !lesion.terms.length && !lesion.note) return null;
+  return lesion;
+}
 
 /** 只保留看得清的内容；不认识的类型归为“其他”，参考上下限必须是纯数字。 */
 export function validateReport(input: unknown, today = new Date().toISOString().slice(0, 10)) {
@@ -19,15 +89,28 @@ export function validateReport(input: unknown, today = new Date().toISOString().
     if (!it.name || !it.value) continue;
     if (it.low && !num.test(it.low)) it.low = '';
     if (it.high && !num.test(it.high)) it.high = '';
+    if (!it.low && !it.high && it.reference) {
+      const parsed = splitReference(it.reference);
+      it.low = parsed.low;
+      it.high = parsed.high;
+    }
     items.push(it);
   }
-  const category = CATEGORIES.includes(str(r.category)) ? str(r.category) : '其他';
+  let lesions = (Array.isArray(r.lesions) ? r.lesions : []).map(lesionOf).filter((x): x is Lesion => !!x).slice(0, 12);
+  if (!lesions.length) {
+    const one = lesionOf({ location: r.lesion, size1: r.size1, size2: r.size2, terms: r.terms, note: r.change_words ?? r.changeWords });
+    if (one) lesions = [one];
+  }
+  const modality = modalityOf(str(r.modality, 40));
+  const site = str(r.site, 20);
+  const followUp = str(r.follow_up ?? r.followUp, 40);
+  let category = CATEGORIES.includes(str(r.category)) ? str(r.category) : '其他';
+  if (category === '其他' && !items.length && (modality || site || lesions.length)) category = '影像';
   let date = str(r.date, 10);
   if (!isDate(date) || date > today) date = '';
-  const sizes = ['size1', 'size2'].map((k) => {
-    const v = str(r[k], 10);
-    return num.test(v) && Number(v) > 0 ? v : '';
-  });
+  const sizes = ['size1', 'size2'].map((k) => sizeField(r[k]));
+  const first = lesions[0];
+  const terms = termsOf(r.terms);
   return {
     category,
     title: str(r.title, 40) || category,
@@ -35,14 +118,35 @@ export function validateReport(input: unknown, today = new Date().toISOString().
     hospital: str(r.hospital, 60),
     items,
     findings: str(r.findings, 1500),
-    lesion: str(r.lesion, 60),
-    size1: sizes[0],
-    size2: sizes[1],
-    birads: str(r.birads, 10),
+    lesion: first?.location || str(r.lesion, 60),
+    size1: first?.size1 || sizes[0],
+    size2: first?.size2 || sizes[1],
+    birads: str(r.birads, 20),
+    modality,
+    site,
+    follow_up: followUp,
+    change_words: str(r.change_words ?? r.changeWords, 80) || first?.note || '',
+    terms: terms.length ? terms : (first?.terms ?? []),
+    lesions,
   };
 }
 
 export type Report = ReturnType<typeof validateReport>;
+
+function mergeLesions(parts: Report[]): Lesion[] {
+  const out: Lesion[] = [];
+  const seen = new Set<string>();
+  for (const part of parts) {
+    for (const lesion of part.lesions) {
+      const key = `${lesion.location}|${lesion.size1}|${lesion.size2}|${lesion.terms.join(',')}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(lesion);
+      if (out.length >= 12) return out;
+    }
+  }
+  return out;
+}
 
 /** 多页认出来的内容并成一份。类型优先用不是“其他”的那一页，同一项不重复。 */
 export function mergeReports(parts: Report[]): Report {
@@ -64,6 +168,9 @@ export function mergeReports(parts: Report[]): Report {
     if (items.length >= 150) break;
   }
   const findings = [...new Set(parts.map((p) => p.findings).filter(Boolean))].join('\n').slice(0, 1500);
+  const lesions = mergeLesions(parts);
+  const first = lesions[0];
+  const terms = [...new Set(parts.flatMap((p) => p.terms))].slice(0, 8);
   return {
     category,
     title,
@@ -71,9 +178,15 @@ export function mergeReports(parts: Report[]): Report {
     hospital,
     items,
     findings,
-    lesion: parts.map((p) => p.lesion).find(Boolean) ?? '',
-    size1: parts.map((p) => p.size1).find(Boolean) ?? '',
-    size2: parts.map((p) => p.size2).find(Boolean) ?? '',
+    lesion: first?.location ?? parts.map((p) => p.lesion).find(Boolean) ?? '',
+    size1: first?.size1 ?? parts.map((p) => p.size1).find(Boolean) ?? '',
+    size2: first?.size2 ?? parts.map((p) => p.size2).find(Boolean) ?? '',
     birads: parts.map((p) => p.birads).find(Boolean) ?? '',
+    modality: parts.map((p) => p.modality).find(Boolean) ?? '',
+    site: parts.map((p) => p.site).find(Boolean) ?? '',
+    follow_up: parts.map((p) => p.follow_up).find(Boolean) ?? '',
+    change_words: parts.map((p) => p.change_words).find(Boolean) ?? '',
+    terms,
+    lesions,
   };
 }

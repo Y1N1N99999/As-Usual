@@ -24,14 +24,16 @@ export async function userClient(req: Request) {
 export const dashscopeKey = (specific?: string) => (specific ? Deno.env.get(specific) : undefined) ?? Deno.env.get('DASHSCOPE_API_KEY');
 
 /** 兼容 OpenAI 格式的对话接口（百炼的 compatible-mode）。 */
-export async function chat(opts: { base: string; key: string; model: string; messages: unknown[]; timeoutMs?: number; json?: boolean }) {
+export async function chat(opts: { base: string; key: string; model: string; messages: unknown[]; timeoutMs?: number; json?: boolean; maxTokens?: number; extra?: Record<string, unknown> }) {
   const body: Record<string, unknown> = {
     model: opts.model,
     temperature: 0,
     messages: opts.messages,
-    // 新版千问默认会先思考。非流式调用必须关掉，否则正文为空或接口直接拒绝。
+    ...opts.extra,
+    // 新版千问默认会先思考。非流式调用必须关掉，否则正文为空，等于没有识别结果。
     enable_thinking: false,
   };
+  if (opts.maxTokens) body.max_tokens = opts.maxTokens;
   if (opts.json) body.response_format = { type: 'json_object' };
   const r = await fetch(opts.base.replace(/\/$/, '') + '/chat/completions', {
     method: 'POST',

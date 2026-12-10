@@ -19,6 +19,9 @@ void main() {
   test('flags come only from the report itself', () {
     expect(abnormal({'value': '4', 'low': '5', 'high': '10'}), '↓');
     expect(abnormal({'value': '4'}), '');
+    expect(abnormal({'value': '108', 'reference': '115-150'}), '↓');
+    expect(abnormal({'value': '<0.1', 'reference': '<5', 'high': '5'}), '');
+    expect(parseReference('阴性'), (null, null));
     expect(itemFlag({'value': '±'}), '+');
     expect(itemFlag({'value': '阴性'}), '');
   });
