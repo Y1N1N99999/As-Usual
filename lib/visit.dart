@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 import 'docs.dart';
 import 'family.dart';
 import 'domain.dart';
+import 'paper.dart';
 import 'journal.dart';
 import 'notifications.dart';
 import 'plan.dart';
@@ -60,165 +61,513 @@ class _VisitTabState extends State<VisitTab> {
   Widget build(BuildContext context) {
     final store = widget.store;
     final next = nextVisit(store.of('reminder'));
-    final pack = store.of('doc').where((d) => d.data['in_pack'] == true).toList()..sort(byDateTime);
+    final pack =
+        store.of('doc').where((d) => d.data['in_pack'] == true).toList()
+          ..sort(byDateTime);
     final qs = store.of('question').toList();
     final meds = store.of('med').toList();
     final visits = store.of('visit');
     final canEdit = store.canEdit();
-    return Column(children: [
-      Expanded(
-        child: RefreshIndicator(
-          onRefresh: store.refresh,
-          child: ListView(padding: const EdgeInsets.fromLTRB(18, 8, 18, 16), children: [
-            MemberBar(store: store),
-            const SizedBox(height: 8),
-            CardBox(
-              onTap: canEdit
-                  ? () => openPlanEditor(context, store, old: next, preset: next == null ? {'type': '复查', 'title': '复查'} : null)
-                  : null,
-              child: next == null
-                  ? const Row(children: [
-                      Expanded(child: Text('记下下次看病的时间', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
-                      Icon(Icons.chevron_right, color: muted),
-                    ])
-                  : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('下次看病', style: TextStyle(color: muted)),
-                      Text('${weekdayLabel(next.data['date'])} ${clockText(next.data['time'])}'.trim(), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-                      if ('${next.data['title'] ?? ''}'.isNotEmpty) Text('${next.data['title']}', style: const TextStyle(fontSize: 16)),
-                    ]),
-            ),
-            if (pending != null)
-              CardBox(
-                onTap: () => openRecording(context, store, resume: pending),
-                child: const Row(children: [
-                  Icon(Icons.mic_none, color: rose),
-                  SizedBox(width: 12),
-                  Expanded(child: Text('有一段录音还没整理完', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
-                  Text('继续', style: TextStyle(color: teal, fontWeight: FontWeight.w700)),
-                ]),
-              ),
-            _head('带给医生的报告', canEdit ? () => setState(() => addDoc = !addDoc) : null),
-            Group(children: [
-              if (pack.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('还没有放报告', style: TextStyle(color: muted))),
-              for (final d in pack)
-                Tile(
-                  title: '${d.data['title'] ?? d.data['category']}',
-                  subtitle: monthDay(d.data['date']),
-                  onTap: () => openDoc(context, store, d.id),
-                  trailing: canEdit
-                      ? TextButton(onPressed: () => run(() => store.save('doc', {...d.data, 'in_pack': false}, old: d)), child: const Text('拿出', style: TextStyle(color: rose)))
-                      : null,
+    final when = next == null
+        ? null
+        : DateTime.tryParse('${next.data['date']}');
+    final away = when == null
+        ? null
+        : when
+              .difference(
+                DateTime(
+                  DateTime.now().year,
+                  DateTime.now().month,
+                  DateTime.now().day,
                 ),
-            ]),
-            if (addDoc && canEdit)
-              ...[
-                for (final d in store.of('doc'))
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: d.data['in_pack'] == true,
-                    title: Text('${d.data['title'] ?? d.data['category']}'),
-                    subtitle: Text(monthDay(d.data['date'])),
-                    onChanged: (v) => run(() => store.save('doc', {...d.data, 'in_pack': v == true}, old: d)),
+              )
+              .inDays;
+    final awayText = away == null
+        ? ''
+        : away < 0
+        ? '已过 ${-away} 天'
+        : daysText(away);
+    final place = next == null
+        ? ''
+        : '${next.data['place'] ?? next.data['hospital'] ?? next.data['title'] ?? ''}'
+              .trim();
+    return ColoredBox(
+      color: paper,
+      child: Column(
+        children: [
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: store.refresh,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+                children: [
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        InkWell(
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(24),
+                          ),
+                          onTap: canEdit
+                              ? () => openPlanEditor(
+                                  context,
+                                  store,
+                                  old: next,
+                                  preset: next == null
+                                      ? {'type': '复查', 'title': '复查'}
+                                      : null,
+                                )
+                              : null,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+                            child: next == null
+                                ? const Text(
+                                    '记下下次看病的时间',
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w700,
+                                      color: paperInk,
+                                    ),
+                                  )
+                                : Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '下次看病 · $awayText',
+                                        style: const TextStyle(
+                                          color: remind,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        '${weekdayLabel(next.data['date'])} ${clockText(next.data['time'])}'
+                                            .trim(),
+                                        style: const TextStyle(
+                                          fontSize: 26,
+                                          fontWeight: FontWeight.w700,
+                                          color: paperInk,
+                                          height: 1.25,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        [
+                                          if (place.isNotEmpty) place,
+                                          store.current.name,
+                                        ].join(' · '),
+                                        style: const TextStyle(
+                                          color: paperMuted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                        ),
+                        const Divider(height: 1, color: paperLine),
+                        _sheetHead(
+                          '带给医生的报告',
+                          canEdit
+                              ? () => setState(() => addDoc = !addDoc)
+                              : null,
+                        ),
+                        if (pack.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(18, 0, 18, 12),
+                            child: Text(
+                              '还没有放报告',
+                              style: TextStyle(color: paperMuted),
+                            ),
+                          ),
+                        for (final d in pack)
+                          _sheetRow(
+                            checked: true,
+                            title:
+                                '${monthDay(d.data['date'])} ${d.data['title'] ?? d.data['category']}',
+                            onOpen: () => openDoc(context, store, d.id),
+                            onCheck: canEdit
+                                ? () => run(
+                                    () => store.save('doc', {
+                                      ...d.data,
+                                      'in_pack': false,
+                                    }, old: d),
+                                  )
+                                : null,
+                          ),
+                        if (addDoc && canEdit) ...[
+                          for (final d
+                              in store
+                                  .of('doc')
+                                  .where((d) => d.data['in_pack'] != true))
+                            _sheetRow(
+                              checked: false,
+                              title:
+                                  '${monthDay(d.data['date'])} ${d.data['title'] ?? d.data['category']}',
+                              onOpen: () => openDoc(context, store, d.id),
+                              onCheck: () => run(
+                                () => store.save('doc', {
+                                  ...d.data,
+                                  'in_pack': true,
+                                }, old: d),
+                              ),
+                            ),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton(
+                              onPressed: () => openShoot(context, store),
+                              child: const Text(
+                                '去拍一份新的',
+                                style: TextStyle(color: pine),
+                              ),
+                            ),
+                          ),
+                        ],
+                        const Divider(height: 1, color: paperLine),
+                        _sheetHead(
+                          '想问医生的问题',
+                          canEdit
+                              ? () => setState(() => addQuestion = !addQuestion)
+                              : null,
+                        ),
+                        if (qs.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(18, 0, 18, 12),
+                            child: Text(
+                              '想到什么就记下来',
+                              style: TextStyle(color: paperMuted),
+                            ),
+                          ),
+                        for (final q in qs)
+                          _sheetRow(
+                            checked: q.data['done'] == true,
+                            title: '${q.data['text']}',
+                            onOpen: canEdit
+                                ? () => run(() => store.delete(q))
+                                : null,
+                            onCheck: canEdit
+                                ? () => run(
+                                    () => store.save('question', {
+                                      ...q.data,
+                                      'done': q.data['done'] != true,
+                                    }, old: q),
+                                  )
+                                : null,
+                          ),
+                        if (addQuestion && canEdit)
+                          _adder(
+                            question,
+                            '想到什么写什么',
+                            () => store.save('question', {
+                              'text': question.text.trim(),
+                              'done': false,
+                              'date': newDay(),
+                            }),
+                          ),
+                        const Divider(height: 1, color: paperLine),
+                        _sheetHead(
+                          '现在吃的药',
+                          canEdit
+                              ? () => setState(() => addMed = !addMed)
+                              : null,
+                        ),
+                        if (meds.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(18, 0, 18, 12),
+                            child: Text(
+                              '还没有记',
+                              style: TextStyle(color: paperMuted),
+                            ),
+                          ),
+                        for (final m in meds)
+                          _sheetRow(
+                            checked: true,
+                            title: '${m.data['text']}',
+                            onOpen: canEdit
+                                ? () => run(() => store.delete(m))
+                                : null,
+                            onCheck: canEdit
+                                ? () => run(() => store.delete(m))
+                                : null,
+                          ),
+                        if (addMed && canEdit)
+                          _adder(
+                            med,
+                            '例如：降压药，每天早上一次',
+                            () => store.save('med', {
+                              'text': med.text.trim(),
+                              'date': newDay(),
+                            }),
+                          ),
+                        const SizedBox(height: 8),
+                      ],
+                    ),
                   ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(onPressed: () => openShoot(context, store), child: const Text('去拍一份新的')),
+                  if (pending != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Material(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        child: ListTile(
+                          onTap: () =>
+                              openRecording(context, store, resume: pending),
+                          leading: const Icon(Icons.mic_none, color: high),
+                          title: const Text('有一段录音还没整理完'),
+                          trailing: const Text(
+                            '继续',
+                            style: TextStyle(
+                              color: pine,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 16),
+                  MemberBar(store: store),
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(4, 16, 4, 8),
+                    child: Text(
+                      '以前的看病',
+                      style: TextStyle(
+                        color: paperMuted,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (visits.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Text(
+                        '还没有看病记录',
+                        style: TextStyle(color: paperMuted),
+                      ),
+                    )
+                  else
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Column(
+                        children: [
+                          for (final v in visits)
+                            ListTile(
+                              title: Text(
+                                '${v.data['title'] ?? '看病笔记'}',
+                                style: const TextStyle(
+                                  color: paperInk,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(
+                                [
+                                  monthDay(v.data['date']),
+                                  if ('${v.data['audio_path'] ?? ''}'
+                                          .isNotEmpty &&
+                                      v.data['audio_deleted'] != true)
+                                    '有录音',
+                                ].join(' · '),
+                                style: const TextStyle(color: paperMuted),
+                              ),
+                              trailing: const Icon(
+                                Icons.chevron_right,
+                                color: paperMuted,
+                              ),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      NotePage(store: store, id: v.id),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () => openDoctorView(context, store),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: pine,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(54),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: const Text(
+                      '给医生看',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 112,
+                  child: OutlinedButton(
+                    onPressed: () => openRecording(context, store),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: pine,
+                      minimumSize: const Size.fromHeight(54),
+                      side: const BorderSide(color: pine),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: const Text(
+                      '录音',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                 ),
               ],
-            _head('想问医生的问题', canEdit ? () => setState(() => addQuestion = !addQuestion) : null),
-            Group(children: [
-              if (qs.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('想到什么就记下来', style: TextStyle(color: muted))),
-              for (final q in qs)
-                Tile(
-                  leading: canEdit
-                      ? CheckCircle(
-                          checked: q.data['done'] == true,
-                          label: q.data['done'] == true ? '改回没问' : '问过了',
-                          onTap: () => run(() => store.save('question', {...q.data, 'done': q.data['done'] != true}, old: q)),
-                        )
-                      : null,
-                  title: '${q.data['text']}',
-                  trailing: canEdit
-                      ? IconButton(onPressed: () => run(() => store.delete(q)), icon: const Icon(Icons.close, color: muted), tooltip: '删除')
-                      : null,
-                ),
-            ]),
-            if (addQuestion && canEdit) _adder(question, '想到什么写什么', () => store.save('question', {'text': question.text.trim(), 'done': false, 'date': newDay()})),
-            _head('现在吃的药', canEdit ? () => setState(() => addMed = !addMed) : null),
-            Group(children: [
-              if (meds.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('还没有记', style: TextStyle(color: muted))),
-              for (final m in meds)
-                Tile(
-                  title: '${m.data['text']}',
-                  trailing: canEdit
-                      ? IconButton(onPressed: () => run(() => store.delete(m)), icon: const Icon(Icons.close, color: muted), tooltip: '删除')
-                      : null,
-                ),
-            ]),
-            if (addMed && canEdit) _adder(med, '例如：降压药，每天早上一次', () => store.save('med', {'text': med.text.trim(), 'date': newDay()})),
-            const SectionLabel('以前的看病'),
-            if (visits.isEmpty)
-              const Padding(padding: EdgeInsets.all(24), child: Text('还没有看病记录', textAlign: TextAlign.center, style: TextStyle(color: muted)))
-            else
-              Group(children: [
-                for (final v in visits)
-                  Tile(
-                    leading: DateBlock(DateTime.tryParse('${v.data['date']}') ?? DateTime.now()),
-                    title: '${v.data['title'] ?? '看病笔记'}',
-                    subtitle: [
-                      if ('${v.data['audio_path'] ?? ''}'.isNotEmpty && v.data['audio_deleted'] != true) '有录音',
-                      (((v.data['sum'] as Map?)?['judge'] as List?)?.firstOrNull ?? '').toString(),
-                    ].where((s) => s.isNotEmpty).join(' · '),
-                    trailing: const Icon(Icons.chevron_right, color: muted),
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => NotePage(store: store, id: v.id))),
-                  ),
-              ]),
-          ]),
-        ),
+            ),
+          ),
+        ],
       ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 36),
-        child: Row(children: [
-          Expanded(child: BigButton('给医生看', onPressed: () => openDoctorView(context, store))),
-          const SizedBox(width: 10),
-          SizedBox(width: 112, child: BigButton('录音', tone: BigTone.outline, onPressed: () => openRecording(context, store))),
-        ]),
-      ),
-    ]);
+    );
   }
 
-  Widget _head(String title, VoidCallback? onAdd) => Padding(
-    padding: const EdgeInsets.fromLTRB(6, 8, 0, 6),
-    child: Row(children: [
-      Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
-      if (onAdd != null) TextButton(onPressed: onAdd, child: const Text('添加', style: TextStyle(fontSize: 16))),
-    ]),
+  Widget _sheetHead(String title, VoidCallback? onAdd) => Padding(
+    padding: const EdgeInsets.fromLTRB(18, 12, 8, 4),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: paperInk,
+            ),
+          ),
+        ),
+        if (onAdd != null)
+          TextButton(
+            onPressed: onAdd,
+            child: const Text(
+              '+ 添加',
+              style: TextStyle(
+                color: pine,
+                fontWeight: FontWeight.w700,
+                fontSize: 15,
+              ),
+            ),
+          ),
+      ],
+    ),
   );
 
-  Widget _adder(TextEditingController c, String hint, Future<String> Function() save) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Row(children: [
-      Expanded(child: TextField(controller: c, decoration: InputDecoration(hintText: hint, fillColor: Colors.white))),
-      const SizedBox(width: 10),
-      FilledButton(
-        style: FilledButton.styleFrom(minimumSize: const Size(72, 54)),
-        onPressed: () async {
-          if (c.text.trim().isEmpty) return;
-          await run(() async {
-            await save();
-            c.clear();
-          });
-        },
-        child: const Text('记下'),
+  Widget _sheetRow({
+    required bool checked,
+    required String title,
+    VoidCallback? onOpen,
+    VoidCallback? onCheck,
+  }) => InkWell(
+    onTap: onOpen,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      child: Row(
+        children: [
+          InkResponse(
+            onTap: onCheck,
+            radius: 22,
+            child: Container(
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: checked ? good : Colors.transparent,
+                border: Border.all(
+                  color: checked ? good : paperLine,
+                  width: 1.6,
+                ),
+              ),
+              child: checked
+                  ? const Icon(Icons.check, size: 16, color: Colors.white)
+                  : null,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontSize: 16,
+                color: paperInk,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
       ),
-    ]),
+    ),
+  );
+
+  Widget _adder(
+    TextEditingController c,
+    String hint,
+    Future<String> Function() save,
+  ) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: c,
+            decoration: InputDecoration(
+              hintText: hint,
+              fillColor: Colors.white,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(72, 54)),
+          onPressed: () async {
+            if (c.text.trim().isEmpty) return;
+            await run(() async {
+              await save();
+              c.clear();
+            });
+          },
+          child: const Text('记下'),
+        ),
+      ],
+    ),
   );
 }
 
 // ───────────────────────── 给医生看 ─────────────────────────
 
 Future<void> openDoctorView(BuildContext context, RecordStore store) =>
-    Navigator.of(context).push(MaterialPageRoute(fullscreenDialog: true, builder: (_) => DoctorView(store: store)));
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => DoctorView(store: store),
+      ),
+    );
 
 class DoctorView extends StatefulWidget {
   const DoctorView({super.key, required this.store});
@@ -239,62 +588,142 @@ class _DoctorViewState extends State<DoctorView> {
   }
 
   Widget paper(List<Widget> children) => Container(
-        margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(color: const Color(0xfffbfbf8), borderRadius: BorderRadius.circular(12), boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 6)]),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-      );
+    margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      color: const Color(0xfffbfbf8),
+      borderRadius: BorderRadius.circular(12),
+      boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 6)],
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
-    final docs = store.of('doc').where((d) => d.data['in_pack'] == true).toList()..sort(byDateTime);
-    final qs = store.of('question').where((q) => q.data['done'] != true).toList();
+    final docs =
+        store.of('doc').where((d) => d.data['in_pack'] == true).toList()
+          ..sort(byDateTime);
+    final qs = store
+        .of('question')
+        .where((q) => q.data['done'] != true)
+        .toList();
     final meds = store.of('med').toList();
     final next = nextVisit(store.of('reminder'));
     final pages = <Widget>[
       SingleChildScrollView(
         child: paper([
-          const Text('就诊包', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+          const Text(
+            '就诊包',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+          ),
           Text(
-            next == null ? '还没有记下下次看病的时间' : '${weekdayLabel(next.data['date'])} ${clockText(next.data['time'])}'.trim(),
+            next == null
+                ? '还没有记下下次看病的时间'
+                : '${weekdayLabel(next.data['date'])} ${clockText(next.data['time'])}'
+                      .trim(),
             textAlign: TextAlign.center,
             style: const TextStyle(color: muted),
           ),
           const SizedBox(height: 16),
-          const Text('带给医生的报告', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-          if (docs.isEmpty) const Text('还没有放报告', style: TextStyle(color: muted, height: 1.6)),
+          const Text(
+            '带给医生的报告',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          if (docs.isEmpty)
+            const Text('还没有放报告', style: TextStyle(color: muted, height: 1.6)),
           for (final d in docs)
-            Text('${monthDay(d.data['date'])}  ${d.data['title'] ?? d.data['category']}', style: const TextStyle(fontSize: 18, height: 1.7)),
+            Text(
+              '${monthDay(d.data['date'])}  ${d.data['title'] ?? d.data['category']}',
+              style: const TextStyle(fontSize: 18, height: 1.7),
+            ),
           const SizedBox(height: 14),
-          const Text('想问医生的问题', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-          if (qs.isEmpty) const Text('还没有问题', style: TextStyle(color: muted, height: 1.6)),
-          for (final q in qs) Text('${q.data['text']}', style: const TextStyle(fontSize: 18, height: 1.7)),
+          const Text(
+            '想问医生的问题',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          if (qs.isEmpty)
+            const Text('还没有问题', style: TextStyle(color: muted, height: 1.6)),
+          for (final q in qs)
+            Text(
+              '${q.data['text']}',
+              style: const TextStyle(fontSize: 18, height: 1.7),
+            ),
           const SizedBox(height: 14),
-          const Text('现在吃的药', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-          if (meds.isEmpty) const Text('还没有记', style: TextStyle(color: muted, height: 1.6)),
-          for (final m in meds) Text('${m.data['text']}', style: const TextStyle(fontSize: 18, height: 1.7)),
+          const Text(
+            '现在吃的药',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          if (meds.isEmpty)
+            const Text('还没有记', style: TextStyle(color: muted, height: 1.6)),
+          for (final m in meds)
+            Text(
+              '${m.data['text']}',
+              style: const TextStyle(fontSize: 18, height: 1.7),
+            ),
         ]),
       ),
       for (final d in docs)
         SingleChildScrollView(
           child: paper([
-            Text('${d.data['title'] ?? d.data['category']}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
-            Text('${weekdayLabel(d.data['date'])}  ${d.data['hospital'] ?? ''}', textAlign: TextAlign.center, style: const TextStyle(color: muted)),
+            Text(
+              '${d.data['title'] ?? d.data['category']}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+            ),
+            Text(
+              '${weekdayLabel(d.data['date'])}  ${d.data['hospital'] ?? ''}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: muted),
+            ),
             const SizedBox(height: 10),
             if (filesOf(d).isNotEmpty)
               OriginalViewer(store: store, files: filesOf(d), tall: true)
             else ...[
-              if ('${d.data['findings'] ?? ''}'.isNotEmpty) Text('${d.data['findings']}', style: const TextStyle(fontSize: 18, height: 1.6)),
+              if ('${d.data['findings'] ?? ''}'.isNotEmpty)
+                Text(
+                  '${d.data['findings']}',
+                  style: const TextStyle(fontSize: 18, height: 1.6),
+                ),
               for (final m in itemsOf(d))
                 Container(
                   padding: const EdgeInsets.symmetric(vertical: 8),
-                  decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: line))),
-                  child: Row(children: [
-                    Expanded(flex: 3, child: Text('${m['name']}', style: const TextStyle(fontSize: 17))),
-                    Expanded(flex: 2, child: Text('${m['value']} ${m['unit'] ?? ''}', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: flagColor(itemFlag(m))))),
-                    Expanded(flex: 2, child: Text(rangeText(m), style: const TextStyle(color: muted))),
-                  ]),
+                  decoration: const BoxDecoration(
+                    border: Border(bottom: BorderSide(color: line)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: Text(
+                          '${m['name']}',
+                          style: const TextStyle(fontSize: 17),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          '${m['value']} ${m['unit'] ?? ''}',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                            color: flagColor(itemFlag(m)),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          rangeText(m),
+                          style: const TextStyle(color: muted),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
             ],
           ]),
@@ -304,20 +733,55 @@ class _DoctorViewState extends State<DoctorView> {
       backgroundColor: const Color(0xffe9ebee),
       appBar: AppBar(
         backgroundColor: const Color(0xffe9ebee),
-        title: Text('${page + 1} / ${pages.length}', style: const TextStyle(fontSize: 16)),
+        title: Text(
+          '${page + 1} / ${pages.length}',
+          style: const TextStyle(fontSize: 16),
+        ),
       ),
       body: SafeArea(
-        child: Column(children: [
-          Expanded(child: PageView(controller: controller, onPageChanged: (i) => setState(() => page = i), children: pages)),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Row(children: [
-              Expanded(child: BigButton('上一页', tone: BigTone.outline, onPressed: page == 0 ? null : () => controller.previousPage(duration: const Duration(milliseconds: 250), curve: Curves.easeOut))),
-              const SizedBox(width: 10),
-              Expanded(child: BigButton('下一页', tone: BigTone.outline, onPressed: page >= pages.length - 1 ? null : () => controller.nextPage(duration: const Duration(milliseconds: 250), curve: Curves.easeOut))),
-            ]),
-          ),
-        ]),
+        child: Column(
+          children: [
+            Expanded(
+              child: PageView(
+                controller: controller,
+                onPageChanged: (i) => setState(() => page = i),
+                children: pages,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: BigButton(
+                      '上一页',
+                      tone: BigTone.outline,
+                      onPressed: page == 0
+                          ? null
+                          : () => controller.previousPage(
+                              duration: const Duration(milliseconds: 250),
+                              curve: Curves.easeOut,
+                            ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: BigButton(
+                      '下一页',
+                      tone: BigTone.outline,
+                      onPressed: page >= pages.length - 1
+                          ? null
+                          : () => controller.nextPage(
+                              duration: const Duration(milliseconds: 250),
+                              curve: Curves.easeOut,
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -325,31 +789,58 @@ class _DoctorViewState extends State<DoctorView> {
 
 // ───────────────────────── 看病录音 ─────────────────────────
 
-void openRecording(BuildContext context, RecordStore store, {PendingAudio? resume}) {
+void openRecording(
+  BuildContext context,
+  RecordStore store, {
+  PendingAudio? resume,
+}) {
   if (!store.canEdit()) {
     message(context, '你只能看${store.current.name}的资料，不能录音');
     return;
   }
   if (resume != null) {
-    Navigator.of(context).push(MaterialPageRoute(fullscreenDialog: true, builder: (_) => RecordingPage(store: store, resume: resume)));
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => RecordingPage(store: store, resume: resume),
+      ),
+    );
     return;
   }
-  if (store.status.visitLimit > 0 && store.status.visitUsed >= store.status.visitLimit) {
+  if (store.status.visitLimit > 0 &&
+      store.status.visitUsed >= store.status.visitLimit) {
     message(context, '本月的看病录音整理次数已经用完了');
     return;
   }
   showSheet<void>(
     context,
     Builder(
-      builder: (s) => SheetFrame(title: '看病录音', children: [
-        const Text('录音前，请先问一句医生：\n“我录一下音，回去好记住，可以吗？”', style: TextStyle(fontSize: 18, height: 1.7)),
-        const SizedBox(height: 6),
-        const Text('接下来会请你允许使用麦克风。录音会转成文字并整理成笔记，原始录音私下留给你，可以以后再听，不会在整理后删除。', style: TextStyle(color: muted, height: 1.6)),
-        BigButton('医生同意了，开始录音', onPressed: () {
-          Navigator.pop(s);
-          Navigator.of(context).push(MaterialPageRoute(fullscreenDialog: true, builder: (_) => RecordingPage(store: store)));
-        }),
-      ]),
+      builder: (s) => SheetFrame(
+        title: '看病录音',
+        children: [
+          const Text(
+            '录音前，请先问一句医生：\n“我录一下音，回去好记住，可以吗？”',
+            style: TextStyle(fontSize: 18, height: 1.7),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            '接下来会请你允许使用麦克风。录音会转成文字并整理成笔记，原始录音私下留给你，可以以后再听，不会在整理后删除。',
+            style: TextStyle(color: muted, height: 1.6),
+          ),
+          BigButton(
+            '医生同意了，开始录音',
+            onPressed: () {
+              Navigator.pop(s);
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  fullscreenDialog: true,
+                  builder: (_) => RecordingPage(store: store),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
     ),
   );
 }
@@ -366,7 +857,10 @@ class RecordingPage extends StatefulWidget {
 }
 
 class _RecordingPageState extends State<RecordingPage> {
-  late final String memberId = widget.resume != null && widget.resume!.memberId.isNotEmpty ? widget.resume!.memberId : widget.store.current.id;
+  late final String memberId =
+      widget.resume != null && widget.resume!.memberId.isNotEmpty
+      ? widget.resume!.memberId
+      : widget.store.current.id;
   final recorder = AudioRecorder();
   final watch = Stopwatch();
   final marks = <int>[];
@@ -413,7 +907,8 @@ class _RecordingPageState extends State<RecordingPage> {
       final root = await getApplicationDocumentsDirectory();
       final folder = Directory('${root.path}/recordings');
       if (!folder.existsSync()) await folder.create(recursive: true);
-      localPath = '${folder.path}/visit_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      localPath =
+          '${folder.path}/visit_${DateTime.now().millisecondsSinceEpoch}.m4a';
       await RecordingForeground.start();
       await recorder.start(
         const RecordConfig(
@@ -461,7 +956,13 @@ class _RecordingPageState extends State<RecordingPage> {
     await _process();
   }
 
-  Map<String, dynamic> _payload({required String processing, String? title, Map<String, dynamic>? sum, List<Json>? spoken, List? todos}) => {
+  Map<String, dynamic> _payload({
+    required String processing,
+    String? title,
+    Map<String, dynamic>? sum,
+    List<Json>? spoken,
+    List? todos,
+  }) => {
     'date': newDay(),
     'title': (title == null || title.isEmpty) ? '看病笔记' : title,
     'dur': duration,
@@ -481,7 +982,12 @@ class _RecordingPageState extends State<RecordingPage> {
     visitId ??= const Uuid().v4();
     final old = store.byId(visitId!);
     if (old == null) {
-      visitId = await store.save('visit', data, id: visitId, memberId: memberId);
+      visitId = await store.save(
+        'visit',
+        data,
+        id: visitId,
+        memberId: memberId,
+      );
     } else {
       await store.save('visit', {...old.data, ...data}, old: old);
     }
@@ -489,17 +995,20 @@ class _RecordingPageState extends State<RecordingPage> {
   }
 
   Future<void> _keepLocal() async {
-    if (localPath == null && (remotePath == null || remotePath!.isEmpty)) return;
-    await savePendingAudio(PendingAudio(
-      localPath: localPath!,
-      memberId: memberId,
-      duration: duration,
-      marks: List<int>.of(marks),
-      remotePath: remotePath,
-      taskId: taskId,
-      visitId: visitId,
-      lines: lines,
-    ));
+    if (localPath == null && (remotePath == null || remotePath!.isEmpty))
+      return;
+    await savePendingAudio(
+      PendingAudio(
+        localPath: localPath!,
+        memberId: memberId,
+        duration: duration,
+        marks: List<int>.of(marks),
+        remotePath: remotePath,
+        taskId: taskId,
+        visitId: visitId,
+        lines: lines,
+      ),
+    );
   }
 
   /// 失败后再试时，从失败的那一步接着做。录音文件不会因为整理失败被删掉。
@@ -511,23 +1020,36 @@ class _RecordingPageState extends State<RecordingPage> {
         final file = localPath == null ? null : File(localPath!);
         if (file == null || !file.existsSync()) throw StateError('找不到这段录音了。');
         setState(() => step = 0);
-        remotePath = await store.upload(recordingsBucket, await file.readAsBytes(), contentType: 'audio/mp4', ext: 'm4a');
+        remotePath = await store.upload(
+          recordingsBucket,
+          await file.readAsBytes(),
+          contentType: 'audio/mp4',
+          ext: 'm4a',
+        );
       }
       await _saveVisit(_payload(processing: 'pending'));
       if (lines == null || lines!.isEmpty) {
         lines = null;
         setState(() => step = 1);
         if (taskId == null || taskId!.isEmpty) {
-          final r = await store.client.functions.invoke('visit', body: {'action': 'submit', 'path': remotePath});
+          final r = await store.client.functions.invoke(
+            'visit',
+            body: {'action': 'submit', 'path': remotePath},
+          );
           taskId = '${(r.data as Map)['task_id']}';
           await _saveVisit(_payload(processing: 'pending'));
         }
         for (var i = 0; i < 240; i++) {
           await Future<void>.delayed(const Duration(seconds: 3));
-          final r = await store.client.functions.invoke('visit', body: {'action': 'status', 'task_id': taskId});
+          final r = await store.client.functions.invoke(
+            'visit',
+            body: {'action': 'status', 'task_id': taskId},
+          );
           final data = Map<String, dynamic>.from(r.data as Map);
           if (data['status'] == 'done') {
-            lines = (data['lines'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+            lines = (data['lines'] as List)
+                .map((e) => Map<String, dynamic>.from(e as Map))
+                .toList();
             break;
           }
           if (data['status'] == 'failed') {
@@ -544,22 +1066,40 @@ class _RecordingPageState extends State<RecordingPage> {
         }
       }
       setState(() => step = 3);
-      final r = await store.client.functions.invoke('visit', body: {'action': 'summarize', 'lines': lines, 'date': newDay()});
+      final r = await store.client.functions.invoke(
+        'visit',
+        body: {'action': 'summarize', 'lines': lines, 'date': newDay()},
+      );
       final sum = Map<String, dynamic>.from(r.data as Map);
       final roles = Map<String, dynamic>.from(sum['roles'] as Map? ?? const {});
-      final spoken = [for (final l in lines!) {...l, 'who': roles['${l['speaker']}'] ?? '说话人'}];
+      final spoken = [
+        for (final l in lines!)
+          {...l, 'who': roles['${l['speaker']}'] ?? '说话人'},
+      ];
       final id = visitId!;
-      await _saveVisit(_payload(
-        processing: 'done',
-        title: '${sum['title'] ?? ''}',
-        sum: {'judge': sum['judge'] ?? [], 'meds': sum['meds'] ?? [], 'care': sum['care'] ?? []},
-        spoken: spoken,
-        todos: (sum['todos'] as List?)?.map((e) => Map<String, dynamic>.from(e as Map)).toList(),
-      ));
+      await _saveVisit(
+        _payload(
+          processing: 'done',
+          title: '${sum['title'] ?? ''}',
+          sum: {
+            'judge': sum['judge'] ?? [],
+            'meds': sum['meds'] ?? [],
+            'care': sum['care'] ?? [],
+          },
+          spoken: spoken,
+          todos: (sum['todos'] as List?)
+              ?.map((e) => Map<String, dynamic>.from(e as Map))
+              .toList(),
+        ),
+      );
       await store.refreshStatus();
       if (!mounted) return;
       message(context, '笔记整理好了，请看一下对不对');
-      Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => NotePage(store: store, id: id)));
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => NotePage(store: store, id: id),
+        ),
+      );
     } catch (e) {
       try {
         if (remotePath != null && remotePath!.isNotEmpty) {
@@ -585,7 +1125,8 @@ class _RecordingPageState extends State<RecordingPage> {
       await recorder.stop();
     } catch (_) {}
     await RecordingForeground.stop();
-    if (remotePath != null && remotePath!.isNotEmpty) await widget.store.removeFiles(recordingsBucket, [remotePath!]);
+    if (remotePath != null && remotePath!.isNotEmpty)
+      await widget.store.removeFiles(recordingsBucket, [remotePath!]);
     if (localPath != null) {
       try {
         await File(localPath!).delete();
@@ -612,62 +1153,126 @@ class _RecordingPageState extends State<RecordingPage> {
       case _Phase.starting:
         body = const Center(child: CircularProgressIndicator());
       case _Phase.recording:
-        body = Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          const Text('正在录音', style: TextStyle(color: rose, fontWeight: FontWeight.bold, fontSize: 18)),
-          Text(mmss(watch.elapsed.inSeconds), style: big.displayMedium?.copyWith(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          Text(marks.isEmpty ? '医生说到重要的地方，点一下“这句重要”' : '已标了 ${marks.length} 处', style: const TextStyle(color: muted, fontSize: 16)),
-          const SizedBox(height: 24),
-          Row(children: [
-            Expanded(
-              child: BigButton('这句重要', tone: BigTone.outline, onPressed: () {
-                setState(() => marks.add(watch.elapsed.inSeconds));
-                message(context, '标好了');
-              }),
+        body = Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Text(
+              '正在录音',
+              style: TextStyle(
+                color: rose,
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+              ),
             ),
-            const SizedBox(width: 12),
-            Expanded(child: BigButton('看完了', tone: BigTone.danger, onPressed: _finish)),
-          ]),
-          const SizedBox(height: 12),
-          const Text('锁屏后会继续录音。', style: TextStyle(color: muted)),
-        ]);
-      case _Phase.working:
-        body = Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('正在整理，请稍等', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 18),
-          for (var i = 0; i < steps.length; i++)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(children: [
-                SizedBox(
-                  width: 26,
-                  height: 26,
-                  child: i < step
-                      ? const Icon(Icons.check_circle, color: teal)
-                      : i == step
-                          ? const CircularProgressIndicator(strokeWidth: 3)
-                          : const Icon(Icons.radio_button_unchecked, color: line),
+            Text(
+              mmss(watch.elapsed.inSeconds),
+              style: big.displayMedium?.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              marks.isEmpty ? '医生说到重要的地方，点一下“这句重要”' : '已标了 ${marks.length} 处',
+              style: const TextStyle(color: muted, fontSize: 16),
+            ),
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                Expanded(
+                  child: BigButton(
+                    '这句重要',
+                    tone: BigTone.outline,
+                    onPressed: () {
+                      setState(() => marks.add(watch.elapsed.inSeconds));
+                      message(context, '标好了');
+                    },
+                  ),
                 ),
                 const SizedBox(width: 12),
-                Text(steps[i], style: TextStyle(fontSize: 17, color: i <= step ? ink : muted)),
-              ]),
+                Expanded(
+                  child: BigButton(
+                    '看完了',
+                    tone: BigTone.danger,
+                    onPressed: _finish,
+                  ),
+                ),
+              ],
             ),
-          const SizedBox(height: 12),
-          const Text('录音越长，整理越久。可以放下手机，整理好会自动打开笔记。', style: TextStyle(color: muted, height: 1.6)),
-        ]);
+            const SizedBox(height: 12),
+            const Text('锁屏后会继续录音。', style: TextStyle(color: muted)),
+          ],
+        );
+      case _Phase.working:
+        body = Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '正在整理，请稍等',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 18),
+            for (var i = 0; i < steps.length; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 26,
+                      height: 26,
+                      child: i < step
+                          ? const Icon(Icons.check_circle, color: teal)
+                          : i == step
+                          ? const CircularProgressIndicator(strokeWidth: 3)
+                          : const Icon(
+                              Icons.radio_button_unchecked,
+                              color: line,
+                            ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      steps[i],
+                      style: TextStyle(
+                        fontSize: 17,
+                        color: i <= step ? ink : muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 12),
+            const Text(
+              '录音越长，整理越久。可以放下手机，整理好会自动打开笔记。',
+              style: TextStyle(color: muted, height: 1.6),
+            ),
+          ],
+        );
       case _Phase.failed:
-        body = Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(error, style: const TextStyle(fontSize: 18, height: 1.6)),
-          if (localPath != null || (remotePath != null && remotePath!.isNotEmpty)) BigButton('再试一次', onPressed: _process),
-          BigButton(duration > 0 ? '不整理了' : '关闭', tone: BigTone.outline, onPressed: duration > 0 ? _abandon : () => Navigator.pop(context)),
-        ]);
+        body = Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(error, style: const TextStyle(fontSize: 18, height: 1.6)),
+            if (localPath != null ||
+                (remotePath != null && remotePath!.isNotEmpty))
+              BigButton('再试一次', onPressed: _process),
+            BigButton(
+              duration > 0 ? '不整理了' : '关闭',
+              tone: BigTone.outline,
+              onPressed: duration > 0 ? _abandon : () => Navigator.pop(context),
+            ),
+          ],
+        );
     }
     return PopScope(
       canPop: phase == _Phase.failed || phase == _Phase.starting,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && phase == _Phase.recording) _abandon();
       },
-      child: Scaffold(appBar: AppBar(automaticallyImplyLeading: phase != _Phase.working), body: SafeArea(child: Padding(padding: const EdgeInsets.all(24), child: body))),
+      child: Scaffold(
+        appBar: AppBar(automaticallyImplyLeading: phase != _Phase.working),
+        body: SafeArea(
+          child: Padding(padding: const EdgeInsets.all(24), child: body),
+        ),
+      ),
     );
   }
 }
@@ -680,15 +1285,24 @@ class NotePage extends StatelessWidget {
   final String id;
 
   Future<void> addTodo(BuildContext context, Record v, int i) async {
-    final todos = [for (final t in (v.data['todos'] as List? ?? const [])) Map<String, dynamic>.from(t as Map)];
+    final todos = [
+      for (final t in (v.data['todos'] as List? ?? const []))
+        Map<String, dynamic>.from(t as Map),
+    ];
     final t = todos[i];
-    final rid = await openPlanEditor(context, store, preset: {
-      'type': reminderTypes.contains(t['type']) ? t['type'] : '其他',
-      'title': t['title'] ?? t['text'],
-      'date': '${t['date'] ?? ''}'.isEmpty ? day(DateTime.now().add(const Duration(days: 1))) : t['date'],
-      'time': '09:00',
-      'note': '看病时医生交代的',
-    });
+    final rid = await openPlanEditor(
+      context,
+      store,
+      preset: {
+        'type': reminderTypes.contains(t['type']) ? t['type'] : '其他',
+        'title': t['title'] ?? t['text'],
+        'date': '${t['date'] ?? ''}'.isEmpty
+            ? day(DateTime.now().add(const Duration(days: 1)))
+            : t['date'],
+        'time': '09:00',
+        'note': '看病时医生交代的',
+      },
+    );
     if (rid == null) return;
     todos[i] = {...t, 'reminder_id': rid};
     final fresh = store.byId(v.id) ?? v;
@@ -705,128 +1319,253 @@ class NotePage extends StatelessWidget {
         listenable: store,
         builder: (context, _) {
           final v = store.byId(id);
-          if (v == null) return const Center(child: Text('这条笔记已删除', style: TextStyle(color: muted)));
-          final sum = Map<String, dynamic>.from(v.data['sum'] as Map? ?? const {});
-          final todos = [for (final t in (v.data['todos'] as List? ?? const [])) Map<String, dynamic>.from(t as Map)];
-          final lines = [for (final l in (v.data['lines'] as List? ?? const [])) Map<String, dynamic>.from(l as Map)];
-          final marks = [for (final m in (v.data['marks'] as List? ?? const [])) (m as num).toInt()];
+          if (v == null)
+            return const Center(
+              child: Text('这条笔记已删除', style: TextStyle(color: muted)),
+            );
+          final sum = Map<String, dynamic>.from(
+            v.data['sum'] as Map? ?? const {},
+          );
+          final todos = [
+            for (final t in (v.data['todos'] as List? ?? const []))
+              Map<String, dynamic>.from(t as Map),
+          ];
+          final lines = [
+            for (final l in (v.data['lines'] as List? ?? const []))
+              Map<String, dynamic>.from(l as Map),
+          ];
+          final marks = [
+            for (final m in (v.data['marks'] as List? ?? const []))
+              (m as num).toInt(),
+          ];
           final near = <int>{
             for (final m in marks)
               if (lines.isNotEmpty)
-                List.generate(lines.length, (i) => i).reduce((a, b) => ((numeric(lines[a]['start']) ?? 0) - m).abs() <= ((numeric(lines[b]['start']) ?? 0) - m).abs() ? a : b),
+                List.generate(lines.length, (i) => i).reduce(
+                  (a, b) =>
+                      ((numeric(lines[a]['start']) ?? 0) - m).abs() <=
+                          ((numeric(lines[b]['start']) ?? 0) - m).abs()
+                      ? a
+                      : b,
+                ),
           };
           final reminders = store.of('reminder');
           Widget section(String title, List items) => items.isEmpty
               ? const SizedBox.shrink()
               : CardBox(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 6),
-                    for (final s in items) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('$s', style: const TextStyle(fontSize: 17, height: 1.7))),
-                  ]),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      for (final s in items)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Text(
+                            '$s',
+                            style: const TextStyle(fontSize: 17, height: 1.7),
+                          ),
+                        ),
+                    ],
+                  ),
                 );
-          return ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 40), children: [
-            Text('${weekdayLabel(v.data['date'])}，录音 ${((numeric(v.data['dur']) ?? 0) / 60).ceil()} 分钟', style: const TextStyle(color: muted)),
-            Text('${v.data['title'] ?? '看病笔记'}', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(14),
-              margin: const EdgeInsets.only(bottom: 14),
-              decoration: BoxDecoration(color: amberSoft, borderRadius: BorderRadius.circular(14)),
-              child: const Text('这是 AI 整理的，可能有错。以医生说的和病历为准。', style: TextStyle(color: amber)),
-            ),
-            section('医生怎么说', sum['judge'] as List? ?? const []),
-            section('用药', sum['meds'] as List? ?? const []),
-            section('要注意', sum['care'] as List? ?? const []),
-            if (todos.isNotEmpty) ...[
-              const SectionLabel('要做的事'),
-              Group(children: [
-                for (var i = 0; i < todos.length; i++)
-                  Builder(builder: (c) {
-                    final t = todos[i];
-                    final r = findReminder(t, reminders);
-                    final daily = t['daily'] == true;
-                    return Tile(
-                      title: '${t['text']}',
-                      trailing: daily
-                          ? TextButton(onPressed: () => openJournal(context, store), child: const Text('去记一笔'))
-                          : r != null
-                              ? const Text('已在日程里', style: TextStyle(color: teal, fontWeight: FontWeight.w600))
-                              : TextButton(onPressed: () => addTodo(context, v, i), child: const Text('加进日程')),
-                    );
-                  }),
-              ]),
-            ],
-            if (lines.isNotEmpty)
-              CardBox(
-                padding: EdgeInsets.zero,
-                child: ExpansionTile(
-                  shape: const Border(),
-                  title: const Text('看原来的对话', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text('${lines.length} 段'),
-                  childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 40),
+            children: [
+              Text(
+                '${weekdayLabel(v.data['date'])}，录音 ${((numeric(v.data['dur']) ?? 0) / 60).ceil()} 分钟',
+                style: const TextStyle(color: muted),
+              ),
+              Text(
+                '${v.data['title'] ?? '看病笔记'}',
+                style: const TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(14),
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: amberSoft,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Text(
+                  '这是 AI 整理的，可能有错。以医生说的和病历为准。',
+                  style: TextStyle(color: amber),
+                ),
+              ),
+              section('医生怎么说', sum['judge'] as List? ?? const []),
+              section('用药', sum['meds'] as List? ?? const []),
+              section('要注意', sum['care'] as List? ?? const []),
+              if (todos.isNotEmpty) ...[
+                const SectionLabel('要做的事'),
+                Group(
                   children: [
-                    for (var i = 0; i < lines.length; i++)
-                      Container(
-                        width: double.infinity,
-                        margin: const EdgeInsets.only(top: 8),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(color: near.contains(i) ? amberSoft : pageBg, borderRadius: BorderRadius.circular(12)),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('${lines[i]['who'] ?? '说话人'} ${mmss(numeric(lines[i]['start']) ?? 0)}${near.contains(i) ? '　你标的重点' : ''}', style: const TextStyle(color: muted, fontSize: 13)),
-                          Text('${lines[i]['text']}', style: const TextStyle(fontSize: 16, height: 1.6)),
-                        ]),
+                    for (var i = 0; i < todos.length; i++)
+                      Builder(
+                        builder: (c) {
+                          final t = todos[i];
+                          final r = findReminder(t, reminders);
+                          final daily = t['daily'] == true;
+                          return Tile(
+                            title: '${t['text']}',
+                            trailing: daily
+                                ? TextButton(
+                                    onPressed: () =>
+                                        openJournal(context, store),
+                                    child: const Text('去记一笔'),
+                                  )
+                                : r != null
+                                ? const Text(
+                                    '已在日程里',
+                                    style: TextStyle(
+                                      color: teal,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  )
+                                : TextButton(
+                                    onPressed: () => addTodo(context, v, i),
+                                    child: const Text('加进日程'),
+                                  ),
+                          );
+                        },
                       ),
                   ],
                 ),
-              ),
-            if (_canPlayVisitAudio(store, v)) ...[
-              _VisitPlayer(store: store, path: '${v.data['audio_path'] ?? ''}', localPath: '${v.data['audio_local'] ?? ''}'),
-              const Text('录音保存在你的账号里，只有你能听。', style: TextStyle(color: muted, fontSize: 13)),
-            ] else if (v.data['audio_deleted'] == true)
-              const Text('这条没有留下录音。', style: TextStyle(color: muted, fontSize: 13))
-            else if ('${v.data['audio_path'] ?? ''}'.isNotEmpty)
-              const Text('这段录音只留给录音的人。', style: TextStyle(color: muted, fontSize: 13)),
-            if (_canRetryVisit(store, v))
-              BigButton('再整理一次', onPressed: () {
-                Navigator.of(context).push(MaterialPageRoute(
-                  fullscreenDialog: true,
-                  builder: (_) => RecordingPage(
-                    store: store,
-                    resume: PendingAudio(
-                      localPath: '${v.data['audio_local'] ?? ''}',
-                      memberId: v.memberId,
-                      duration: (numeric(v.data['dur']) ?? 0).round(),
-                      marks: [for (final m in (v.data['marks'] as List? ?? const [])) (m as num).toInt()],
-                      remotePath: '${v.data['audio_path'] ?? ''}'.isEmpty ? null : '${v.data['audio_path']}',
-                      taskId: '${v.data['task_id'] ?? ''}'.isEmpty ? null : '${v.data['task_id']}',
-                      visitId: v.id,
-                      lines: lines.isEmpty ? null : lines,
+              ],
+              if (lines.isNotEmpty)
+                CardBox(
+                  padding: EdgeInsets.zero,
+                  child: ExpansionTile(
+                    shape: const Border(),
+                    title: const Text(
+                      '看原来的对话',
+                      style: TextStyle(fontWeight: FontWeight.w600),
                     ),
+                    subtitle: Text('${lines.length} 段'),
+                    childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                    children: [
+                      for (var i = 0; i < lines.length; i++)
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(top: 8),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: near.contains(i) ? amberSoft : pageBg,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${lines[i]['who'] ?? '说话人'} ${mmss(numeric(lines[i]['start']) ?? 0)}${near.contains(i) ? '　你标的重点' : ''}',
+                                style: const TextStyle(
+                                  color: muted,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              Text(
+                                '${lines[i]['text']}',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  height: 1.6,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
                   ),
-                ));
-              }),
-            TextButton(
-              onPressed: () async {
-                if (!await confirm(context, '删除这条笔记？', '笔记和录音都会删除，不能恢复。', ok: '删除')) return;
-                try {
-                  final path = '${v.data['audio_path'] ?? ''}';
-                  if (path.isNotEmpty) await store.removeFiles(recordingsBucket, [path]);
-                  final local = '${v.data['audio_local'] ?? ''}';
-                  if (local.isNotEmpty) {
-                    try {
-                      await File(local).delete();
-                    } catch (_) {}
+                ),
+              if (_canPlayVisitAudio(store, v)) ...[
+                _VisitPlayer(
+                  store: store,
+                  path: '${v.data['audio_path'] ?? ''}',
+                  localPath: '${v.data['audio_local'] ?? ''}',
+                ),
+                const Text(
+                  '录音保存在你的账号里，只有你能听。',
+                  style: TextStyle(color: muted, fontSize: 13),
+                ),
+              ] else if (v.data['audio_deleted'] == true)
+                const Text(
+                  '这条没有留下录音。',
+                  style: TextStyle(color: muted, fontSize: 13),
+                )
+              else if ('${v.data['audio_path'] ?? ''}'.isNotEmpty)
+                const Text(
+                  '这段录音只留给录音的人。',
+                  style: TextStyle(color: muted, fontSize: 13),
+                ),
+              if (_canRetryVisit(store, v))
+                BigButton(
+                  '再整理一次',
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        fullscreenDialog: true,
+                        builder: (_) => RecordingPage(
+                          store: store,
+                          resume: PendingAudio(
+                            localPath: '${v.data['audio_local'] ?? ''}',
+                            memberId: v.memberId,
+                            duration: (numeric(v.data['dur']) ?? 0).round(),
+                            marks: [
+                              for (final m
+                                  in (v.data['marks'] as List? ?? const []))
+                                (m as num).toInt(),
+                            ],
+                            remotePath: '${v.data['audio_path'] ?? ''}'.isEmpty
+                                ? null
+                                : '${v.data['audio_path']}',
+                            taskId: '${v.data['task_id'] ?? ''}'.isEmpty
+                                ? null
+                                : '${v.data['task_id']}',
+                            visitId: v.id,
+                            lines: lines.isEmpty ? null : lines,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              TextButton(
+                onPressed: () async {
+                  if (!await confirm(
+                    context,
+                    '删除这条笔记？',
+                    '笔记和录音都会删除，不能恢复。',
+                    ok: '删除',
+                  ))
+                    return;
+                  try {
+                    final path = '${v.data['audio_path'] ?? ''}';
+                    if (path.isNotEmpty)
+                      await store.removeFiles(recordingsBucket, [path]);
+                    final local = '${v.data['audio_local'] ?? ''}';
+                    if (local.isNotEmpty) {
+                      try {
+                        await File(local).delete();
+                      } catch (_) {}
+                    }
+                    await store.delete(v);
+                    if (context.mounted) Navigator.pop(context);
+                  } catch (e) {
+                    if (context.mounted) message(context, humanError(e));
                   }
-                  await store.delete(v);
-                  if (context.mounted) Navigator.pop(context);
-                } catch (e) {
-                  if (context.mounted) message(context, humanError(e));
-                }
-              },
-              child: const Text('删除这条笔记', style: TextStyle(color: rose)),
-            ),
-          ]);
+                },
+                child: const Text('删除这条笔记', style: TextStyle(color: rose)),
+              ),
+            ],
+          );
         },
       ),
     );
@@ -871,11 +1610,24 @@ class PendingAudio {
       localPath: local,
       memberId: '${j['member'] ?? ''}',
       duration: (j['duration'] as num?)?.toInt() ?? 0,
-      marks: [for (final m in (j['marks'] as List? ?? const [])) (m as num).toInt()],
-      remotePath: j['remote'] == null || '${j['remote']}'.isEmpty ? null : '${j['remote']}',
-      taskId: j['task'] == null || '${j['task']}'.isEmpty ? null : '${j['task']}',
-      visitId: j['visit'] == null || '${j['visit']}'.isEmpty ? null : '${j['visit']}',
-      lines: j['lines'] is List ? [for (final l in j['lines'] as List) Map<String, dynamic>.from(l as Map)] : null,
+      marks: [
+        for (final m in (j['marks'] as List? ?? const [])) (m as num).toInt(),
+      ],
+      remotePath: j['remote'] == null || '${j['remote']}'.isEmpty
+          ? null
+          : '${j['remote']}',
+      taskId: j['task'] == null || '${j['task']}'.isEmpty
+          ? null
+          : '${j['task']}',
+      visitId: j['visit'] == null || '${j['visit']}'.isEmpty
+          ? null
+          : '${j['visit']}',
+      lines: j['lines'] is List
+          ? [
+              for (final l in j['lines'] as List)
+                Map<String, dynamic>.from(l as Map),
+            ]
+          : null,
     );
   }
 }
@@ -903,8 +1655,11 @@ Future<PendingAudio?> loadPendingAudio() async {
   try {
     final file = await _pendingFile();
     if (!file.existsSync()) return null;
-    final audio = PendingAudio.fromJson(jsonDecode(await file.readAsString()) as Map<String, dynamic>);
-    final localOk = audio.localPath.isNotEmpty && File(audio.localPath).existsSync();
+    final audio = PendingAudio.fromJson(
+      jsonDecode(await file.readAsString()) as Map<String, dynamic>,
+    );
+    final localOk =
+        audio.localPath.isNotEmpty && File(audio.localPath).existsSync();
     final remoteOk = audio.remotePath != null && audio.remotePath!.isNotEmpty;
     if (!localOk && !remoteOk) return null;
     return audio;
@@ -954,10 +1709,13 @@ String _visitError(Object e) {
         : details is String && details.contains('quota')
         ? 'quota'
         : '';
-    if (code == 'asr_not_configured' || code == 'note_not_configured' || e.status == 503) {
+    if (code == 'asr_not_configured' ||
+        code == 'note_not_configured' ||
+        e.status == 503) {
       return '录音转文字还没配好。录音已经留下，可以稍后再整理。';
     }
-    if (code == 'quota' || e.status == 429) return '本月的看病录音整理次数已经用完了。录音已经留下，以后可以再整理。';
+    if (code == 'quota' || e.status == 429)
+      return '本月的看病录音整理次数已经用完了。录音已经留下，以后可以再整理。';
     if (code == 'empty') return '没有听清录音里的说话内容。录音已经留下，可以再试一次。';
   }
   if (e is StateError) return e.message;
@@ -967,7 +1725,11 @@ String _visitError(Object e) {
 }
 
 class _VisitPlayer extends StatefulWidget {
-  const _VisitPlayer({required this.store, required this.path, required this.localPath});
+  const _VisitPlayer({
+    required this.store,
+    required this.path,
+    required this.localPath,
+  });
   final RecordStore store;
   final String path;
   final String localPath;
@@ -997,7 +1759,11 @@ class _VisitPlayerState extends State<_VisitPlayer> {
       if (widget.localPath.isNotEmpty && File(widget.localPath).existsSync()) {
         await player.setFilePath(widget.localPath);
       } else {
-        final url = await widget.store.signedUrl(recordingsBucket, widget.path, seconds: 3600);
+        final url = await widget.store.signedUrl(
+          recordingsBucket,
+          widget.path,
+          seconds: 3600,
+        );
         await player.setUrl(url);
       }
       if (mounted) setState(() => ready = true);
@@ -1015,22 +1781,32 @@ class _VisitPlayerState extends State<_VisitPlayer> {
 
   @override
   Widget build(BuildContext context) {
-    if (problem != null) return Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(problem!, style: const TextStyle(color: muted)));
-    return Row(children: [
-      IconButton(
-        onPressed: !ready
-            ? null
-            : () {
-                if (playing) {
-                  player.pause();
-                } else {
-                  player.play();
-                }
-              },
-        icon: Icon(playing ? Icons.pause_circle_filled : Icons.play_circle_fill, color: teal, size: 42),
-        tooltip: playing ? '暂停' : '听录音',
-      ),
-      const Expanded(child: Text('听这次的录音', style: TextStyle(fontSize: 17))),
-    ]);
+    if (problem != null)
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(problem!, style: const TextStyle(color: muted)),
+      );
+    return Row(
+      children: [
+        IconButton(
+          onPressed: !ready
+              ? null
+              : () {
+                  if (playing) {
+                    player.pause();
+                  } else {
+                    player.play();
+                  }
+                },
+          icon: Icon(
+            playing ? Icons.pause_circle_filled : Icons.play_circle_fill,
+            color: teal,
+            size: 42,
+          ),
+          tooltip: playing ? '暂停' : '听录音',
+        ),
+        const Expanded(child: Text('听这次的录音', style: TextStyle(fontSize: 17))),
+      ],
+    );
   }
 }

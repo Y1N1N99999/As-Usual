@@ -175,7 +175,12 @@ bool isClinicVisit(Record reminder) {
 
 /// 本机要响的一条通知。payload 以 `prep:` 开头时打开就诊包。
 class LocalNotice {
-  const LocalNotice({required this.when, required this.title, required this.body, required this.payload});
+  const LocalNotice({
+    required this.when,
+    required this.title,
+    required this.body,
+    required this.payload,
+  });
   final DateTime when;
   final String title, body, payload;
 }
@@ -224,38 +229,49 @@ String? uploadSpaceBlock({
 
 /// 就诊类日程额外在 3 天前、1 天前的早上 9 点提醒准备。到点的日程提醒仍保留。
 /// 锁屏文案不写具体病名。最多 [limit] 条，先排更近的。
-List<LocalNotice> localNotices(List<Record> reminders, DateTime now, {int limit = 60}) {
-  final upcoming = reminders
-      .where((r) => !isDone(r) && (reminderDate(r)?.isAfter(now) ?? false))
-      .toList()
-    ..sort((a, b) => reminderDate(a)!.compareTo(reminderDate(b)!));
+List<LocalNotice> localNotices(
+  List<Record> reminders,
+  DateTime now, {
+  int limit = 60,
+}) {
+  final upcoming =
+      reminders
+          .where((r) => !isDone(r) && (reminderDate(r)?.isAfter(now) ?? false))
+          .toList()
+        ..sort((a, b) => reminderDate(a)!.compareTo(reminderDate(b)!));
   final all = <LocalNotice>[];
   for (final r in upcoming) {
     final at = reminderDate(r)!;
     if (!isClinicVisit(r)) continue;
     final title = '如常 · 就诊准备';
-    all.add(LocalNotice(
-      when: DateTime(at.year, at.month, at.day - 3, 9),
-      title: title,
-      body: '还有 3 天要去看病。先打开就诊包，把要带的报告放好。',
-      payload: 'prep:${r.id}',
-    ));
-    all.add(LocalNotice(
-      when: DateTime(at.year, at.month, at.day - 1, 9),
-      title: title,
-      body: '明天要去看病。打开就诊包，核对要带的报告。',
-      payload: 'prep:${r.id}',
-    ));
+    all.add(
+      LocalNotice(
+        when: DateTime(at.year, at.month, at.day - 3, 9),
+        title: title,
+        body: '还有 3 天要去看病。先打开就诊包，把要带的报告放好。',
+        payload: 'prep:${r.id}',
+      ),
+    );
+    all.add(
+      LocalNotice(
+        when: DateTime(at.year, at.month, at.day - 1, 9),
+        title: title,
+        body: '明天要去看病。打开就诊包，核对要带的报告。',
+        payload: 'prep:${r.id}',
+      ),
+    );
   }
   for (final r in upcoming) {
     final at = reminderDate(r)!;
     final clinic = isClinicVisit(r);
-    all.add(LocalNotice(
-      when: at,
-      title: clinic ? '如常 · 就诊准备' : '如常 · 日程提醒',
-      body: clinic ? '到了看病的时间。打开就诊包，给医生看。' : '你有一项安排，请打开 App 查看',
-      payload: clinic ? 'prep:${r.id}' : r.id,
-    ));
+    all.add(
+      LocalNotice(
+        when: at,
+        title: clinic ? '如常 · 就诊准备' : '如常 · 日程提醒',
+        body: clinic ? '到了看病的时间。打开就诊包，给医生看。' : '你有一项安排，请打开 App 查看',
+        payload: clinic ? 'prep:${r.id}' : r.id,
+      ),
+    );
   }
   final future = all.where((n) => n.when.isAfter(now)).toList()
     ..sort((a, b) => a.when.compareTo(b.when));
@@ -272,7 +288,11 @@ int get yearlySavingsYuan => monthlyYuan * 12 - yearlyYuan;
 String yearlySavingsLine() => '比按月付一年省 ¥$yearlySavingsYuan';
 
 /// 礼品卡分享文案。称呼空着时用「你」。
-String giftCardShareText({required String to, required String message, required String code}) {
+String giftCardShareText({
+  required String to,
+  required String message,
+  required String code,
+}) {
   final who = to.trim().isEmpty ? '你' : to.trim();
   final note = message.trim();
   final hello = note.isEmpty ? '' : '$note\n';
@@ -439,10 +459,51 @@ bool isPositiveText(dynamic v) =>
 // 比较数字时只接受纯数值，不把 <0.1 或 阴性 误当成 0.1 或 0。
 double? numeric(dynamic v) => double.tryParse('$v'.trim());
 
+/// 报告原文里的参考范围。没有写成明确数字时返回空，调用方不得自行判断高低。
+(double?, double?) parseReference(String raw) {
+  var s = raw.trim().replaceAll(RegExp(r'\s'), '');
+  if (s.isEmpty) return (null, null);
+  s = s.replaceAll(RegExp(r'[()（）]'), '');
+  s = s
+      .replaceAll('～', '-')
+      .replaceAll('~', '-')
+      .replaceAll('—', '-')
+      .replaceAll('–', '-')
+      .replaceAll('至', '-')
+      .replaceAll('到', '-');
+  if (RegExp(r'阴性|阳性|正常|未见').hasMatch(s)) return (null, null);
+  final between = RegExp(
+    r'^(\d+(?:\.\d+)?|\.\d+)-(\d+(?:\.\d+)?|\.\d+)$',
+  ).firstMatch(s);
+  if (between != null) {
+    final a = double.parse(between.group(1)!);
+    final b = double.parse(between.group(2)!);
+    if (a > b) return (null, null);
+    return (a, b);
+  }
+  final lt = RegExp(r'^[<≤](\d+(?:\.\d+)?|\.\d+)$').firstMatch(s);
+  if (lt != null) return (null, double.parse(lt.group(1)!));
+  final gt = RegExp(r'^[>≥](\d+(?:\.\d+)?|\.\d+)$').firstMatch(s);
+  if (gt != null) return (double.parse(gt.group(1)!), null);
+  return (null, null);
+}
+
+/// 先用报告上的数字上下限；没有时再读参考范围原文。两边都没有就不判高低。
+(double?, double?) boundsOf(Json m) {
+  final lo = numeric(m['low']);
+  final hi = numeric(m['high']);
+  if (lo != null || hi != null) {
+    if (lo != null && hi != null && lo > hi) return (null, null);
+    return (lo, hi);
+  }
+  return parseReference('${m['reference'] ?? ''}');
+}
+
 String abnormal(Json m) {
   final v = numeric(m['value']);
   if (v == null) return '';
-  final lo = numeric(m['low']), hi = numeric(m['high']);
+  final (lo, hi) = boundsOf(m);
+  if (lo == null && hi == null) return '';
   if (lo != null && v < lo) return '↓';
   if (hi != null && v > hi) return '↑';
   return '';

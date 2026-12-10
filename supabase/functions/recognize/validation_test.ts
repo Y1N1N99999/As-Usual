@@ -27,3 +27,36 @@ Deno.test('imaging sizes must be positive numbers', () => {
   const r = validateReport({ category: '影像', size1: '12', size2: '-3', findings: '左乳病灶较前缩小' }, '2026-10-20');
   assert(r.size1 === '12'); assert(r.size2 === ''); assert(r.findings.length > 0);
 });
+Deno.test('reference text fills bounds without turning qualified results into numbers', () => {
+  const r = validateReport({
+    category: '血常规',
+    items: [
+      { name: '血红蛋白', value: '108', unit: 'g/L', reference: '115-150' },
+      { name: 'CEA', value: '<0.1', unit: 'ng/mL', reference: '<5' },
+    ],
+  }, '2026-12-10');
+  assert(r.items[0].low === '115' && r.items[0].high === '150' && r.items[0].value === '108');
+  assert(r.items[1].value === '<0.1' && r.items[1].low === '' && r.items[1].high === '5');
+});
+Deno.test('imaging lesions stay apart and centimeters become millimeters', () => {
+  const r = validateReport({
+    category: '影像',
+    modality: '胸部CT',
+    site: '胸部',
+    follow_up: '3个月后',
+    change_words: '较前缩小',
+    lesions: [
+      { location: '右肺上叶', size1: '8', size2: '6', terms: ['磨玻璃结节'] },
+      { location: '左肺下叶', size1: '1.2cm', terms: ['钙化'] },
+    ],
+  }, '2026-12-10');
+  assert(r.category === '影像');
+  assert(r.modality === 'CT');
+  assert(r.site === '胸部');
+  assert(r.follow_up === '3个月后');
+  assert(r.change_words === '较前缩小');
+  assert(r.lesions.length === 2);
+  assert(r.lesions[0].location === '右肺上叶' && r.lesions[0].terms[0] === '磨玻璃结节');
+  assert(r.lesions[1].location === '左肺下叶' && r.lesions[1].size1 === '12');
+  assert(r.lesion === '右肺上叶' && r.size1 === '8');
+});

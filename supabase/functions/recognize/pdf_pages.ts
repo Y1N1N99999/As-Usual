@@ -52,3 +52,57 @@ export async function renderPdfJpegs(bytes: Uint8Array, maxPages: number): Promi
     throw new PdfError('pdf_damaged');
   }
 }
+
+/** 数字版 PDF 抽文字。画不出页面时，仍把这些文字交给模型分条目。 */
+export async function extractPdfText(bytes: Uint8Array): Promise<string[]> {
+  try {
+    const { extractText, getDocumentProxy } = await import('npm:unpdf@3.0.0');
+    const pdf = await getDocumentProxy(bytes.slice());
+    try {
+      const result = await extractText(pdf, { mergePages: false });
+      const text = result.text;
+      if (Array.isArray(text)) return text.map((page: string) => `${page ?? ''}`.trim());
+      const one = `${text ?? ''}`.trim();
+      return one ? [one] : [];
+    } finally {
+      try {
+        await pdf.loadingTask?.destroy?.();
+      } catch {
+        // 释放文档失败不影响已经抽出的文字。
+      }
+    }
+  } catch (e) {
+    const name = e instanceof Error ? e.name : '';
+    if (name === 'PasswordException') throw new PdfError('pdf_password');
+    console.error('pdf_text_failed');
+    return [];
+  }
+}
+
+/** 优先得到每一页的 JPEG。画不出来时退回文字，保证后面还会调用模型。 */
+export async function jobsForPdf(bytes: Uint8Array, maxPages: number): Promise<{ images: Uint8Array[]; text: string; pageCount: number; truncated: boolean }> {
+  if (pdfHeaderDamaged(bytes)) throw new PdfError('pdf_damaged');
+  let images: Uint8Array[] = [];
+  let truncated = false;
+  let pageCount = 0;
+  let renderError: PdfError | null = null;
+  try {
+    const rendered = await renderPdfJpegs(bytes, maxPages);
+    images = rendered.jpegs;
+    truncated = rendered.truncated;
+    pageCount = rendered.pageCount;
+  } catch (e) {
+    if (e instanceof PdfError && e.code === 'pdf_password') throw e;
+    renderError = e instanceof PdfError ? e : new PdfError('pdf_damaged');
+  }
+  let text = '';
+  if (!images.length) {
+    const pages = (await extractPdfText(bytes)).map((page) => page.trim()).filter(Boolean);
+    pageCount = pageCount || pages.length;
+    const limited = pages.slice(0, maxPages);
+    truncated = truncated || pages.length > maxPages;
+    text = limited.map((page, i) => `第${i + 1}页\n${page}`).join('\n\n').trim();
+  }
+  if (!images.length && text.length < 8) throw renderError ?? new PdfError('pdf_render_unavailable');
+  return { images, text, pageCount, truncated };
+}
