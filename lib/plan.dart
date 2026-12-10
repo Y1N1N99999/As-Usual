@@ -274,7 +274,7 @@ class _PlanEditorState extends State<PlanEditor> {
             ChoiceChip(label: Text(t, style: const TextStyle(fontSize: 16)), selected: type == t, onSelected: (_) => setState(() => type = t)),
         ]),
         const SizedBox(height: 16),
-        TextField(controller: title, decoration: InputDecoration(labelText: '写几个字', hintText: '例如 B超复查', suffixIcon: voiceHint(context))),
+        TextField(controller: title, decoration: InputDecoration(labelText: '写几个字', hintText: '例如 B超复查')),
         const SizedBox(height: 12),
         Row(children: [
           Expanded(
@@ -303,7 +303,7 @@ class _PlanEditorState extends State<PlanEditor> {
           ),
         ]),
         const SizedBox(height: 12),
-        TextField(controller: note, decoration: InputDecoration(labelText: '要带什么、要注意什么（可以不填）', suffixIcon: voiceHint(context))),
+        TextField(controller: note, decoration: InputDecoration(labelText: '要带什么、要注意什么（可以不填）')),
         if (widget.old == null) ...[
           SwitchListTile(
             contentPadding: EdgeInsets.zero,

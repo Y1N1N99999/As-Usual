@@ -88,9 +88,8 @@ class _JournalPageState extends State<JournalPage> {
                 maxLines: 16,
                 style: const TextStyle(fontSize: 18, height: 1.7),
                 decoration: InputDecoration(
-                  hintText: '想到什么就写什么。也可以点键盘上的话筒，直接说。',
+                  hintText: '想到什么就写什么。',
                   fillColor: Colors.white,
-                  suffixIcon: Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.topCenter, widthFactor: 1, heightFactor: 1, child: voiceHint(context))),
                 ),
               ),
               const SizedBox(height: 22),

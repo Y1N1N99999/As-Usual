@@ -1,4 +1,4 @@
-# 病程记录 — v0.4 源码
+# 如常 — v0.4 源码
 
 帮一家人把看病的事整理在一个地方。Android / iOS 客户端，按《病程记录 产品介绍》实现。**这是待配置、待编译验证的源码。**
 
@@ -21,7 +21,7 @@
 见 `docs/build-windows.md`。在源码目录：
 
 ```bat
-flutter create --platforms=android,ios --org com.example --project-name illness_record .
+flutter create --platforms=android,ios --org com.example --project-name as_usual .
 python tools\configure_platforms.py
 flutter pub get
 flutter analyze
@@ -63,7 +63,7 @@ supabase secrets set ALIYUN_ACCESS_KEY_ID=… ALIYUN_ACCESS_KEY_SECRET=… ALIYU
 ### 苹果内购（iOS）
 1. App Store Connect 里建一个订阅组，两个自动续订订阅：`family.monthly`（¥12/月）、`family.yearly`（¥98/年）。Xcode 里给 Runner 打开 In-App Purchase 能力。
 2. 用户与访问 → 集成 → App Store Connect API，创建 **In-App Purchase** 密钥，下载 .p8。
-3. `supabase secrets set APPLE_ISSUER_ID=… APPLE_KEY_ID=… APPLE_BUNDLE_ID=com.example.illness_record APPLE_PRIVATE_KEY="$(cat 密钥.p8)"`
+3. `supabase secrets set APPLE_ISSUER_ID=… APPLE_KEY_ID=… APPLE_BUNDLE_ID=com.example.asUsual APPLE_PRIVATE_KEY="$(cat 密钥.p8)"`
 
 按苹果规定，iOS 上卖会员只能用苹果内购；App 内用自有兑换码解锁功能可能过不了审核，所以兑换码入口默认只在安卓显示（`REDEEM_ON_IOS`）。保险公司客户、礼品卡在安卓兑换后，同一账号在苹果手机上也能用。
 

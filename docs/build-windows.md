@@ -20,10 +20,10 @@ Android 构建还要从 Google 的 Maven 仓库下载，之前遇到的 `maven.g
 
 ## 2. 生成工程外壳
 
-把源码解压到不含中文和空格的路径，例如 `D:\Projects\illness_record`，在这个目录打开命令行：
+把源码解压到不含中文和空格的路径，例如 `D:\Projects\as_usual`，在这个目录打开命令行：
 
 ```bat
-flutter create --platforms=android,ios --org com.example --project-name illness_record .
+flutter create --platforms=android,ios --org com.example --project-name as_usual .
 python tools\configure_platforms.py
 flutter pub get
 ```

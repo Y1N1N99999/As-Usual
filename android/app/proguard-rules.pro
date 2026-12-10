@@ -1,0 +1,4 @@
+-keep class javax.xml.stream.** { *; }
+-dontwarn javax.xml.stream.**
+-keep class org.apache.tika.** { *; }
+-dontwarn org.apache.tika.**

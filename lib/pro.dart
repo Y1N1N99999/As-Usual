@@ -5,6 +5,7 @@ import 'package:fluwx/fluwx.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:share_plus/share_plus.dart' as share_plus;
 import 'package:tobias/tobias.dart';
+import 'domain.dart';
 import 'store.dart';
 import 'ui_common.dart';
 
@@ -112,7 +113,7 @@ class Purchases {
   }
 }
 
-String priceLine() => '¥12/月 或 ¥98/年';
+String priceLine() => '¥$yearlyYuan / 年，${yearlySavingsLine()}；也可以 ¥$monthlyYuan / 月';
 
 /// 只在用户主动去用家庭版功能时提示一次。
 Future<void> showUpsell(BuildContext context, RecordStore store, String reason) => showSheet<void>(
@@ -124,11 +125,12 @@ Future<void> showUpsell(BuildContext context, RecordStore store, String reason) 
             margin: const EdgeInsets.only(top: 14),
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(color: pageBg, borderRadius: BorderRadius.circular(18)),
-            child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('¥12/月 或 ¥98/年', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
-              Text('一人开通，全家共用。', style: TextStyle(color: muted)),
-              SizedBox(height: 10),
-              Text('· 替最多 6 位家人管资料\n· 看病录音，自动整理成笔记\n· 家人一起看、一起帮忙管\n· 一键整理理赔材料\n· 报告识别不限次数，原件空间更大', style: TextStyle(fontSize: 16, height: 1.8)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('¥98 / 年', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+              Text(yearlySavingsLine(), style: const TextStyle(color: teal, fontWeight: FontWeight.w700)),
+              const Text('也可以 ¥12 / 月。一人开通，全家共用。', style: TextStyle(color: muted)),
+              const SizedBox(height: 10),
+              const Text('· 替最多 6 位家人管资料\n· 看病录音，自动整理成笔记\n· 家人一起看、一起帮忙管\n· 一键整理理赔材料\n· 报告识别不限次数，原件空间更大', style: TextStyle(fontSize: 16, height: 1.8)),
             ]),
           ),
           BigButton('开通家庭版', onPressed: () {
@@ -184,20 +186,27 @@ class _FamilyPlanPageState extends State<FamilyPlanPage> {
         message(context, r == null ? '付款没有完成' : '家庭版开通成功');
       });
 
-  Future<void> gift(String provider) => run(() async {
-        final code = await Purchases.instance.buyAndroid(provider, 'gift_year');
-        if (!mounted || code == null || code.isEmpty) return;
-        await showSheet<void>(
-          context,
-          Builder(
-            builder: (c) => SheetFrame(title: '礼品卡已生成', children: [
-              const Text('把兑换码发给 Ta，Ta 在“设置 → 家庭版 → 我有兑换码”里输入，就能用一年家庭版。', style: TextStyle(height: 1.7)),
-              Text(code, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold, letterSpacing: 4)),
-              BigButton('发给 Ta', onPressed: () => share_plus.Share.share('送你一年“病程记录”家庭版，早日康复。下载 App 后，在“设置 → 家庭版 → 我有兑换码”里输入：$code')),
-            ]),
-          ),
-        );
-      });
+  Future<void> openGift() => showSheet<void>(
+        context,
+        GiftCardSheet(
+          wechatEnabled: wechatAppId.isNotEmpty,
+          onPay: (to, messageText, provider) => run(() async {
+            final code = await Purchases.instance.buyAndroid(provider, 'gift_year');
+            if (!mounted || code == null || code.isEmpty) return;
+            await showSheet<void>(
+              context,
+              Builder(
+                builder: (c) => SheetFrame(title: '礼品卡已生成', children: [
+                  GiftCardPreview(to: to, messageText: messageText),
+                  Text(code, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold, letterSpacing: 4)),
+                  const Text('Ta 在“设置 → 家庭版 → 我有兑换码”里输入这个码，就能用一年家庭版。', style: TextStyle(height: 1.7)),
+                  BigButton('发给 Ta', onPressed: () => share_plus.Share.share(giftCardShareText(to: to, message: messageText, code: code))),
+                ]),
+              ),
+            );
+          }),
+        ),
+      );
 
   Future<void> redeem() async {
     final c = TextEditingController();
@@ -282,8 +291,12 @@ class _FamilyPlanPageState extends State<FamilyPlanPage> {
             ),
             const SectionLabel('开通'),
             if (isIos) ...[
-              BigButton('¥12 / 月，自动续订', onPressed: busy ? null : () => run(() => Purchases.instance.buyApple(appleMonth))),
-              BigButton('¥98 / 年，自动续订', tone: BigTone.soft, onPressed: busy ? null : () => run(() => Purchases.instance.buyApple(appleYear))),
+              BigButton('¥98 / 年，自动续订', onPressed: busy ? null : () => run(() => Purchases.instance.buyApple(appleYear))),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(yearlySavingsLine(), style: const TextStyle(color: teal, fontWeight: FontWeight.w700)),
+              ),
+              BigButton('¥12 / 月，自动续订', tone: BigTone.outline, onPressed: busy ? null : () => run(() => Purchases.instance.buyApple(appleMonth))),
               TextButton(onPressed: busy ? null : () => run(Purchases.instance.restoreApple), child: const Text('恢复购买')),
               const Text('通过 Apple ID 付款，到期前 24 小时自动续订，可以随时在“设置 → Apple ID → 订阅”里取消。一人开通，全家共用。',
                   style: TextStyle(color: muted, fontSize: 13, height: 1.6)),
@@ -292,6 +305,10 @@ class _FamilyPlanPageState extends State<FamilyPlanPage> {
                 ChoiceChip(label: const Text('¥98 / 年', style: TextStyle(fontSize: 16)), selected: product == 'family_year', onSelected: (_) => setState(() => product = 'family_year')),
                 ChoiceChip(label: const Text('¥12 / 月', style: TextStyle(fontSize: 16)), selected: product == 'family_month', onSelected: (_) => setState(() => product = 'family_month')),
               ]),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(yearlySavingsLine(), style: const TextStyle(color: teal, fontWeight: FontWeight.w700)),
+              ),
               Row(children: [
                 Expanded(child: BigButton('支付宝付款', onPressed: busy ? null : () => payAndroid('alipay'))),
                 const SizedBox(width: 10),
@@ -305,11 +322,7 @@ class _FamilyPlanPageState extends State<FamilyPlanPage> {
               CardBox(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   const Text('家人或朋友生病了，可以送 Ta 一年家庭版。Ta 打开就能用，你也可以一起帮忙管。', style: TextStyle(height: 1.7)),
-                  Row(children: [
-                    Expanded(child: BigButton('支付宝送礼品卡', tone: BigTone.soft, onPressed: busy ? null : () => gift('alipay'))),
-                    const SizedBox(width: 10),
-                    Expanded(child: BigButton('微信送礼品卡', tone: BigTone.soft, onPressed: busy || wechatAppId.isEmpty ? null : () => gift('wechat'))),
-                  ]),
+                  BigButton('送一份礼品卡（¥98 一年）', tone: BigTone.soft, onPressed: busy ? null : openGift),
                 ]),
               ),
             ],
@@ -324,5 +337,87 @@ class _FamilyPlanPageState extends State<FamilyPlanPage> {
         },
       ),
     );
+  }
+}
+
+/// 礼品卡正面：送给谁、一句短话、一年家庭版。
+class GiftCardPreview extends StatelessWidget {
+  const GiftCardPreview({super.key, required this.to, required this.messageText});
+  final String to, messageText;
+
+  @override
+  Widget build(BuildContext context) {
+    final who = to.trim().isEmpty ? '你' : to.trim();
+    final note = messageText.trim();
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(color: tealSoft, borderRadius: BorderRadius.circular(18)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('送给$who', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+        if (note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(note, style: const TextStyle(fontSize: 16, height: 1.6))),
+        const Padding(padding: EdgeInsets.only(top: 10), child: Text('如常家庭版，一年', style: TextStyle(color: muted))),
+      ]),
+    );
+  }
+}
+
+/// 先填写送给谁和一句短话，再付款。付款成功后由调用方展示兑换码。
+class GiftCardSheet extends StatefulWidget {
+  const GiftCardSheet({super.key, required this.onPay, required this.wechatEnabled});
+  final Future<void> Function(String to, String messageText, String provider) onPay;
+  final bool wechatEnabled;
+
+  @override
+  State<GiftCardSheet> createState() => _GiftCardSheetState();
+}
+
+class _GiftCardSheetState extends State<GiftCardSheet> {
+  final to = TextEditingController();
+  final messageText = TextEditingController(text: '早日康复，有我在。');
+  bool started = false;
+
+  @override
+  void dispose() {
+    to.dispose();
+    messageText.dispose();
+    super.dispose();
+  }
+
+  Future<void> pay(String provider) async {
+    if (started) return;
+    started = true;
+    final recipient = to.text;
+    final note = messageText.text;
+    final nav = Navigator.of(context);
+    if (nav.canPop()) nav.pop();
+    await widget.onPay(recipient, note, provider);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SheetFrame(title: '送一份礼品卡', children: [
+      TextField(controller: to, textInputAction: TextInputAction.next, decoration: const InputDecoration(labelText: '送给谁', hintText: '例如 王阿姨')),
+      const SizedBox(height: 12),
+      TextField(
+        controller: messageText,
+        minLines: 3,
+        maxLines: 5,
+        decoration: const InputDecoration(labelText: '想对 Ta 说的话', alignLabelWithHint: true),
+      ),
+      ListenableBuilder(
+        listenable: Listenable.merge([to, messageText]),
+        builder: (_, __) => GiftCardPreview(to: to.text, messageText: messageText.text),
+      ),
+      const Padding(
+        padding: EdgeInsets.only(top: 12),
+        child: Text('先填好，再付款。付完会生成兑换码，你可以发给 Ta。', style: TextStyle(color: muted, height: 1.5)),
+      ),
+      Row(children: [
+        Expanded(child: BigButton('支付宝 ¥98', onPressed: () => pay('alipay'))),
+        const SizedBox(width: 10),
+        Expanded(child: BigButton('微信 ¥98', tone: BigTone.soft, onPressed: widget.wechatEnabled ? () => pay('wechat') : null)),
+      ]),
+    ]);
   }
 }

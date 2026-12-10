@@ -262,7 +262,7 @@ class _PrepPageState extends State<PrepPage> {
   }
 
   Widget _addRow(TextEditingController c, String hint, Future<String> Function() save) => Row(children: [
-        Expanded(child: TextField(controller: c, decoration: InputDecoration(hintText: hint, fillColor: Colors.white, suffixIcon: voiceHint(context)))),
+        Expanded(child: TextField(controller: c, decoration: InputDecoration(hintText: hint, fillColor: Colors.white))),
         const SizedBox(width: 10),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size(72, 54)),
@@ -472,7 +472,7 @@ class _RecordingPageState extends State<RecordingPage> {
       if (!await recorder.hasPermission()) {
         setState(() {
           phase = _Phase.failed;
-          error = '没有麦克风权限。请到手机设置里允许“病程记录”使用麦克风。';
+          error = '没有麦克风权限。请到手机设置里允许“如常”使用麦克风。';
         });
         return;
       }

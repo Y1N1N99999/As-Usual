@@ -51,6 +51,7 @@ class Share {
   String get perm => '${json['perm']}';
   String get status => '${json['status']}';
   bool get remind => json['remind'] != false;
+  bool get notify => json['notify'] != false;
 }
 
 class PlanStatus {
@@ -170,8 +171,21 @@ class RecordStore extends ChangeNotifier {
         .toList();
   }
 
+  /// 被邀请的家人若关掉了「新报告提醒」，这里不再算进未读。
+  bool activityVisible(Activity a) {
+    if (a.actor == uid) return false;
+    final silenced = shares.any(
+      (s) =>
+          s.grantee == uid &&
+          s.status == 'active' &&
+          s.memberId == a.memberId &&
+          !s.notify,
+    );
+    return !silenced;
+  }
+
   int get unseenActivity =>
-      activity.where((a) => a.id > lastSeenActivity && a.actor != uid).length;
+      activity.where((a) => a.id > lastSeenActivity && activityVisible(a)).length;
 
   Future<void> start() async {
     try {

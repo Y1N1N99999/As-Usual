@@ -166,6 +166,76 @@ bool reminderWithin48Hours(Record reminder, DateTime now) {
   return !at.isBefore(startOfToday) && !at.isAfter(until);
 }
 
+/// 复查、门诊、复诊才提前提醒准备就诊包。吃药、治疗等仍只在到点提醒。
+bool isClinicVisit(Record reminder) {
+  if (reminder.kind != 'reminder' || isDone(reminder)) return false;
+  if (reminder.data['type'] == '复查') return true;
+  return RegExp('门诊|复诊').hasMatch('${reminder.data['title'] ?? ''}');
+}
+
+/// 本机要响的一条通知。payload 以 `prep:` 开头时打开就诊准备清单。
+class LocalNotice {
+  const LocalNotice({required this.when, required this.title, required this.body, required this.payload});
+  final DateTime when;
+  final String title, body, payload;
+}
+
+/// 就诊类日程额外在 3 天前、1 天前的早上 9 点提醒准备。到点的日程提醒仍保留。
+/// 锁屏文案不写具体病名。最多 [limit] 条，先排更近的。
+List<LocalNotice> localNotices(List<Record> reminders, DateTime now, {int limit = 60}) {
+  final upcoming = reminders
+      .where((r) => !isDone(r) && (reminderDate(r)?.isAfter(now) ?? false))
+      .toList()
+    ..sort((a, b) => reminderDate(a)!.compareTo(reminderDate(b)!));
+  final all = <LocalNotice>[];
+  for (final r in upcoming) {
+    final at = reminderDate(r)!;
+    if (!isClinicVisit(r)) continue;
+    final title = '如常 · 就诊准备';
+    all.add(LocalNotice(
+      when: DateTime(at.year, at.month, at.day - 3, 9),
+      title: title,
+      body: '还有 3 天要去看病。先打开准备清单，把要带的报告放好。',
+      payload: 'prep:${r.id}',
+    ));
+    all.add(LocalNotice(
+      when: DateTime(at.year, at.month, at.day - 1, 9),
+      title: title,
+      body: '明天要去看病。打开准备清单，核对要带的报告。',
+      payload: 'prep:${r.id}',
+    ));
+  }
+  for (final r in upcoming) {
+    final at = reminderDate(r)!;
+    all.add(LocalNotice(
+      when: at,
+      title: '如常 · 日程提醒',
+      body: '你有一项安排，请打开 App 查看',
+      payload: r.id,
+    ));
+  }
+  final future = all.where((n) => n.when.isAfter(now)).toList()
+    ..sort((a, b) => a.when.compareTo(b.when));
+  if (future.length <= limit) return future;
+  return future.sublist(0, limit);
+}
+
+const monthlyYuan = 12;
+const yearlyYuan = 98;
+
+/// 12×12−98。
+int get yearlySavingsYuan => monthlyYuan * 12 - yearlyYuan;
+
+String yearlySavingsLine() => '比按月付一年省 ¥$yearlySavingsYuan';
+
+/// 礼品卡分享文案。称呼空着时用「你」。
+String giftCardShareText({required String to, required String message, required String code}) {
+  final who = to.trim().isEmpty ? '你' : to.trim();
+  final note = message.trim();
+  final hello = note.isEmpty ? '' : '$note\n';
+  return '送给$who\n$hello如常家庭版，一年。下载 App 后，在“设置 → 家庭版 → 我有兑换码”里输入：$code';
+}
+
 /// 当前家人的主卡片，按这个顺序决定：
 /// 1. 48 小时内有未完成的日程：下一件事（原来的卡片）。
 /// 2. 还没有报告：先拍第一份。

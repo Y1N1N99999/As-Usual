@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:illness_record/domain.dart';
+import 'package:as_usual/domain.dart';
 
 Record rec(String kind, Map<String, dynamic> data, [String id = 'x']) => Record(id, kind, data, 1);
 String rel(int days) => day(DateTime.now().add(Duration(days: days)));
@@ -98,6 +98,27 @@ void main() {
     expect(latestReportTitle({}), '报告');
     expect(latestReportBody({}), '已存好。下次再拍一份报告，就能和这次比。');
     expect(latestReportBody({'category': '肝肾功能'}), '已存好。下次再拍一份肝肾功能，就能和这次比。');
+  });
+
+  test('clinic visits get a prep reminder 3 days and 1 day before', () {
+    final now = DateTime(2026, 12, 10, 15);
+    final visit = rec('reminder', {'date': '2026-12-20', 'time': '09:30', 'type': '复查', 'title': '血常规复查'}, 'v');
+    final meds = rec('reminder', {'date': '2026-12-12', 'time': '08:00', 'type': '吃药', 'title': '吃药'}, 'm');
+    final soon = rec('reminder', {'date': '2026-12-11', 'time': '10:00', 'type': '复查', 'title': '门诊'}, 's');
+    final notices = localNotices([visit, meds, soon], now);
+    final prep = notices.where((n) => n.payload.startsWith('prep:')).toList();
+    expect(prep.map((n) => '${n.payload}@${n.when.month}-${n.when.day}'), ['prep:v@12-17', 'prep:v@12-19']);
+    expect(prep.every((n) => n.title == '如常 · 就诊准备'), isTrue);
+    expect(prep.every((n) => !n.body.contains('血常规') && !n.body.contains('门诊')), isTrue);
+    expect(notices.where((n) => n.payload == 'm').length, 1);
+    expect(notices.where((n) => n.payload == 'v').single.when, DateTime(2026, 12, 20, 9, 30));
+    expect(yearlySavingsYuan, 46);
+    expect(yearlySavingsLine(), '比按月付一年省 ¥46');
+    expect(
+      giftCardShareText(to: '王阿姨', message: '早日康复，有我在。', code: 'AB12'),
+      '送给王阿姨\n早日康复，有我在。\n如常家庭版，一年。下载 App 后，在“设置 → 家庭版 → 我有兑换码”里输入：AB12',
+    );
+    expect(giftCardShareText(to: '  ', message: '', code: 'X'), contains('送给你\n如常家庭版'));
   });
 
   test('upcoming and overdue split by today', () {
