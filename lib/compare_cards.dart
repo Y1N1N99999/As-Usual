@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'compare.dart';
 import 'domain.dart';
+import 'paper.dart';
 import 'ui_common.dart';
 
 class ChangePill extends StatelessWidget {
@@ -13,10 +14,11 @@ class ChangePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (color, background) = switch (label) {
-      '好转' || '恢复正常' || '长径变小' || '已记下' => (teal, tealSoft),
-      '加重' || '长径变大' => (rose, roseSoft),
-      '仍异常' || '新出现' => (amber, amberSoft),
-      _ => (muted, pageBg),
+      '回到正常' || '好转' || '长径变小' || '已记下' => (good, goodSoft),
+      '下降，仍偏高' || '仍偏高' || '上升，仍偏低' || '新出现' => (remind, remindSoft),
+      '升高，仍偏高' || '加重' || '长径变大' => (high, highSoft),
+      '下降，仍偏低' || '仍偏低' => (lowBlue, lowSoft),
+      _ => (paperMuted, paper),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -64,13 +66,22 @@ class LabCompareCardView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final status = designStatus(card);
+    final earlier = card.points.length >= 2
+        ? card.points[card.points.length - 2]
+        : null;
+    final later = card.points.isEmpty ? null : card.points.last;
+    final showRange =
+        earlier?.number != null &&
+        later?.number != null &&
+        (card.low != null || card.high != null) &&
+        card.trend.length < 3;
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -84,36 +95,76 @@ class LabCompareCardView extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
+                    color: paperInk,
                   ),
                 ),
               ),
-              if (card.change.isNotEmpty) ChangePill(card.change),
+              if (status.isNotEmpty) ChangePill(status),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            card.subtitle,
-            style: const TextStyle(color: muted, fontSize: 13),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (earlier != null)
+                Expanded(
+                  child: _PairColumn(
+                    label: '上次',
+                    point: earlier,
+                    unit: card.unit,
+                  ),
+                ),
+              if (earlier != null)
+                const Padding(
+                  padding: EdgeInsets.only(top: 28, left: 4, right: 4),
+                  child: Icon(Icons.arrow_forward, size: 16, color: paperMuted),
+                ),
+              if (later != null)
+                Expanded(
+                  child: _PairColumn(
+                    label: earlier == null ? '这次' : '这次',
+                    point: later,
+                    unit: card.unit,
+                  ),
+                ),
+            ],
           ),
-          const SizedBox(height: 12),
-          for (var i = 0; i < card.points.length; i++) ...[
-            if (i == card.points.length - 1 && card.points.length > 1)
-              const _FollowUpRule(),
-            _Reading(
-              date: card.points[i].date,
-              value: card.points[i].value,
-              mark: card.points[i].mark,
-              emphasize: i == card.points.length - 1,
-            ),
-          ],
-          if (card.trend.length >= 2) ...[
+          if (showRange) ...[
             const SizedBox(height: 8),
             SizedBox(
-              height: 52,
+              height: 36,
+              width: double.infinity,
+              child: CustomPaint(
+                painter: _RangePainter(
+                  low: card.low,
+                  high: card.high,
+                  previous: earlier!.number!,
+                  current: later!.number!,
+                ),
+              ),
+            ),
+            if (card.low != null && card.high != null)
+              Text(
+                '绿带是参考范围  ${card.reference}',
+                style: const TextStyle(color: paperMuted, fontSize: 12),
+              ),
+          ] else if (card.trend.length >= 2) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 48,
               width: double.infinity,
               child: CustomPaint(painter: _TrendPainter(card.trend)),
             ),
           ],
+          const SizedBox(height: 8),
+          Text(
+            compareSentence(card),
+            style: const TextStyle(
+              color: paperMuted,
+              height: 1.45,
+              fontSize: 14,
+            ),
+          ),
         ],
       ),
     );
@@ -175,7 +226,10 @@ class ImagingCardList extends StatelessWidget {
                       ),
                       child: const Text(
                         '按报告里的建议加复查日程',
-                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
@@ -234,21 +288,33 @@ class ImagingCompareCardView extends StatelessWidget {
               if (pill.isNotEmpty) ChangePill(pill),
             ],
           ),
-          const SizedBox(height: 12),
-          if (!card.baseline) ...[
-            _Reading(
-              date: card.earlierDate,
-              value: card.earlierSize,
-              mark: card.earlierTerms,
-              emphasize: false,
-            ),
-            const _FollowUpRule(),
-          ],
-          _Reading(
-            date: card.currentDate,
-            value: card.currentSize,
-            mark: card.currentTerms,
-            emphasize: true,
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!card.baseline)
+                Expanded(
+                  child: _ImageColumn(
+                    label: '上次',
+                    date: card.earlierDate,
+                    size: card.earlierSize,
+                    terms: card.earlierTerms,
+                  ),
+                ),
+              if (!card.baseline)
+                const Padding(
+                  padding: EdgeInsets.only(top: 28, left: 4, right: 4),
+                  child: Icon(Icons.arrow_forward, size: 16, color: paperMuted),
+                ),
+              Expanded(
+                child: _ImageColumn(
+                  label: card.baseline ? '这次' : '这次',
+                  date: card.currentDate,
+                  size: card.currentSize,
+                  terms: card.currentTerms,
+                ),
+              ),
+            ],
           ),
           for (final line in card.termChanges)
             Padding(
@@ -280,89 +346,166 @@ class ImagingCompareCardView extends StatelessWidget {
   }
 }
 
-class _FollowUpRule extends StatelessWidget {
-  const _FollowUpRule();
+class _PairColumn extends StatelessWidget {
+  const _PairColumn({
+    required this.label,
+    required this.point,
+    required this.unit,
+  });
+  final String label;
+  final LabPoint point;
+  final String unit;
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          Expanded(child: Divider(color: line, height: 1)),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: 8),
-            child: Text('复查', style: TextStyle(color: muted, fontSize: 12)),
+    final face = markFace(point.mark);
+    final color = switch (point.mark) {
+      '高了' || '不是阴性' => high,
+      '低了' => lowBlue,
+      '范围内' => good,
+      _ => paperInk,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '$label ${point.date.isEmpty ? '' : monthDay(point.date)}'.trim(),
+          style: const TextStyle(color: paperMuted, fontSize: 12),
+        ),
+        const SizedBox(height: 6),
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: point.value,
+                style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w700,
+                  color: color,
+                  height: 1.1,
+                ),
+              ),
+              if (unit.isNotEmpty)
+                TextSpan(
+                  text: ' $unit',
+                  style: const TextStyle(fontSize: 13, color: paperMuted),
+                ),
+            ],
           ),
-          Expanded(child: Divider(color: line, height: 1)),
-        ],
-      ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          face,
+          style: TextStyle(
+            color: color,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
     );
   }
 }
 
-class _Reading extends StatelessWidget {
-  const _Reading({
+class _ImageColumn extends StatelessWidget {
+  const _ImageColumn({
+    required this.label,
     required this.date,
-    required this.value,
-    required this.mark,
-    required this.emphasize,
+    required this.size,
+    required this.terms,
   });
+  final String label;
   final String date;
-  final String value;
-  final String mark;
-  final bool emphasize;
+  final String size;
+  final String terms;
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (mark) {
-      '高了' || '不是阴性' => rose,
-      '低了' => blue,
-      '范围内' => teal,
-      _ => ink,
-    };
     final when = date.isEmpty ? '日期没写' : monthDay(date);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(when, style: const TextStyle(color: muted, fontSize: 13)),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: emphasize ? 26 : 20,
-                    fontWeight: FontWeight.w700,
-                    color: color,
-                    height: 1.2,
-                  ),
-                ),
-              ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '$label $when',
+          style: const TextStyle(color: paperMuted, fontSize: 12),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          size,
+          style: const TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            color: paperInk,
+            height: 1.2,
+          ),
+        ),
+        if (terms.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            terms,
+            style: const TextStyle(
+              color: paperMuted,
+              fontSize: 13,
+              height: 1.35,
             ),
           ),
-          if (mark.isNotEmpty)
-            Flexible(
-              child: Text(
-                mark,
-                textAlign: TextAlign.right,
-                style: TextStyle(
-                  color: mark == '高了' || mark == '低了' || mark == '不是阴性'
-                      ? color
-                      : muted,
-                  fontWeight: FontWeight.w600,
-                  height: 1.35,
-                ),
-              ),
-            ),
         ],
-      ),
+      ],
     );
   }
+}
+
+class _RangePainter extends CustomPainter {
+  _RangePainter({
+    required this.low,
+    required this.high,
+    required this.previous,
+    required this.current,
+  });
+  final double? low;
+  final double? high;
+  final double previous;
+  final double current;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final values = [previous, current, ?low, ?high];
+    var minV = values.reduce(math.min);
+    var maxV = values.reduce(math.max);
+    if (minV == maxV) {
+      minV -= 1;
+      maxV += 1;
+    }
+    final pad = (maxV - minV) * 0.12;
+    minV -= pad;
+    maxV += pad;
+    double x(double v) => 8 + (v - minV) / (maxV - minV) * (size.width - 16);
+    final y = size.height / 2;
+    if (low != null && high != null) {
+      canvas.drawRRect(
+        RRect.fromLTRBR(
+          x(low!),
+          y - 5,
+          x(high!),
+          y + 5,
+          const Radius.circular(5),
+        ),
+        Paint()..color = goodSoft,
+      );
+    }
+    canvas.drawLine(
+      Offset(8, y),
+      Offset(size.width - 8, y),
+      Paint()
+        ..color = paperLine
+        ..strokeWidth = 2,
+    );
+    canvas.drawCircle(Offset(x(previous), y), 5, Paint()..color = lowBlue);
+    canvas.drawCircle(Offset(x(current), y), 6, Paint()..color = good);
+  }
+
+  @override
+  bool shouldRepaint(covariant _RangePainter oldDelegate) => true;
 }
 
 class _TrendPainter extends CustomPainter {
@@ -373,15 +516,15 @@ class _TrendPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (points.length < 2) return;
     final values = points.map((p) => p.value).toList();
-    var low = values.reduce(math.min);
-    var high = values.reduce(math.max);
-    if (high == low) {
-      high += 1;
-      low -= 1;
+    var bottom = values.reduce(math.min);
+    var top = values.reduce(math.max);
+    if (top == bottom) {
+      top += 1;
+      bottom -= 1;
     }
     double x(int i) => 8 + i * (size.width - 16) / (points.length - 1);
     double y(double v) =>
-        8 + (1 - (v - low) / (high - low)) * (size.height - 16);
+        8 + (1 - (v - bottom) / (top - bottom)) * (size.height - 16);
     final path = Path()..moveTo(x(0), y(points[0].value));
     for (var i = 1; i < points.length; i++) {
       path.lineTo(x(i), y(points[i].value));
@@ -389,7 +532,7 @@ class _TrendPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = teal
+        ..color = good
         ..strokeWidth = 2.4
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round,
@@ -399,7 +542,7 @@ class _TrendPainter extends CustomPainter {
       canvas.drawCircle(
         Offset(x(i), y(points[i].value)),
         i == points.length - 1 ? 4.5 : 3,
-        Paint()..color = abnormalPoint ? rose : teal,
+        Paint()..color = abnormalPoint ? high : good,
       );
     }
   }

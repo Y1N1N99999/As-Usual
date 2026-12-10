@@ -620,28 +620,40 @@ String labChangeLabel(Json earlier, Json later) {
 }
 
 class LabPoint {
-  const LabPoint({required this.date, required this.value, required this.mark});
+  const LabPoint({
+    required this.date,
+    required this.value,
+    required this.mark,
+    this.number,
+  });
   final String date;
   final String value;
   final String mark;
+  final double? number;
 }
 
 class LabCard {
   const LabCard({
+    required this.keyId,
     required this.name,
     required this.unit,
     required this.reference,
     required this.points,
     required this.change,
     required this.trend,
+    this.low,
+    this.high,
   });
 
+  final String keyId;
   final String name;
   final String unit;
   final String reference;
   final List<LabPoint> points;
   final String change;
   final List<TrendPoint> trend;
+  final double? low;
+  final double? high;
 
   String get subtitle {
     if (unit.isEmpty && reference.isEmpty) return '按报告原文';
@@ -651,8 +663,119 @@ class LabCard {
   }
 }
 
+String markFace(String mark) => switch (mark) {
+  '高了' => '偏高',
+  '低了' => '偏低',
+  '范围内' => '正常',
+  _ => mark,
+};
+
+/// 卡片右上角的状态，按两次结果相对参考范围来写，不下诊断。
+String designStatus(LabCard card) {
+  final last = card.points.isEmpty ? '' : card.points.last.mark;
+  return switch (card.change) {
+    '恢复正常' => '回到正常',
+    '好转' =>
+      last == '高了'
+          ? '下降，仍偏高'
+          : last == '低了'
+          ? '上升，仍偏低'
+          : '好转',
+    '加重' =>
+      last == '高了'
+          ? '升高，仍偏高'
+          : last == '低了'
+          ? '下降，仍偏低'
+          : '加重',
+    '仍异常' =>
+      last == '高了'
+          ? '仍偏高'
+          : last == '低了'
+          ? '仍偏低'
+          : '仍异常',
+    _ => card.change,
+  };
+}
+
+String _numText(double v) {
+  if (v == v.roundToDouble()) return v.toInt().toString();
+  final s = v.abs() < 10 ? v.toStringAsFixed(2) : v.toStringAsFixed(1);
+  return s.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+}
+
+String compareSentence(LabCard card) {
+  if (card.points.length < 2) return '记下了，下次复查可以比。';
+  final earlier = card.points[card.points.length - 2];
+  final later = card.points.last;
+  final a = earlier.number;
+  final b = later.number;
+  var delta = '';
+  if (a != null && b != null && a != b) {
+    final unit = card.unit.isEmpty ? '' : ' ${card.unit}';
+    delta = b > a
+        ? '比上次高了 ${_numText(b - a)}$unit'
+        : '比上次低了 ${_numText(a - b)}$unit';
+  } else if (a != null && b != null) {
+    delta = '和上次一样';
+  }
+  final tail = switch (card.change) {
+    '恢复正常' => '已回到报告写的参考范围',
+    '好转' => later.mark == '高了' ? '仍高于参考范围' : '仍低于参考范围',
+    '加重' => later.mark == '低了' ? '比参考范围更低' : '仍超出参考范围',
+    '仍异常' => '仍在参考范围外',
+    _ => card.points.every((p) => p.mark == '范围内') ? '两次都在报告写的参考范围内' : '',
+  };
+  if (delta.isEmpty) return tail.isEmpty ? '只作记录对比。' : '$tail。';
+  if (tail.isEmpty) return '$delta。';
+  return '$delta，$tail。';
+}
+
+String labFollowLine(Record current, List<Record> docs) {
+  if (!labCategories.contains('${current.data['category']}')) return '';
+  final dates = {
+    for (final d in docs)
+      if (labCategories.contains(d.data['category']) &&
+          '${d.data['date']}'.isNotEmpty)
+        '${d.data['date']}',
+  };
+  final mine = itemsOf(current).map(metricKey).toSet();
+  final cards = labCompareCards(
+    docs,
+    dates,
+    onlyAbnormal: false,
+  ).where((c) => mine.contains(c.keyId) && c.points.length >= 2);
+  if (cards.isEmpty) return '记下了，下次复查可以比';
+  final better = cards
+      .where((c) => c.change == '恢复正常' || c.change == '好转')
+      .length;
+  final stillHigh = cards
+      .where(
+        (c) =>
+            (c.change == '仍异常' || c.change == '加重') &&
+            c.points.last.mark == '高了',
+      )
+      .length;
+  final stillLow = cards
+      .where(
+        (c) =>
+            (c.change == '仍异常' || c.change == '加重') &&
+            c.points.last.mark == '低了',
+      )
+      .length;
+  final parts = <String>[
+    if (better > 0) '$better 项好转',
+    if (stillHigh > 0) '$stillHigh 项仍偏高',
+    if (stillLow > 0) '$stillLow 项仍偏低',
+  ];
+  return parts.isEmpty ? '和上次比，都在参考范围内' : parts.join(' · ');
+}
+
 /// 只列出至少有一次超出报告参考范围（或定性不是阴性）的项目。同名不同单位不会并到一张卡。
-List<LabCard> labCompareCards(List<Record> docs, Set<String> dates) {
+List<LabCard> labCompareCards(
+  List<Record> docs,
+  Set<String> dates, {
+  bool onlyAbnormal = true,
+}) {
   final labs =
       docs
           .where(
@@ -690,6 +813,7 @@ List<LabCard> labCompareCards(List<Record> docs, Set<String> dates) {
           date: date,
           value: '${item['value'] ?? ''}',
           mark: flagWord(item),
+          number: numeric(item['value']),
         ),
       );
       final value = numeric(item['value']);
@@ -697,19 +821,23 @@ List<LabCard> labCompareCards(List<Record> docs, Set<String> dates) {
       if (value != null && parsed != null)
         trend.add(TrendPoint(parsed, value, abnormal(item)));
     }
-    if (!points.any((p) => p.mark != '范围内')) continue;
+    if (onlyAbnormal && !points.any((p) => p.mark != '范围内')) continue;
     final change = raws.length >= 2
         ? labChangeLabel(raws[raws.length - 2], raws.last)
         : '';
     final last = raws.last;
+    final (lo, hi) = boundsOf(last);
     cards.add(
       LabCard(
+        keyId: key,
         name: metricName(last),
         unit: '${last['unit'] ?? ''}'.trim(),
         reference: rangeText(last),
         points: points,
         change: change,
         trend: trend,
+        low: lo,
+        high: hi,
       ),
     );
   }

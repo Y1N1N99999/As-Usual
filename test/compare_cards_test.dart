@@ -145,8 +145,8 @@ void main() {
         ),
       ),
     );
-    expect(find.text('恢复正常'), findsOneWidget);
-    expect(find.text('加重'), findsOneWidget);
+    expect(find.text('回到正常'), findsOneWidget);
+    expect(find.text('下降，仍偏低'), findsOneWidget);
     expect(find.text('血红蛋白'), findsOneWidget);
     expect(find.text(compareDisclaimer), findsOneWidget);
     await _shot(tester, 'lab-compare');
