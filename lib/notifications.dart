@@ -36,16 +36,30 @@ class Notifications {
     if(!ready||current!=generation)return;
     final zone=await FlutterTimezone.getLocalTimezone();
     tz.setLocalLocation(tz.getLocation(zone.identifier));
-    final upcoming=reminders.where((r)=>r.data['done']!=true && (reminderDate(r)?.isAfter(DateTime.now())??false)).toList()
-      ..sort((a,b)=>reminderDate(a)!.compareTo(reminderDate(b)!));
+    final notices = localNotices(reminders, DateTime.now());
     // 限制 60 条，避免超过 iOS 的 64 条预约限制。同步后重新建立预约。
     await plugin.cancelAll();
-    for(var i=0;i<upcoming.length && i<60;i++) {
-      if(current!=generation)return;
-      final r=upcoming[i],d=reminderDate(r)!;
-      await plugin.zonedSchedule(i+1,'病程记录 · 日程提醒','你有一项安排，请打开 App 查看',tz.TZDateTime(tz.local,d.year,d.month,d.day,d.hour,d.minute),
-        const NotificationDetails(android:AndroidNotificationDetails('appointments','日程提醒',channelDescription:'检查、治疗和用药安排',importance:Importance.high,priority:Priority.high,visibility:NotificationVisibility.private),iOS:DarwinNotificationDetails()),
-        androidScheduleMode:AndroidScheduleMode.inexactAllowWhileIdle,payload:r.id);
+    const appointment = NotificationDetails(
+      android: AndroidNotificationDetails('appointments', '日程提醒', channelDescription: '检查、治疗和用药安排', importance: Importance.high, priority: Priority.high, visibility: NotificationVisibility.private),
+      iOS: DarwinNotificationDetails(),
+    );
+    const prep = NotificationDetails(
+      android: AndroidNotificationDetails('visit_prep', '就诊准备', channelDescription: '看病前提醒你看准备清单', importance: Importance.high, priority: Priority.high, visibility: NotificationVisibility.private),
+      iOS: DarwinNotificationDetails(),
+    );
+    for (var i = 0; i < notices.length; i++) {
+      if (current != generation) return;
+      final n = notices[i];
+      final when = tz.TZDateTime(tz.local, n.when.year, n.when.month, n.when.day, n.when.hour, n.when.minute);
+      await plugin.zonedSchedule(
+        i + 1,
+        n.title,
+        n.body,
+        when,
+        n.payload.startsWith('prep:') ? prep : appointment,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        payload: n.payload,
+      );
     }
     });
   }

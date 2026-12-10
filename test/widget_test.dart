@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:illness_record/domain.dart';
-import 'package:illness_record/first_report.dart';
-import 'package:illness_record/today.dart';
+import 'package:as_usual/domain.dart';
+import 'package:as_usual/first_report.dart';
+import 'package:as_usual/pro.dart';
+import 'package:as_usual/today.dart';
 
 void main() {
   testWidgets('empty shelf names the selected person and keeps the schedule link', (tester) async {
@@ -124,6 +125,29 @@ void main() {
     expect(packed, 0);
     expect(find.text('还没找到这份报告'), findsOneWidget);
     expect(find.text('第一份报告存好了'), findsOneWidget);
+  });
+
+  testWidgets('gift card is filled in before payment', (tester) async {
+    String? paid;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: GiftCardSheet(
+          wechatEnabled: false,
+          onPay: (to, message, provider) async {
+            paid = '$provider|$to|$message';
+          },
+        ),
+      ),
+    ));
+    expect(find.text('送给谁'), findsOneWidget);
+    expect(find.text('早日康复，有我在。'), findsWidgets);
+    expect(find.text('如常家庭版，一年'), findsOneWidget);
+    expect(find.textContaining('人已领取'), findsNothing);
+    await tester.enterText(find.byType(TextField).first, '王阿姨');
+    await tester.tap(find.text('支付宝 ¥98'));
+    await tester.pump();
+    expect(paid, 'alipay|王阿姨|早日康复，有我在。');
+    expect(find.text('微信 ¥98'), findsOneWidget);
   });
 }
 

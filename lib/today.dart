@@ -413,7 +413,7 @@ void openSettings(BuildContext context, RecordStore store, Future<void> Function
             if (!notifications.ready) return;
             final ok = await notifications.request();
             await reschedule();
-            if (c.mounted) message(c, ok ? '提醒已开启' : '请到手机设置里允许“病程记录”发送通知');
+            if (c.mounted) message(c, ok ? '提醒已开启' : '请到手机设置里允许“如常”发送通知');
           },
         ),
         const Divider(color: line),

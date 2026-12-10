@@ -82,7 +82,7 @@ class App extends StatelessWidget {
       valueListenable: bigText,
       builder: (context, big, _) => MaterialApp(
         debugShowCheckedModeBanner: false,
-        title: '病程记录',
+        title: '如常',
         locale: const Locale('zh', 'CN'),
         supportedLocales: const [Locale('zh', 'CN')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -231,7 +231,7 @@ class _LoginState extends State<Login> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const SizedBox(height: 40, child: CustomPaint(painter: RainbowPainter())),
               const SizedBox(height: 20),
-              const Text('病程记录', textAlign: TextAlign.center, style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
+              const Text('如常', textAlign: TextAlign.center, style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
               const Text('帮一家人把看病的事，整理在一个地方。', textAlign: TextAlign.center, style: TextStyle(color: muted)),
               const SizedBox(height: 28),
@@ -298,10 +298,29 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     store = RecordStore(Supabase.instance.client)..addListener(changed);
     store.start().then((_) => Purchases.instance.init(store)).catchError((_) {});
-    notifications.onOpen = (_) {
-      if (mounted) setState(() => tab = 3);
-    };
-    if (notifications.pendingId != null) tab = 3;
+    notifications.onOpen = _openFromNotification;
+    final pending = notifications.pendingId;
+    if (pending != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openFromNotification(pending));
+    }
+  }
+
+  String? _lastNotice;
+  DateTime? _lastNoticeAt;
+
+  void _openFromNotification(String payload) {
+    if (!mounted) return;
+    final now = DateTime.now();
+    if (_lastNotice == payload && _lastNoticeAt != null && now.difference(_lastNoticeAt!) < const Duration(seconds: 2)) return;
+    _lastNotice = payload;
+    _lastNoticeAt = now;
+    notifications.pendingId = null;
+    if (payload.startsWith('prep:')) {
+      setState(() => tab = 2);
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => PrepPage(store: store)));
+      return;
+    }
+    setState(() => tab = 3);
   }
 
   void changed() {

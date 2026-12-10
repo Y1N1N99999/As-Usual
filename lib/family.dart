@@ -257,9 +257,23 @@ class SharePage extends StatelessWidget {
                 ? showSheet<void>(context, _InviteSheet(store: store))
                 : showUpsell(context, store, '邀请家人一起看、一起帮忙管，是家庭版的功能。')),
             BigButton('输入家人发来的邀请码', tone: BigTone.outline, onPressed: () => openAcceptInvite(context, store)),
+            _shareSwitch(
+              context,
+              store,
+              field: 'notify',
+              title: '有新报告、新看病笔记时，提醒一起看的家人',
+              value: mine.isEmpty || mine.every((s) => s.notify),
+            ),
+            _shareSwitch(
+              context,
+              store,
+              field: 'remind',
+              title: '日程到时间，也提醒“可以帮忙改”的家人',
+              value: mine.isEmpty || mine.every((s) => s.remind),
+            ),
             const Padding(
               padding: EdgeInsets.only(top: 16),
-              child: Text('被邀请的人只能看到你选的那一位家人的资料，看不到其他人。随时可以取消，取消后对方马上就看不到了。有新报告、新看病笔记时，对方打开 App 就能看到提醒。',
+              child: Text('被邀请的人只能看到你选的那一位家人的资料，看不到其他人。随时可以取消，取消后对方马上就看不到了。上面两个开关对你发出的全部邀请一起生效。',
                   style: TextStyle(color: muted, fontSize: 13, height: 1.6)),
             ),
           ]);
@@ -267,6 +281,34 @@ class SharePage extends StatelessWidget {
       ),
     );
   }
+}
+
+Widget _shareSwitch(
+  BuildContext context,
+  RecordStore store, {
+  required String field,
+  required String title,
+  required bool value,
+}) {
+  final mine = store.shares.where((s) => s.owner == store.uid && s.status != 'revoked').toList();
+  return SwitchListTile(
+    contentPadding: const EdgeInsets.only(top: 4),
+    title: Text(title, style: const TextStyle(fontSize: 16, height: 1.4)),
+    value: value,
+    onChanged: mine.isEmpty
+        ? null
+        : (v) async {
+            try {
+              for (final s in mine) {
+                final current = field == 'notify' ? s.notify : s.remind;
+                if (current == v) continue;
+                await store.setShareFlag(s, field, v);
+              }
+            } catch (e) {
+              if (context.mounted) message(context, humanError(e));
+            }
+          },
+  );
 }
 
 class _InviteSheet extends StatefulWidget {
@@ -337,7 +379,7 @@ class _InviteSheetState extends State<_InviteSheet> {
             const Text('Ta 下载 App、登录后，在“设置 → 家人一起看”里输入这个码就能加入。邀请码 24 小时内有效。', style: TextStyle(color: muted, height: 1.6)),
           ]),
         ),
-       BigButton('发给 Ta', tone: BigTone.soft, onPressed: () => share_plus.Share.share('我在“病程记录”里邀请你一起看$name的看病资料。下载 App 登录后，在“设置 → 家人一起看”里输入邀请码：$code（24 小时内有效）')),
+       BigButton('发给 Ta', tone: BigTone.soft, onPressed: () => share_plus.Share.share('我在“如常”里邀请你一起看$name的看病资料。下载 App 登录后，在“设置 → 家人一起看”里输入邀请码：$code（24 小时内有效）')),
       ],
     ]);
   }
@@ -387,7 +429,7 @@ class _ActivityPageState extends State<ActivityPage> {
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
-    final items = store.activity.where((a) => a.actor != store.uid).toList();
+    final items = store.activity.where(store.activityVisible).toList();
     return Scaffold(
       appBar: AppBar(title: const Text('家人动态')),
       body: ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 40), children: [

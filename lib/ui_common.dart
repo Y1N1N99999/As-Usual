@@ -513,13 +513,6 @@ class CheckCircle extends StatelessWidget {
   );
 }
 
-/// 输入框右侧的话筒：提示用输入法自带的语音输入。
-Widget voiceHint(BuildContext context) => IconButton(
-  icon: const Icon(Icons.mic_none, color: teal),
-  tooltip: '说话输入',
-  onPressed: () => message(context, '点键盘上的话筒图标，就能直接说话输入'),
-);
-
 class EditorFrame extends StatelessWidget {
   const EditorFrame({
     super.key,

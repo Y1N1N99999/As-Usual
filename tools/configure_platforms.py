@@ -9,7 +9,7 @@ p=root/'android/app/src/main/AndroidManifest.xml'
 tree=ET.parse(p);doc=tree.getroot();app=doc.find('application')
 for name in ['android.permission.INTERNET','android.permission.POST_NOTIFICATIONS','android.permission.RECEIVE_BOOT_COMPLETED','android.permission.RECORD_AUDIO']:
     if not any(e.get(a('name'))==name for e in doc.findall('uses-permission')):ET.SubElement(doc,'uses-permission',{a('name'):name})
-app.set(a('label'),'病程记录')
+app.set(a('label'),'如常')
 for name,actions in [('com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver',[]),('com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver',['android.intent.action.BOOT_COMPLETED','android.intent.action.MY_PACKAGE_REPLACED','android.intent.action.QUICKBOOT_POWERON','com.htc.intent.action.QUICKBOOT_POWERON'])]:
     if any(e.get(a('name'))==name for e in app.findall('receiver')):continue
     rec=ET.SubElement(app,'receiver',{a('name'):name,a('exported'):'false'})
@@ -45,7 +45,7 @@ if info.exists():
     data.update(NSCameraUsageDescription='拍下检查报告，帮你整理和识别',
                 NSPhotoLibraryUsageDescription='从相册选择检查报告或医院 App 的截图',
                 NSMicrophoneUsageDescription='录下看病时医生说的话，整理成笔记',
-                CFBundleDisplayName='病程记录')
+                CFBundleDisplayName='如常')
     # 锁屏后继续录音。
     modes=data.get('UIBackgroundModes',[])
     if 'audio' not in modes: modes.append('audio')

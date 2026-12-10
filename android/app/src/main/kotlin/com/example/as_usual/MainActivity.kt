@@ -1,4 +1,4 @@
-package com.example.illness_record
+package com.example.as_usual
 
 import io.flutter.embedding.android.FlutterActivity
 

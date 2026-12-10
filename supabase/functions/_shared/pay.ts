@@ -5,9 +5,9 @@ export const service = () => createClient(Deno.env.get('SUPABASE_URL')!, Deno.en
 
 /** 价格（分）和天数。礼品卡买的是一个一年的兑换码。 */
 export const PRODUCTS: Record<string, { fen: number; days: number; title: string }> = {
-  family_month: { fen: Number(Deno.env.get('PRICE_MONTH_FEN') ?? 1200), days: 30, title: '病程记录家庭版（1个月）' },
-  family_year: { fen: Number(Deno.env.get('PRICE_YEAR_FEN') ?? 9800), days: 365, title: '病程记录家庭版（1年）' },
-  gift_year: { fen: Number(Deno.env.get('PRICE_GIFT_FEN') ?? 9800), days: 365, title: '病程记录家庭版礼品卡（1年）' },
+  family_month: { fen: Number(Deno.env.get('PRICE_MONTH_FEN') ?? 1200), days: 30, title: '如常家庭版（1个月）' },
+  family_year: { fen: Number(Deno.env.get('PRICE_YEAR_FEN') ?? 9800), days: 365, title: '如常家庭版（1年）' },
+  gift_year: { fen: Number(Deno.env.get('PRICE_GIFT_FEN') ?? 9800), days: 365, title: '如常家庭版礼品卡（1年）' },
 };
 
 const yuan = (fen: number) => (fen / 100).toFixed(2);

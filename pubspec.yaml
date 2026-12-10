@@ -1,5 +1,5 @@
-name: illness_record
-description: 病程记录：帮一家人把看病的事整理在一个地方
+name: as_usual
+description: 如常：病程记录-复查提醒-一切如常
 publish_to: none
 version: 0.4.0+4
 environment:
@@ -34,9 +34,16 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
 flutter:
   uses-material-design: true
   assets:
     - assets/fonts/
 dependency_overrides:
   image: 4.10.2
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "icon.png"
+  adaptive_icon_background: "#F5F0E8"
+  adaptive_icon_foreground: "icon.png"
