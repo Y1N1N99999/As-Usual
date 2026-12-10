@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'docs.dart';
 import 'domain.dart';
 import 'family.dart';
 import 'journal.dart';
@@ -21,12 +22,87 @@ class TodayTab extends StatefulWidget {
 class _TodayTabState extends State<TodayTab> {
   int quoteOffset = 0;
 
+  void _schedule() {
+    final store = widget.store;
+    if (!store.canEdit()) {
+      message(context, '你只能看${store.current.name}的资料，不能添加。可以先在顶部切换到自己。');
+      return;
+    }
+    openPlanEditor(context, store);
+  }
+
+  Widget _quote(DateTime now, {required bool inCard}) {
+    final line = Text(
+      quotes[quoteIndex(now, quoteOffset)],
+      style: TextStyle(fontSize: inCard ? 17 : 18, height: 1.6),
+    );
+    final row = Row(children: [
+      const SizedBox(width: 44, height: 24, child: CustomPaint(painter: RainbowPainter())),
+      const SizedBox(width: 12),
+      Expanded(child: line),
+    ]);
+    void next() => setState(() => quoteOffset++);
+    if (inCard) {
+      return Semantics(button: true, label: '换一句', child: CardBox(onTap: next, child: row));
+    }
+    return Semantics(
+      button: true,
+      label: '换一句',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: next,
+        child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: row),
+      ),
+    );
+  }
+
+  Widget _mainCard(TodayCard card, Record? next, List<Record> docs) {
+    final store = widget.store;
+    switch (card) {
+      case TodayCard.nextUp:
+        return _Hero(reminder: next!, onTap: () => store.canEdit() ? openPlanEditor(context, store, old: next) : null);
+      case TodayCard.firstReport:
+        final member = store.current;
+        return FirstReportHero(
+          self: member.isSelf,
+          name: member.name,
+          onShoot: () => openShoot(context, store),
+          onSchedule: _schedule,
+        );
+      case TodayCard.latestReport:
+        final doc = docs.first;
+        return LatestReportHero(
+          title: latestReportTitle(doc.data),
+          body: latestReportBody(doc.data),
+          onSchedule: _schedule,
+          onOpen: () => openDoc(context, store, doc.id),
+        );
+      case TodayCard.unchanged:
+        if (next != null) {
+          return _Hero(reminder: next, onTap: () => store.canEdit() ? openPlanEditor(context, store, old: next) : null);
+        }
+        return CardBox(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('最近没有安排', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
+            if (store.canEdit()) BigButton('加一个日程', tone: BigTone.soft, onPressed: _schedule),
+          ]),
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
     final now = DateTime.now();
     final greet = now.hour < 11 ? '早上好' : now.hour < 14 ? '中午好' : now.hour < 18 ? '下午好' : '晚上好';
-    final next = upcoming(store.of('reminder')).firstOrNull;
+    final reminders = store.of('reminder');
+    final docs = store.of('doc');
+    final next = upcoming(reminders).firstOrNull;
+    final card = todayCardFor(reminders: reminders, docs: docs, now: now);
+    // 自己还没有报告时，安慰短句改到日记卡片下面（稿①）。
+    // 替家人拍、以及「最近一份报告」按稿不放这句。有下一件事或沿用旧版时，短句仍在上方。
+    final quoteAtTop = card == TodayCard.nextUp || card == TodayCard.unchanged;
+    final quoteBelow = card == TodayCard.firstReport && store.current.isSelf;
     final today = store.of('note').where((n) => n.data['date'] == newDay()).toList()..sort(byDateTime);
     return RefreshIndicator(
       onRefresh: store.refresh,
@@ -47,24 +123,12 @@ class _TodayTabState extends State<TodayTab> {
             style: IconButton.styleFrom(backgroundColor: Colors.white, minimumSize: const Size(48, 48)),
           ),
         ]),
-        const SizedBox(height: 18),
-        Semantics(
-          button: true,
-          label: '换一句',
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => setState(() => quoteOffset++),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(children: [
-                const SizedBox(width: 44, height: 24, child: CustomPaint(painter: RainbowPainter())),
-                const SizedBox(width: 12),
-                Expanded(child: Text(quotes[quoteIndex(now, quoteOffset)], style: const TextStyle(fontSize: 18, height: 1.6))),
-              ]),
-            ),
-          ),
-        ),
-        const SizedBox(height: 18),
+        if (quoteAtTop) ...[
+          const SizedBox(height: 18),
+          _quote(now, inCard: false),
+          const SizedBox(height: 18),
+        ] else
+          const SizedBox(height: 16),
         if (store.unseenActivity > 0)
           CardBox(
             color: amberSoft,
@@ -76,15 +140,7 @@ class _TodayTabState extends State<TodayTab> {
               const Icon(Icons.chevron_right, color: amber),
             ]),
           ),
-        if (next != null)
-          _Hero(reminder: next, onTap: () => store.canEdit() ? openPlanEditor(context, store, old: next) : null)
-        else
-          CardBox(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('最近没有安排', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
-              if (store.canEdit()) BigButton('加一个日程', tone: BigTone.soft, onPressed: () => openPlanEditor(context, store)),
-            ]),
-          ),
+        _mainCard(card, next, docs),
         CardBox(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(store.current.isSelf ? '今天想记点什么？' : '替${store.current.name}记点什么？', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
@@ -115,11 +171,130 @@ class _TodayTabState extends State<TodayTab> {
             BigButton('这周记下的', tone: BigTone.outline, onPressed: () => openWeek(context, store, weekStart(DateTime.now()))),
           ]),
         ),
+        if (quoteBelow) _quote(now, inCard: true),
         const Padding(
           padding: EdgeInsets.fromLTRB(4, 8, 4, 0),
           child: Text('这里只帮你整理和提醒，不替代医生的判断。', style: TextStyle(color: muted, fontSize: 13)),
         ),
       ]),
+    );
+  }
+}
+
+/// 还没有报告时的主卡片。自己用「先拍一张报告」，其他家人用「给妈妈拍一张报告」。
+class FirstReportHero extends StatelessWidget {
+  const FirstReportHero({super.key, required this.self, required this.name, required this.onShoot, required this.onSchedule});
+  final bool self;
+  final String name;
+  final VoidCallback onShoot;
+  final VoidCallback onSchedule;
+
+  @override
+  Widget build(BuildContext context) {
+    final white = const TextStyle(color: Colors.white);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Material(
+        color: teal,
+        borderRadius: BorderRadius.circular(22),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(
+              '${firstReportTitle(self: self, name: name)}\n$firstReportSecondLine',
+              style: white.copyWith(fontSize: 23, fontWeight: FontWeight.w700, height: 1.4),
+            ),
+            const SizedBox(height: 8),
+            Text(firstReportSubtitle, style: white.copyWith(fontSize: 15.5, height: 1.6, color: Colors.white.withValues(alpha: .92))),
+            _TealHeroButton(label: firstReportButton(self: self, name: name), filled: true, onPressed: onShoot),
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: InkWell(
+                onTap: onSchedule,
+                child: const Text(
+                  firstReportScheduleLink,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white, fontSize: 15, decoration: TextDecoration.underline, decorationColor: Colors.white),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// 已有报告、还没有任何日程时，顺着最近一份报告往下走。
+class LatestReportHero extends StatelessWidget {
+  const LatestReportHero({super.key, required this.title, required this.body, required this.onSchedule, required this.onOpen});
+  final String title, body;
+  final VoidCallback onSchedule, onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final white = const TextStyle(color: Colors.white);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Material(
+        color: teal,
+        borderRadius: BorderRadius.circular(22),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), borderRadius: BorderRadius.circular(10)),
+                child: const Text('最近一份报告', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(title, style: white.copyWith(fontSize: 23, fontWeight: FontWeight.w700, height: 1.4)),
+            const SizedBox(height: 8),
+            Text(body, style: white.copyWith(fontSize: 15.5, height: 1.6, color: Colors.white.withValues(alpha: .92))),
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Row(children: [
+                Expanded(child: _TealHeroButton(label: '记下复查时间', filled: true, onPressed: onSchedule, topGap: false)),
+                const SizedBox(width: 10),
+                Expanded(child: _TealHeroButton(label: '看这份报告', filled: false, onPressed: onOpen, topGap: false)),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _TealHeroButton extends StatelessWidget {
+  const _TealHeroButton({required this.label, required this.filled, required this.onPressed, this.topGap = true});
+  final String label;
+  final bool filled;
+  final VoidCallback onPressed;
+  final bool topGap;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+    final style = FilledButton.styleFrom(
+      backgroundColor: filled ? Colors.white : Colors.white.withValues(alpha: .16),
+      foregroundColor: filled ? teal : Colors.white,
+      minimumSize: const Size.fromHeight(54),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+      shape: shape,
+      side: filled ? null : BorderSide(color: Colors.white.withValues(alpha: .5), width: 1.5),
+      textStyle: const TextStyle(
+        fontSize: 17,
+        fontWeight: FontWeight.w700,
+        fontFamilyFallback: ['Noto Sans SC', 'PingFang SC'],
+      ),
+    );
+    return Padding(
+      padding: EdgeInsets.only(top: topGap ? 12 : 0),
+      child: FilledButton(onPressed: onPressed, style: style, child: Text(label, textAlign: TextAlign.center)),
     );
   }
 }

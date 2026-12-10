@@ -202,7 +202,7 @@ class BigButton extends StatelessWidget {
         RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       textStyle: const WidgetStatePropertyAll(
-        TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+        TextStyle(fontSize: 17, fontWeight: FontWeight.w600, fontFamilyFallback: ['Noto Sans SC', 'PingFang SC']),
       ),
     );
     return Padding(

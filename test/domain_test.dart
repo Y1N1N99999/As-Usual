@@ -47,6 +47,59 @@ void main() {
     expect(daysText(5), '5 天后');
   });
 
+  test('today card prefers a visit within 48 hours, then an empty report shelf', () {
+    final now = DateTime.now();
+    final soon = rec('reminder', {'date': rel(0), 'time': '09:00', 'title': '复查'});
+    final far = rec('reminder', {'date': rel(5), 'time': '09:00', 'title': '复查'});
+    final past = rec('reminder', {'date': rel(-2), 'time': '09:00', 'title': '复查'});
+    final done = rec('reminder', {'date': rel(0), 'time': '09:00', 'done': true});
+    final doc = rec('doc', {'category': '血常规', 'date': '2026-11-30'});
+    final outside = now.add(const Duration(hours: 49));
+    final hh = outside.hour.toString().padLeft(2, '0');
+    final mm = outside.minute.toString().padLeft(2, '0');
+    final beyond = rec('reminder', {'date': day(outside), 'time': '$hh:$mm', 'title': '复查'});
+
+    expect(reminderWithin48Hours(soon, now), isTrue);
+    expect(reminderWithin48Hours(beyond, now), isFalse);
+    expect(reminderWithin48Hours(past, now), isFalse);
+    expect(reminderWithin48Hours(done, now), isFalse);
+    expect(todayCardFor(reminders: [soon], docs: const [], now: now), TodayCard.nextUp);
+    expect(todayCardFor(reminders: [soon], docs: [doc], now: now), TodayCard.nextUp);
+    expect(todayCardFor(reminders: [far], docs: const [], now: now), TodayCard.firstReport);
+    expect(todayCardFor(reminders: const [], docs: const [], now: now), TodayCard.firstReport);
+    expect(todayCardFor(reminders: [done, past], docs: const [], now: now), TodayCard.firstReport);
+    expect(todayCardFor(reminders: const [], docs: [doc], now: now), TodayCard.latestReport);
+    expect(todayCardFor(reminders: [far], docs: [doc], now: now), TodayCard.unchanged);
+    expect(todayCardFor(reminders: [past], docs: [doc], now: now), TodayCard.unchanged);
+  });
+
+  test('first report copy follows the selected person and omits unknown recognition', () {
+    expect(firstReportTitle(self: true, name: '我'), '先拍一张报告');
+    expect(firstReportButton(self: true, name: '我'), '拍第一份报告');
+    expect(firstReportTitle(self: false, name: '妈妈'), '给妈妈拍一张报告');
+    expect(firstReportButton(self: false, name: '妈妈'), '给妈妈拍第一份报告');
+    expect(firstReportTitle(self: false, name: '爸爸'), '给爸爸拍一张报告');
+    expect(firstReportButton(self: false, name: '  '), '给家人拍第一份报告');
+
+    final full = {'date': '2026-11-30', 'category': '血常规', 'items': List.generate(22, (_) => {'name': '白细胞'})};
+    expect(recognizedHeadline(full), '11月30日，血常规');
+    expect(recognizedItemCount(full), 22);
+    expect(shootEarlierTitle(full), '再拍一份以前的血常规');
+    expect(latestReportTitle(full), '11月30日 血常规');
+    expect(latestReportBody(full), '已存好。下次再拍一份血常规，就能和这次比。');
+
+    expect(recognizedHeadline({'category': '出院小结'}), '出院小结');
+    expect(recognizedHeadline({'date': '2026-11-30'}), '11月30日');
+    expect(recognizedHeadline({}), isNull);
+    expect(recognizedHeadline({'date': '不是日期', 'category': ''}), isNull);
+    expect(recognizedItemCount({}), isNull);
+    expect(recognizedItemCount({'items': []}), isNull);
+    expect(shootEarlierTitle({}), '再拍一份以前的报告');
+    expect(latestReportTitle({}), '报告');
+    expect(latestReportBody({}), '已存好。下次再拍一份报告，就能和这次比。');
+    expect(latestReportBody({'category': '肝肾功能'}), '已存好。下次再拍一份肝肾功能，就能和这次比。');
+  });
+
   test('upcoming and overdue split by today', () {
     final rs = [
       rec('reminder', {'date': rel(3), 'time': '09:00', 'title': 'A'}, 'a'),

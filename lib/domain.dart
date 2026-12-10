@@ -152,6 +152,37 @@ List<Record> upcoming(List<Record> reminders) =>
         .toList()
       ..sort(byDateTime);
 
+/// 「今天」主卡片。优先级见 [todayCardFor]。
+enum TodayCard { nextUp, firstReport, latestReport, unchanged }
+
+/// 未完成、并且落在「今天 0 点」到「现在起 48 小时」之间。
+/// 今天已经过去的时刻仍算下一件事；昨天及更早不算。
+bool reminderWithin48Hours(Record reminder, DateTime now) {
+  if (isDone(reminder)) return false;
+  final at = reminderDate(reminder);
+  if (at == null) return false;
+  final startOfToday = DateTime(now.year, now.month, now.day);
+  final until = now.add(const Duration(hours: 48));
+  return !at.isBefore(startOfToday) && !at.isAfter(until);
+}
+
+/// 当前家人的主卡片，按这个顺序决定：
+/// 1. 48 小时内有未完成的日程：下一件事（原来的卡片）。
+/// 2. 还没有报告：先拍第一份。
+/// 3. 有报告、但一份日程都没有：最近一份报告。
+/// 4. 其余：保持原来的今天页。
+TodayCard todayCardFor({
+  required List<Record> reminders,
+  required List<Record> docs,
+  required DateTime now,
+}) {
+  final next = upcoming(reminders).firstOrNull;
+  if (next != null && reminderWithin48Hours(next, now)) return TodayCard.nextUp;
+  if (docs.isEmpty) return TodayCard.firstReport;
+  if (reminders.isEmpty) return TodayCard.latestReport;
+  return TodayCard.unchanged;
+}
+
 /// 日期已过、还没勾的。
 List<Record> overdue(List<Record> reminders) =>
     reminders
@@ -220,6 +251,66 @@ const docCategories = [
   '其他',
 ];
 const labCategories = ['血常规', '肝肾功能', '血糖血脂', '甲状腺功能', '肿瘤标志物', '尿常规', '大便常规'];
+
+const firstReportSecondLine = '我帮你认出来、整理好';
+const firstReportSubtitle = '化验单、出院小结，或者医院 App 里的截图都可以。';
+const firstReportScheduleLink = '手头没有报告？先加一个复查日程';
+
+String _memberCall(String name) {
+  final n = name.trim();
+  return n.isEmpty ? '家人' : n;
+}
+
+/// 自己：「先拍一张报告」。其他家人：「给妈妈拍一张报告」。
+String firstReportTitle({required bool self, required String name}) =>
+    self ? '先拍一张报告' : '给${_memberCall(name)}拍一张报告';
+
+String firstReportButton({required bool self, required String name}) =>
+    self ? '拍第一份报告' : '给${_memberCall(name)}拍第一份报告';
+
+String? recognizedDateText(Json data) {
+  final raw = '${data['date'] ?? ''}'.trim();
+  if (raw.isEmpty || DateTime.tryParse(raw) == null) return null;
+  return monthDay(raw);
+}
+
+String? recognizedTypeText(Json data) {
+  final raw = '${data['category'] ?? ''}'.trim();
+  return raw.isEmpty ? null : raw;
+}
+
+/// 「11月30日，血常规」。缺日期或缺类型时只留有的那一半。
+String? recognizedHeadline(Json data) {
+  final date = recognizedDateText(data);
+  final type = recognizedTypeText(data);
+  if (date != null && type != null) return '$date，$type';
+  return date ?? type;
+}
+
+/// 没有结果列表、或一项都没有时返回 null，不显示「0 项」。
+int? recognizedItemCount(Json data) {
+  final items = data['items'];
+  if (items is! List || items.isEmpty) return null;
+  return items.length;
+}
+
+String shootEarlierTitle(Json data) {
+  final type = recognizedTypeText(data);
+  return type == null ? '再拍一份以前的报告' : '再拍一份以前的$type';
+}
+
+/// 「11月30日 血常规」。日期和类型都没有时用「报告」。
+String latestReportTitle(Json data) {
+  final date = recognizedDateText(data);
+  final type = recognizedTypeText(data);
+  if (date != null && type != null) return '$date $type';
+  return date ?? type ?? '报告';
+}
+
+String latestReportBody(Json data) {
+  final type = recognizedTypeText(data) ?? '报告';
+  return '已存好。下次再拍一份$type，就能和这次比。';
+}
 
 List<Json> itemsOf(Record r) => (r.data['items'] as List? ?? const [])
     .map((e) => Map<String, dynamic>.from(e as Map))

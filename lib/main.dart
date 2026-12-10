@@ -14,6 +14,7 @@ import 'store.dart';
 import 'today.dart';
 import 'ui_common.dart';
 import 'visit.dart';
+import 'visit_pack.dart';
 
 final notifications = Notifications();
 const secure = FlutterSecureStorage();
@@ -51,6 +52,9 @@ Future<void> main() async {
   try {
     bigText.value = await secure.read(key: 'big_text') == '1';
   } catch (_) {}
+  openVisitPackPage = (context, store) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => PrepPage(store: store)));
+  };
   runApp(App(problem: problem));
 }
 

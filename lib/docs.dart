@@ -12,8 +12,11 @@ import 'package:uuid/uuid.dart';
 import 'claims.dart';
 import 'domain.dart';
 import 'family.dart';
+import 'first_report.dart';
+import 'plan.dart';
 import 'store.dart';
 import 'ui_common.dart';
+import 'visit_pack.dart';
 
 // ───────────────────────── 报告列表 ─────────────────────────
 
@@ -475,21 +478,34 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
       recognized: recognized,
     ),
   );
+  // 点了「对，保存」之后，即使页面刚好被关掉，也要把报告留下。放弃或去修改时，页面没了就清掉临时原件。
+  if (!context.mounted && choice != 'save') {
+    await _cleanupUploadedFiles(store, files.map((f) => '${f['path']}').toList());
+    return;
+  }
   final recordId = const Uuid().v4();
+  final memberId = store.current.id;
+  final firstForMember = choice == 'save' || choice == 'edit'
+      ? store.of('doc', member: memberId).isEmpty
+      : false;
   var saved = false;
+  var savedDirectly = false;
   var preserveFilesForUncertainSave = false;
+  Json? savedData;
   try {
     if (choice == 'save') {
-      await store.save('doc', data, id: recordId);
+      await store.save('doc', data, id: recordId, memberId: memberId);
       saved = true;
-      if (context.mounted) message(context, '已放进报告');
-    } else if (choice == 'edit' && context.mounted) {
+      savedDirectly = true;
+      savedData = data;
+    } else if (choice == 'edit') {
       final result = await showSheet<DocEditorResult>(
         context,
-        DocEditor(store: store, initial: data, newRecordId: recordId),
+        DocEditor(store: store, initial: data, newRecordId: recordId, memberId: memberId),
       );
-      saved = result == DocEditorResult.saved;
-      preserveFilesForUncertainSave = result == DocEditorResult.outcomeUnknown;
+      saved = result?.saved ?? false;
+      preserveFilesForUncertainSave = result?.outcomeUnknown ?? false;
+      if (result?.saved == true) savedData = result!.data;
       if (preserveFilesForUncertainSave) {
         await store.rememberUploadCleanup(
           recordId: recordId,
@@ -517,7 +533,34 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
     );
     if (!cleaned && context.mounted)
       message(context, '报告记录未保存，但云端临时原件清理失败。请保持网络连接后重试。');
+    return;
   }
+  if (!saved || !context.mounted) return;
+  if (firstForMember && savedData != null) {
+    final next = await showFirstReportSaved(
+      context,
+      data: savedData,
+      onPack: () => markDocInPack(store, recordId),
+    );
+    if (!context.mounted) return;
+    switch (next) {
+      case FirstReportNext.shoot:
+        await openShoot(context, store);
+      case FirstReportNext.schedule:
+        await openPlanEditor(context, store);
+      case FirstReportNext.pack:
+        final open = openVisitPackPage;
+        if (open != null) {
+          open(context, store);
+        } else {
+          message(context, '已放进就诊包');
+        }
+      case FirstReportNext.later:
+        break;
+    }
+    return;
+  }
+  if (savedDirectly) message(context, '已放进报告');
 }
 
 /// 上传流程专用的严格回滚。清理失败不能静默吞掉。
@@ -623,7 +666,14 @@ class _ShootConfirm extends StatelessWidget {
 
 // ───────────────────────── 改报告 ─────────────────────────
 
-enum DocEditorResult { saved, outcomeUnknown }
+class DocEditorResult {
+  const DocEditorResult.saved(this.data) : outcomeUnknown = false;
+  const DocEditorResult.outcomeUnknown() : data = null, outcomeUnknown = true;
+
+  final Json? data;
+  final bool outcomeUnknown;
+  bool get saved => data != null;
+}
 
 class DocEditor extends StatefulWidget {
   const DocEditor({
@@ -632,11 +682,15 @@ class DocEditor extends StatefulWidget {
     required this.initial,
     this.old,
     this.newRecordId,
+    this.memberId,
   });
   final RecordStore store;
   final Json initial;
   final Record? old;
   final String? newRecordId;
+
+  /// 新建时写入的家人。不传则用保存那一刻的当前家人。
+  final String? memberId;
 
   @override
   State<DocEditor> createState() => _DocEditorState();
@@ -801,10 +855,11 @@ class _DocEditorState extends State<DocEditor> {
         data,
         old: widget.old,
         id: widget.newRecordId,
+        memberId: widget.memberId,
       );
-      if (mounted) Navigator.pop(context, DocEditorResult.saved);
+      if (mounted) Navigator.pop(context, DocEditorResult.saved(data));
     } on RecordSaveOutcomeUnknown {
-      if (mounted) Navigator.pop(context, DocEditorResult.outcomeUnknown);
+      if (mounted) Navigator.pop(context, const DocEditorResult.outcomeUnknown());
     } catch (e) {
       if (mounted) message(context, humanError(e));
     } finally {
