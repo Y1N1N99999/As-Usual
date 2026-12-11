@@ -1,7 +1,7 @@
 name: as_usual
 description: 如常：病程记录-复查提醒-一切如常
 publish_to: none
-version: 0.4.1+5
+version: 1.0+6
 environment:
   sdk: '>=3.10.0 <4.0.0'
 dependencies:
