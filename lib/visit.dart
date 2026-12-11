@@ -12,6 +12,7 @@ import 'docs.dart';
 import 'family.dart';
 import 'domain.dart';
 import 'paper.dart';
+import 'visit_prep.dart';
 import 'journal.dart';
 import 'notifications.dart';
 import 'plan.dart';
@@ -31,6 +32,12 @@ class _VisitTabState extends State<VisitTab> {
   final med = TextEditingController();
   bool addDoc = false, addQuestion = false, addMed = false;
   PendingAudio? pending;
+  bool drafting = false;
+  String? draftMessage;
+  String? _prepMember;
+  String _prepSignature = '';
+  List<SourcedLine> questionDrafts = [];
+  List<SourcedLine> modelPrompts = [];
 
   @override
   void initState() {
@@ -57,6 +64,70 @@ class _VisitTabState extends State<VisitTab> {
     }
   }
 
+  void _syncPrep(VisitPrep prep) {
+    final id = widget.store.current.id;
+    final signature = prep.materials.map((m) => '${m.kind}\t${m.text}').join('\n');
+    if (_prepMember == id && _prepSignature == signature) return;
+    final first = _prepMember == null;
+    _prepMember = id;
+    _prepSignature = signature;
+    if (first) return;
+    drafting = false;
+    draftMessage = null;
+    questionDrafts = [];
+    modelPrompts = [];
+  }
+
+  Future<void> _draftQuestions(VisitPrep prep) async {
+    final signature = prep.materials.map((m) => '${m.kind}\t${m.text}').join('\n');
+    setState(() {
+      drafting = true;
+      draftMessage = null;
+    });
+    try {
+      final response = await widget.store.client.functions.invoke(
+        'visit',
+        body: {
+          'action': 'prepare',
+          'materials': [for (final m in prep.materials) m.toJson()],
+        },
+      );
+      final batch = filterDrafts(response.data, prep.materials);
+      if (!mounted || signature != _prepSignature) return;
+      setState(() {
+        drafting = false;
+        questionDrafts = batch.questions;
+        modelPrompts = batch.prompts;
+        draftMessage = batch.questions.isEmpty ? prepDraftEmpty : null;
+      });
+    } catch (_) {
+      if (!mounted || signature != _prepSignature) return;
+      setState(() {
+        drafting = false;
+        draftMessage = prepDraftFailed;
+      });
+    }
+  }
+
+  Future<void> _addPrepQuestion(String text) async {
+    final t = text.trim();
+    if (t.isEmpty) return;
+    if (widget.store.of('question').any((q) => '${q.data['text']}'.trim() == t)) {
+      message(context, '这个问题已经在上面了');
+      return;
+    }
+    try {
+      await widget.store.save('question', {
+        'text': t,
+        'done': false,
+        'date': newDay(),
+      });
+      if (mounted) message(context, '已加进想问医生的问题');
+    } catch (e) {
+      if (mounted) message(context, humanError(e));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
@@ -68,6 +139,13 @@ class _VisitTabState extends State<VisitTab> {
     final meds = store.of('med').toList();
     final visits = store.of('visit');
     final canEdit = store.canEdit();
+    final prep = buildVisitPrep(
+      reminders: store.of('reminder'),
+      docs: store.of('doc'),
+      visits: visits,
+      meds: meds,
+    );
+    _syncPrep(prep);
     final when = next == null
         ? null
         : DateTime.tryParse('${next.data['date']}');
@@ -305,6 +383,17 @@ class _VisitTabState extends State<VisitTab> {
                               'date': newDay(),
                             }),
                           ),
+                        const Divider(height: 1, color: paperLine),
+                        VisitPrepPanel(
+                          prep: prep,
+                          questionDrafts: questionDrafts,
+                          modelPrompts: modelPrompts,
+                          drafting: drafting,
+                          draftMessage: draftMessage,
+                          canEdit: canEdit,
+                          onDraft: () => _draftQuestions(prep),
+                          onAdd: _addPrepQuestion,
+                        ),
                         const SizedBox(height: 8),
                       ],
                     ),
@@ -612,6 +701,13 @@ class _DoctorViewState extends State<DoctorView> {
         .where((q) => q.data['done'] != true)
         .toList();
     final meds = store.of('med').toList();
+    final prep = buildVisitPrep(
+      reminders: store.of('reminder'),
+      docs: store.of('doc'),
+      visits: store.of('visit'),
+      meds: meds,
+      duringVisit: true,
+    );
     final next = nextVisit(store.of('reminder'));
     final pages = <Widget>[
       SingleChildScrollView(
@@ -665,6 +761,10 @@ class _DoctorViewState extends State<DoctorView> {
               '${m.data['text']}',
               style: const TextStyle(fontSize: 18, height: 1.7),
             ),
+          if (prep.prompts.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            PrepPromptLines(prep: prep, prompts: prep.prompts),
+          ],
         ]),
       ),
       for (final d in docs)
@@ -818,18 +918,8 @@ void openRecording(
       builder: (s) => SheetFrame(
         title: '看病录音',
         children: [
-          const Text(
-            '录音前，请先问一句医生：\n“我录一下音，回去好记住，可以吗？”',
-            style: TextStyle(fontSize: 18, height: 1.7),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            '接下来会请你允许使用麦克风。录音会转成文字并整理成笔记，原始录音私下留给你，可以以后再听，不会在整理后删除。',
-            style: TextStyle(color: muted, height: 1.6),
-          ),
-          BigButton(
-            '医生同意了，开始录音',
-            onPressed: () {
+          RecordingNotice(
+            onStart: () {
               Navigator.pop(s);
               Navigator.of(context).push(
                 MaterialPageRoute(
@@ -863,7 +953,6 @@ class _RecordingPageState extends State<RecordingPage> {
       : widget.store.current.id;
   final recorder = AudioRecorder();
   final watch = Stopwatch();
-  final marks = <int>[];
   Timer? ticker;
   _Phase phase = _Phase.starting;
   int step = 0;
@@ -884,7 +973,6 @@ class _RecordingPageState extends State<RecordingPage> {
       taskId = resume.taskId;
       visitId = resume.visitId;
       duration = resume.duration;
-      marks.addAll(resume.marks);
       lines = resume.lines;
       WidgetsBinding.instance.addPostFrameCallback((_) => _process());
       return;
@@ -956,6 +1044,12 @@ class _RecordingPageState extends State<RecordingPage> {
     await _process();
   }
 
+  /// 旧的未整理录音里可能还存着标记。新录音不再收集，整理时也不再交给模型。
+  List<int> get _keptMarks => [
+    for (final m in widget.resume?.marks ?? const <int>[])
+      if (m >= 0) m,
+  ];
+
   Map<String, dynamic> _payload({
     required String processing,
     String? title,
@@ -966,7 +1060,7 @@ class _RecordingPageState extends State<RecordingPage> {
     'date': newDay(),
     'title': (title == null || title.isEmpty) ? '看病笔记' : title,
     'dur': duration,
-    'marks': marks,
+    'marks': _keptMarks,
     'lines': spoken ?? lines ?? <Json>[],
     'sum':
         sum ??
@@ -974,7 +1068,6 @@ class _RecordingPageState extends State<RecordingPage> {
           'judge': <String>[],
           'meds': <String>[],
           'care': <String>[],
-          'highlights': <String>[],
         },
     'todos': todos ?? <Json>[],
     'audio_path': remotePath,
@@ -1009,7 +1102,7 @@ class _RecordingPageState extends State<RecordingPage> {
         localPath: localPath!,
         memberId: memberId,
         duration: duration,
-        marks: List<int>.of(marks),
+        marks: _keptMarks,
         remotePath: remotePath,
         taskId: taskId,
         visitId: visitId,
@@ -1079,7 +1172,6 @@ class _RecordingPageState extends State<RecordingPage> {
           'action': 'summarize',
           'lines': lines,
           'date': newDay(),
-          'marks': marks,
         },
       );
       final sum = Map<String, dynamic>.from(r.data as Map);
@@ -1097,7 +1189,6 @@ class _RecordingPageState extends State<RecordingPage> {
             'judge': sum['judge'] ?? [],
             'meds': sum['meds'] ?? [],
             'care': sum['care'] ?? [],
-            'highlights': sum['highlights'] ?? [],
           },
           spoken: spoken,
           todos: (sum['todos'] as List?)
@@ -1182,33 +1273,12 @@ class _RecordingPageState extends State<RecordingPage> {
               style: big.displayMedium?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
-            Text(
-              marks.isEmpty ? '医生说到重要的地方，点一下“这句重要”' : '已标了 ${marks.length} 处',
-              style: const TextStyle(color: muted, fontSize: 16),
+            const Text(
+              recordingDuringHint,
+              style: TextStyle(color: prepFaint, fontSize: 15, height: 1.5),
             ),
             const SizedBox(height: 24),
-            Row(
-              children: [
-                Expanded(
-                  child: BigButton(
-                    '这句重要',
-                    tone: BigTone.outline,
-                    onPressed: () {
-                      setState(() => marks.add(watch.elapsed.inSeconds));
-                      message(context, '标好了');
-                    },
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: BigButton(
-                    '看完了',
-                    tone: BigTone.danger,
-                    onPressed: _finish,
-                  ),
-                ),
-              ],
-            ),
+            BigButton('看完了', tone: BigTone.danger, onPressed: _finish),
             const SizedBox(height: 12),
             const Text('锁屏后会继续录音。', style: TextStyle(color: muted)),
           ],
@@ -1345,20 +1415,14 @@ class NotePage extends StatelessWidget {
           ];
           final lines = [
             for (final l in (v.data['lines'] as List? ?? const []))
-              Map<String, dynamic>.from(l as Map),
-          ];
-          final marks = [
-            for (final m in (v.data['marks'] as List? ?? const []))
-              (m as num).toInt(),
+              if (l is Map) Map<String, dynamic>.from(l),
           ];
           final brief = briefVisit(
             title: '${v.data['title'] ?? ''}',
             lines: lines,
-            marks: marks,
             sum: sum,
             hasTodos: todos.isNotEmpty,
           );
-          final near = brief.highlights.map((h) => h.index).toSet();
           final reminders = store.of('reminder');
           Widget block(String title, List<String> items) => items.isEmpty
               ? const SizedBox.shrink()
@@ -1451,7 +1515,6 @@ class NotePage extends StatelessWidget {
                   style: TextStyle(color: amber),
                 ),
               ),
-              quotes('你标的重点', brief.highlights, '录音时点过「这句重要」的原话。'),
               block('医生怎么说', brief.judge),
               quotes('医生怎么说', brief.doctorQuotes, '识别出的原话，没有改写。'),
               block('用药', brief.meds),
@@ -1499,6 +1562,16 @@ class NotePage extends StatelessWidget {
                     style: const TextStyle(fontSize: 16, height: 1.6),
                   ),
                 ),
+              if (lines.isNotEmpty ||
+                  '${v.data['audio_path'] ?? ''}'.isNotEmpty ||
+                  '${v.data['audio_local'] ?? ''}'.isNotEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    recordingKeepPrivate,
+                    style: TextStyle(color: muted, fontSize: 13, height: 1.5),
+                  ),
+                ),
               if (lines.isNotEmpty)
                 CardBox(
                   padding: EdgeInsets.zero,
@@ -1517,14 +1590,14 @@ class NotePage extends StatelessWidget {
                           margin: const EdgeInsets.only(top: 8),
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: near.contains(i) ? amberSoft : pageBg,
+                            color: pageBg,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${lines[i]['who'] ?? '说话人'} ${mmss(numeric(lines[i]['start']) ?? 0)}${near.contains(i) ? '　你标的重点' : ''}',
+                                '${lines[i]['who'] ?? '说话人'} ${mmss(numeric(lines[i]['start']) ?? 0)}',
                                 style: const TextStyle(
                                   color: muted,
                                   fontSize: 13,
@@ -1579,7 +1652,7 @@ class NotePage extends StatelessWidget {
                             marks: [
                               for (final m
                                   in (v.data['marks'] as List? ?? const []))
-                                (m as num).toInt(),
+                                if (m is num) m.toInt(),
                             ],
                             remotePath: '${v.data['audio_path'] ?? ''}'.isEmpty
                                 ? null

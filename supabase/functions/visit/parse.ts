@@ -21,33 +21,10 @@ export function toLines(result: unknown): Line[] {
   return out.slice(0, 600);
 }
 
-/** 离标记秒数最近的一段；距离相同留更早的一段。 */
-export function lineIndexesForMarks(lines: Line[], marks: number[]): number[] {
-  const out: number[] = [];
-  const seen = new Set<number>();
-  if (!lines.length) return out;
-  for (const raw of marks) {
-    if (!Number.isFinite(raw)) continue;
-    const mark = Math.max(0, raw);
-    let best = 0;
-    let bestD = Math.abs(lines[0].start - mark);
-    for (let i = 1; i < lines.length; i++) {
-      const d = Math.abs(lines[i].start - mark);
-      if (d < bestD) { best = i; bestD = d; }
-    }
-    if (seen.has(best)) continue;
-    seen.add(best);
-    out.push(best);
-  }
-  return out;
-}
-
-export function formatForModel(lines: Line[], marks: number[] = []) {
-  const marked = new Set(lineIndexesForMarks(lines, marks));
-  return lines.map((l, i) => {
+export function formatForModel(lines: Line[]) {
+  return lines.map((l) => {
     const clock = `${String(Math.floor(l.start / 60)).padStart(2, '0')}:${String(l.start % 60).padStart(2, '0')}`;
-    const flag = marked.has(i) ? ' ★这句重要' : '';
-    return `[${l.speaker} ${clock}${flag}] ${l.text}`;
+    return `[${l.speaker} ${clock}] ${l.text}`;
   }).join('\n');
 }
 
@@ -80,7 +57,7 @@ export function validateSummary(input: unknown, visitDate: string, speakers: str
   return {
     roles,
     title: str(r.title, 30),
-    highlights: list(r.highlights, 20),
+    highlights: [] as string[],
     judge: list(r.judge),
     meds: list(r.meds),
     care: list(r.care),
@@ -97,10 +74,7 @@ export function prompt(visitDate: string) {
 
 只整理对话里真正说过的话。不补充医学建议，不推测诊断，不编造日期、数字或药名。听不清就不写。
 用患者听得懂的大白话，每条一句话。患者自己的担心和提问不要写进 judge。
-
-带有「★这句重要」的句子，是用户在录音时点过的重点。这些原话必须按时间顺序写入 highlights，一条对应一处标记。
-不是医生说的也要写。不要把没标的句子写进 highlights，也不要给这些句子加上对话里没有的医学含义。
-没有「★这句重要」时，highlights 为空数组。
+不要把某一句标成用户点过的重点。highlights 必须是空数组。
 
 医生说过的话要分开归类，不要只堆在 judge 里把其他几项留空：
 病情和检查结果放 judge，用药变化放 meds，交代要注意的事放 care，要去做的事放 todos。
@@ -110,7 +84,7 @@ export function prompt(visitDate: string) {
 只返回一个 JSON 对象：
 {"roles":{"0":"医生","1":"自己"},
  "title":"根据内容起的短标题。真是看病就写科室或事由，如 呼吸内科复诊。听不出是看病就写 一段对话",
- "highlights":["用户标为重要的原话，按时间顺序"],
+ "highlights":[],
  "judge":["医生对病情、检查结果怎么说；没有就是空数组"],
  "meds":["用药变化，药名照原话；没提到就是空数组"],
  "care":["医生交代要注意的事；没有就是空数组"],

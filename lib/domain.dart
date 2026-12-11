@@ -1107,7 +1107,6 @@ class SpokenSnippet {
 class VisitBrief {
   const VisitBrief({
     required this.title,
-    required this.highlights,
     required this.judge,
     required this.meds,
     required this.care,
@@ -1116,7 +1115,6 @@ class VisitBrief {
   });
 
   final String title;
-  final List<SpokenSnippet> highlights;
   final List<String> judge;
   final List<String> meds;
   final List<String> care;
@@ -1135,20 +1133,6 @@ List<String> _phraseList(dynamic v) => [
     if ('$e'.trim().isNotEmpty) '$e'.trim(),
 ];
 
-/// 和笔记页「你标的重点」同一规则：离标记秒数最近的一段；距离相同留更早的一段。
-int nearestLineIndex(List<Json> lines, int mark) {
-  var best = 0;
-  var bestD = ((numeric(lines[0]['start']) ?? 0) - mark).abs();
-  for (var i = 1; i < lines.length; i++) {
-    final d = ((numeric(lines[i]['start']) ?? 0) - mark).abs();
-    if (d < bestD) {
-      best = i;
-      bestD = d;
-    }
-  }
-  return best;
-}
-
 SpokenSnippet _snippet(List<Json> lines, int index) {
   final line = lines[index];
   final who = '${line['who'] ?? '说话人'}'.trim();
@@ -1160,28 +1144,17 @@ SpokenSnippet _snippet(List<Json> lines, int index) {
   );
 }
 
-/// 打开笔记时用已保存的标记和原文整理给用户看。不新编医学内容。
+/// 打开笔记时用已保存的原文整理给用户看。不新编医学内容。
+/// 旧笔记里可能还有录音时标过的秒数，这里不读，避免打开失败，也不再展示。
 VisitBrief briefVisit({
   required String title,
   required List<Json> lines,
-  required List<int> marks,
   required Json sum,
   required bool hasTodos,
 }) {
   final judge = _phraseList(sum['judge']);
   final meds = _phraseList(sum['meds']);
   final care = _phraseList(sum['care']);
-  final highlights = <SpokenSnippet>[];
-  final seen = <int>{};
-  if (lines.isNotEmpty) {
-    for (final mark in marks) {
-      final index = nearestLineIndex(lines, mark);
-      if (!seen.add(index)) continue;
-      final snippet = _snippet(lines, index);
-      if (snippet.text.isEmpty) continue;
-      highlights.add(snippet);
-    }
-  }
   final doctorQuotes = <SpokenSnippet>[];
   if (judge.isEmpty) {
     for (var i = 0; i < lines.length; i++) {
@@ -1203,7 +1176,6 @@ VisitBrief briefVisit({
       : stored;
   return VisitBrief(
     title: shown,
-    highlights: highlights,
     judge: judge,
     meds: meds,
     care: care,
@@ -1246,10 +1218,6 @@ VisitBrief briefOf(Json data) => briefVisit(
   lines: [
     for (final l in (data['lines'] as List? ?? const []))
       if (l is Map) Map<String, dynamic>.from(l),
-  ],
-  marks: [
-    for (final m in (data['marks'] as List? ?? const []))
-      if (m is num) m.toInt(),
   ],
   sum: data['sum'] is Map
       ? Map<String, dynamic>.from(data['sum'] as Map)
