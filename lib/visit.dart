@@ -12,6 +12,7 @@ import 'docs.dart';
 import 'family.dart';
 import 'domain.dart';
 import 'paper.dart';
+import 'visit_note.dart';
 import 'visit_prep.dart';
 import 'journal.dart';
 import 'notifications.dart';
@@ -66,7 +67,9 @@ class _VisitTabState extends State<VisitTab> {
 
   void _syncPrep(VisitPrep prep) {
     final id = widget.store.current.id;
-    final signature = prep.materials.map((m) => '${m.kind}\t${m.text}').join('\n');
+    final signature = prep.materials
+        .map((m) => '${m.kind}\t${m.text}')
+        .join('\n');
     if (_prepMember == id && _prepSignature == signature) return;
     final first = _prepMember == null;
     _prepMember = id;
@@ -79,7 +82,9 @@ class _VisitTabState extends State<VisitTab> {
   }
 
   Future<void> _draftQuestions(VisitPrep prep) async {
-    final signature = prep.materials.map((m) => '${m.kind}\t${m.text}').join('\n');
+    final signature = prep.materials
+        .map((m) => '${m.kind}\t${m.text}')
+        .join('\n');
     setState(() {
       drafting = true;
       draftMessage = null;
@@ -112,7 +117,9 @@ class _VisitTabState extends State<VisitTab> {
   Future<void> _addPrepQuestion(String text) async {
     final t = text.trim();
     if (t.isEmpty) return;
-    if (widget.store.of('question').any((q) => '${q.data['text']}'.trim() == t)) {
+    if (widget.store
+        .of('question')
+        .any((q) => '${q.data['text']}'.trim() == t)) {
       message(context, '这个问题已经在上面了');
       return;
     }
@@ -1062,13 +1069,7 @@ class _RecordingPageState extends State<RecordingPage> {
     'dur': duration,
     'marks': _keptMarks,
     'lines': spoken ?? lines ?? <Json>[],
-    'sum':
-        sum ??
-        {
-          'judge': <String>[],
-          'meds': <String>[],
-          'care': <String>[],
-        },
+    'sum': sum ?? {'judge': <String>[], 'meds': <String>[], 'care': <String>[]},
     'todos': todos ?? <Json>[],
     'audio_path': remotePath,
     'audio_local': localPath,
@@ -1168,11 +1169,7 @@ class _RecordingPageState extends State<RecordingPage> {
       setState(() => step = 3);
       final r = await store.client.functions.invoke(
         'visit',
-        body: {
-          'action': 'summarize',
-          'lines': lines,
-          'date': newDay(),
-        },
+        body: {'action': 'summarize', 'lines': lines, 'date': newDay()},
       );
       final sum = Map<String, dynamic>.from(r.data as Map);
       final roles = Map<String, dynamic>.from(sum['roles'] as Map? ?? const {});
@@ -1368,10 +1365,8 @@ class NotePage extends StatelessWidget {
   final String id;
 
   Future<void> addTodo(BuildContext context, Record v, int i) async {
-    final todos = [
-      for (final t in (v.data['todos'] as List? ?? const []))
-        Map<String, dynamic>.from(t as Map),
-    ];
+    final todos = visitTodos(v.data['todos']);
+    if (i < 0 || i >= todos.length) return;
     final t = todos[i];
     final rid = await openPlanEditor(
       context,
@@ -1407,12 +1402,9 @@ class NotePage extends StatelessWidget {
               child: Text('这条笔记已删除', style: TextStyle(color: muted)),
             );
           final sum = Map<String, dynamic>.from(
-            v.data['sum'] as Map? ?? const {},
+            v.data['sum'] is Map ? v.data['sum'] as Map : const {},
           );
-          final todos = [
-            for (final t in (v.data['todos'] as List? ?? const []))
-              Map<String, dynamic>.from(t as Map),
-          ];
+          final todos = visitTodos(v.data['todos']);
           final lines = [
             for (final l in (v.data['lines'] as List? ?? const []))
               if (l is Map) Map<String, dynamic>.from(l),
@@ -1424,144 +1416,47 @@ class NotePage extends StatelessWidget {
             hasTodos: todos.isNotEmpty,
           );
           final reminders = store.of('reminder');
-          Widget block(String title, List<String> items) => items.isEmpty
-              ? const SizedBox.shrink()
-              : CardBox(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      for (final s in items)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Text(
-                            s,
-                            style: const TextStyle(fontSize: 17, height: 1.7),
-                          ),
-                        ),
-                    ],
-                  ),
-                );
-          Widget quotes(
-            String title,
-            List<SpokenSnippet> items,
-            String caption,
-          ) => items.isEmpty
-              ? const SizedBox.shrink()
-              : CardBox(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        caption,
-                        style: const TextStyle(color: muted, height: 1.4),
-                      ),
-                      const SizedBox(height: 8),
-                      for (final s in items) ...[
-                        Text(
-                          '${s.who} ${mmss(s.start)}',
-                          style: const TextStyle(color: muted, fontSize: 13),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Text(
-                            s.text,
-                            style: const TextStyle(fontSize: 17, height: 1.7),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                );
+          final layout = layoutVisitNote(
+            brief: brief,
+            todos: todos,
+            reminders: reminders,
+          );
           return ListView(
             padding: const EdgeInsets.fromLTRB(18, 0, 18, 40),
             children: [
-              Text(
-                '${weekdayLabel(v.data['date'])}，录音 ${((numeric(v.data['dur']) ?? 0) / 60).ceil()} 分钟',
-                style: const TextStyle(color: muted),
-              ),
-              Text(
-                brief.title,
-                style: const TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(14),
-                margin: const EdgeInsets.only(bottom: 14),
-                decoration: BoxDecoration(
-                  color: amberSoft,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Text(
-                  '这是 AI 整理的，可能有错。以医生说的和病历为准。',
-                  style: TextStyle(color: amber),
-                ),
-              ),
-              block('医生怎么说', brief.judge),
-              quotes('医生怎么说', brief.doctorQuotes, '识别出的原话，没有改写。'),
-              block('用药', brief.meds),
-              block('要注意', brief.care),
-              if (todos.isNotEmpty) ...[
-                const SectionLabel('要做的事'),
-                Group(
-                  children: [
-                    for (var i = 0; i < todos.length; i++)
-                      Builder(
-                        builder: (c) {
-                          final t = todos[i];
-                          final r = findReminder(t, reminders);
-                          final daily = t['daily'] == true;
-                          return Tile(
-                            title: '${t['text']}',
-                            trailing: daily
-                                ? TextButton(
-                                    onPressed: () =>
-                                        openJournal(context, store),
-                                    child: const Text('去记一笔'),
-                                  )
-                                : r != null
-                                ? const Text(
-                                    '已在日程里',
-                                    style: TextStyle(
-                                      color: teal,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  )
-                                : TextButton(
-                                    onPressed: () => addTodo(context, v, i),
-                                    child: const Text('加进日程'),
-                                  ),
-                          );
-                        },
+              VisitNoteOrganized(
+                layout: layout,
+                meta:
+                    '${weekdayLabel(v.data['date'])}，录音 ${((numeric(v.data['dur']) ?? 0) / 60).ceil()} 分钟',
+                todoAction: (i) {
+                  if (i < 0 || i >= todos.length) return null;
+                  final t = todos[i];
+                  final r = findReminder(t, reminders);
+                  final daily = t['daily'] == true;
+                  if (daily) {
+                    return TextButton(
+                      onPressed: () => openJournal(context, store),
+                      child: const Text('去记一笔'),
+                    );
+                  }
+                  if (r != null) {
+                    return const Padding(
+                      padding: EdgeInsets.only(top: 2, bottom: 6),
+                      child: Text(
+                        '已在日程里',
+                        style: TextStyle(
+                          color: teal,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                  ],
-                ),
-              ],
-              if (brief.gap.isNotEmpty)
-                CardBox(
-                  child: Text(
-                    brief.gap,
-                    style: const TextStyle(fontSize: 16, height: 1.6),
-                  ),
-                ),
+                    );
+                  }
+                  return TextButton(
+                    onPressed: () => addTodo(context, v, i),
+                    child: const Text('加进日程'),
+                  );
+                },
+              ),
               if (lines.isNotEmpty ||
                   '${v.data['audio_path'] ?? ''}'.isNotEmpty ||
                   '${v.data['audio_local'] ?? ''}'.isNotEmpty)
