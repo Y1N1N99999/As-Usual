@@ -75,6 +75,107 @@ function lesionOf(x: unknown): Lesion | null {
   return lesion;
 }
 
+/** 纸质检验单抬头，不是患者能分辨的检查名。 */
+export function isFormTitle(title: string): boolean {
+  const t = title.trim();
+  if (!t) return false;
+  if (t.includes('报告单')) return true;
+  if (/检验报告|检查报告|化验报告|诊断报告/.test(t) && (t.includes('医院') || t.includes('科') || [...t].length >= 12)) return true;
+  if (t.includes('医院') && /检验|检查|化验|报告|实验|临检/.test(t)) return true;
+  return false;
+}
+
+export function hospitalInTitle(title: string): string {
+  const m = title.match(/([\u4e00-\u9fa5A-Za-z0-9]{2,30}医院)/);
+  return m?.[1] ?? '';
+}
+
+function modalityWord(raw: string): string {
+  const s = raw.toLowerCase();
+  if (s.includes('磁共振') || s.includes('mri')) return '磁共振';
+  if (s.includes('ct')) return 'CT';
+  if (s.includes('彩超') || s.includes('b超') || s.includes('超声')) return '超声';
+  if (s.includes('钼靶')) return '钼靶';
+  if (s.includes('pet')) return 'PET';
+  if (s.includes('x线') || s.includes('x光') || s.includes('胸片') || s.includes('平片')) return 'X线';
+  return '';
+}
+
+function siteWord(raw: string): string {
+  const sites = ['甲状腺', '胸部', '肺部', '乳腺', '肝脏', '胆囊', '胰腺', '脾脏', '肾脏', '头颅', '颅脑', '颈部', '心脏', '腹部', '盆腔'];
+  for (const site of sites) if (raw.includes(site)) return site === '肺部' ? '胸部' : site;
+  return '';
+}
+
+function imagingExamName(modality: string, site: string, stored: string): string {
+  const mod = modality || modalityWord(stored);
+  const place = site || siteWord(stored);
+  if (place && mod) return place.toLowerCase().includes(mod.toLowerCase()) ? place : `${place}${mod}`;
+  if (mod) return mod;
+  if (place) return `${place}影像`;
+  return '影像';
+}
+
+function examFromItems(items: Item[]): string {
+  const groups: Record<string, string[]> = {
+    血常规: ['白细胞', '红细胞', '血红蛋白', '血小板', '中性粒', '淋巴', 'wbc', 'rbc', 'hgb', 'plt'],
+    肝肾功能: ['转氨酶', '胆红素', '白蛋白', '肌酐', '尿素', '尿酸', 'alt', 'ast'],
+    血糖血脂: ['血糖', '葡萄糖', '胆固醇', '甘油三酯', '脂蛋白', '糖化'],
+    甲状腺功能: ['甲状腺', 'tsh', 'ft3', 'ft4'],
+    肿瘤标志物: ['癌胚抗原', '糖类抗原', 'cea', 'afp', 'ca125', 'ca19'],
+  };
+  const scores: Record<string, number> = {};
+  for (const it of items) {
+    const name = it.name.toLowerCase();
+    for (const [group, words] of Object.entries(groups)) {
+      if (words.some((w) => name.includes(w))) {
+        scores[group] = (scores[group] ?? 0) + 1;
+        break;
+      }
+    }
+  }
+  let best = '';
+  let n = 0;
+  for (const [group, count] of Object.entries(scores)) {
+    if (count > n) { best = group; n = count; }
+  }
+  return n >= 2 ? best : '';
+}
+
+function examFromWords(raw: string): string {
+  if (/血液|血常规|血细胞/.test(raw)) return '血常规';
+  if (/尿常规|尿液/.test(raw)) return '尿常规';
+  if (/大便|粪便/.test(raw)) return '大便常规';
+  if (/肝功|肾功|生化/.test(raw)) return '肝肾功能';
+  if (/血糖|血脂/.test(raw)) return '血糖血脂';
+  if (/甲状腺|甲功/.test(raw)) return '甲状腺功能';
+  if (raw.includes('肿瘤')) return '肿瘤标志物';
+  if (raw.includes('病理')) return '病理';
+  if (raw.includes('出院')) return '出院小结';
+  if (/处方|药单/.test(raw)) return '药单医嘱';
+  if (/费用|发票|票据/.test(raw)) return '费用票据';
+  if (raw.includes('病历')) return '病历';
+  return '';
+}
+
+function hospitalOnly(title: string): boolean {
+  return /^[\u4e00-\u9fa5A-Za-z0-9]{2,30}医院$/.test(title.trim());
+}
+
+/** 检验单全称换成短检查名。短标题和用户能分辨的名字保持不变。 */
+export function examTitle(stored: string, category: string, modality: string, site: string, items: Item[]): string {
+  const keep = stored && !isFormTitle(stored) && !hospitalOnly(stored);
+  if (keep) return stored.slice(0, 40);
+  if (category === '影像') return imagingExamName(modality, site, stored).slice(0, 40);
+  if (category && category !== '其他') return category.slice(0, 40);
+  const inferred = examFromItems(items) || examFromWords(stored);
+  if (inferred) return inferred.slice(0, 40);
+  if (modalityWord(stored) || siteWord(stored)) return imagingExamName(modality, site, stored).slice(0, 40);
+  if (category) return category.slice(0, 40);
+  if (stored && !isFormTitle(stored)) return stored.slice(0, 40);
+  return '其他';
+}
+
 /** 只保留看得清的内容；不认识的类型归为“其他”，参考上下限必须是纯数字。 */
 export function validateReport(input: unknown, today = new Date().toISOString().slice(0, 10)) {
   if (!input || typeof input !== 'object') throw Error('invalid report');
@@ -111,11 +212,14 @@ export function validateReport(input: unknown, today = new Date().toISOString().
   const sizes = ['size1', 'size2'].map((k) => sizeField(r[k]));
   const first = lesions[0];
   const terms = termsOf(r.terms);
+  const rawTitle = str(r.title, 80);
+  let hospital = str(r.hospital, 60);
+  if (!hospital) hospital = hospitalInTitle(rawTitle).slice(0, 60);
   return {
     category,
-    title: str(r.title, 40) || category,
+    title: examTitle(rawTitle, category, modality, site, items),
     date,
-    hospital: str(r.hospital, 60),
+    hospital,
     items,
     findings: str(r.findings, 1500),
     lesion: first?.location || str(r.lesion, 60),

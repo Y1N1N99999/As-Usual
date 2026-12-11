@@ -42,6 +42,7 @@ class _DocsTabState extends State<DocsTab> {
     final hay =
         [
               d.data['title'],
+              reportTitle(d.data),
               d.data['category'],
               d.data['hospital'],
               d.data['date'],
@@ -167,7 +168,7 @@ class _DocsTabState extends State<DocsTab> {
                   for (final d in e.value)
                     Tile(
                       leading: _DocIcon(doc: d),
-                      title: '${d.data['title'] ?? d.data['category'] ?? '报告'}',
+                      title: reportTitle(d.data),
                       subtitle: [
                         monthDay(d.data['date']),
                         if (docFlags(d).isNotEmpty)
@@ -392,8 +393,7 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
     'reviewed': true,
   };
   if ('${data['date'] ?? ''}'.isEmpty) data['date'] = newDay();
-  if ('${data['title'] ?? ''}'.isEmpty)
-    data['title'] = data['category'] ?? '其他';
+  normalizeRecognizedReport(data);
 
   final offer = recognized ? compareOffer(store.of('doc'), data) : null;
   final choice = await showSheet<String>(
@@ -477,9 +477,8 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
     if (data['category'] == '影像') {
       await openDoc(context, store, recordId);
     } else {
-      await Navigator.of(
-        context,
-      ).push(MaterialPageRoute(builder: (_) => ComparePage(store: store)));
+      await Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => ComparePage(store: store)));
     }
     if (!context.mounted) return;
   }
@@ -711,10 +710,12 @@ class _DocEditorState extends State<DocEditor> {
       : '其他';
   late String date = '${widget.initial['date'] ?? newDay()}';
   late final title = TextEditingController(
-    text: '${widget.initial['title'] ?? ''}',
+    text: '${widget.initial['title'] ?? ''}'.trim().isEmpty
+        ? ''
+        : reportTitle(widget.initial),
   );
   late final hospital = TextEditingController(
-    text: '${widget.initial['hospital'] ?? ''}',
+    text: reportHospital(widget.initial),
   );
   late final findings = TextEditingController(
     text: '${widget.initial['findings'] ?? ''}',
@@ -1217,7 +1218,7 @@ class DocPage extends StatelessWidget {
             );
           final docs = store.of('doc');
           final inPack = d.data['in_pack'] == true;
-          final hospital = '${d.data['hospital'] ?? ''}'.trim();
+          final hospital = reportHospital(d.data);
           final items = itemsOf(d);
           final highCount = items
               .where((m) => itemFlag(m) == '↑' || itemFlag(m) == '+')
@@ -1242,7 +1243,7 @@ class DocPage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${d.data['title'] ?? d.data['category']}',
+                      reportTitle(d.data),
                       style: const TextStyle(
                         fontSize: 26,
                         fontWeight: FontWeight.w700,
@@ -1750,8 +1751,7 @@ Future<void> rerecognizeDoc(
     };
     if ('${data['date'] ?? ''}'.isEmpty)
       data['date'] = fresh.data['date'] ?? newDay();
-    if ('${data['title'] ?? ''}'.isEmpty)
-      data['title'] = data['category'] ?? '其他';
+    normalizeRecognizedReport(data);
     await store.save('doc', data, old: fresh);
     if (context.mounted) {
       Navigator.of(context).pop();
@@ -2223,46 +2223,51 @@ class _ComparePageState extends State<ComparePage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: paper,
-      appBar: AppBar(
-        backgroundColor: paper,
-        foregroundColor: paperInk,
-        title: const Text('异常指标对比'),
-      ),
-      body: ListenableBuilder(
-        listenable: widget.store,
-        builder: (context, _) {
-          final docs = widget.store.of('doc');
-          final labs = docs
-              .where((d) => labCategories.contains(d.data['category']))
-              .toList();
-          final dates = {
-            for (final d in labs)
-              if ('${d.data['date']}'.isNotEmpty) '${d.data['date']}',
-          };
-          final all = labCompareCards(labs, dates, onlyAbnormal: false);
-          final abnormal = all
-              .where((c) => c.points.any((p) => p.mark != '范围内'))
-              .toList();
-          final imagingDocs = docs
-              .where((d) => d.data['category'] == '影像')
-              .toList();
-          final imaging = <ImagingCard>[];
-          final seen = <String>{};
-          for (final doc in imagingDocs) {
-            final study = imagingStudyOf(doc);
-            if (study == null) continue;
-            final key =
-                '${study.modality}|${study.siteId}|${study.lesions.map((l) => l.location).join('/')}';
-            if (!seen.add(key)) continue;
-            imaging.addAll(imagingCards(doc, imagingDocs));
-          }
-          final shown = switch (segment) {
-            1 => all,
-            _ => abnormal,
-          };
-          return ListView(
+    return ListenableBuilder(
+      listenable: widget.store,
+      builder: (context, _) {
+        final docs = widget.store.of('doc');
+        final labs = docs
+            .where((d) => labCategories.contains(d.data['category']))
+            .toList();
+        final dates = {
+          for (final d in labs)
+            if ('${d.data['date']}'.isNotEmpty) '${d.data['date']}',
+        };
+        final all = labCompareCards(labs, dates, onlyAbnormal: false);
+        final abnormal = all
+            .where((c) => c.points.any((p) => p.mark != '范围内'))
+            .toList();
+        final imagingDocs = docs
+            .where((d) => d.data['category'] == '影像')
+            .toList();
+        final imaging = <ImagingCard>[];
+        final seen = <String>{};
+        for (final doc in imagingDocs) {
+          final study = imagingStudyOf(doc);
+          if (study == null) continue;
+          final key =
+              '${study.modality}|${study.siteId}|${study.lesions.map((l) => l.location).join('/')}';
+          if (!seen.add(key)) continue;
+          imaging.addAll(imagingCards(doc, imagingDocs));
+        }
+        final shown = switch (segment) {
+          1 => all,
+          _ => abnormal,
+        };
+        return Scaffold(
+          backgroundColor: paper,
+          appBar: AppBar(
+            backgroundColor: paper,
+            foregroundColor: paperInk,
+            title: Text(
+              comparePageTitle(
+                segment: segment,
+                abnormalCount: abnormal.length,
+              ),
+            ),
+          ),
+          body: ListView(
             padding: const EdgeInsets.fromLTRB(18, 4, 18, 40),
             children: [
               _Segments(
@@ -2301,9 +2306,9 @@ class _ComparePageState extends State<ComparePage> {
                 style: TextStyle(color: paperMuted, fontSize: 13),
               ),
             ],
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }

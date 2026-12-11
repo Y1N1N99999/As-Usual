@@ -127,7 +127,7 @@ class _VisitTabState extends State<VisitTab> {
                             padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
                             child: next == null
                                 ? const Text(
-                                    '记下下次看病的时间',
+                                    nextVisitPrompt,
                                     style: TextStyle(
                                       fontSize: 20,
                                       fontWeight: FontWeight.w700,
@@ -190,7 +190,7 @@ class _VisitTabState extends State<VisitTab> {
                           _sheetRow(
                             checked: true,
                             title:
-                                '${monthDay(d.data['date'])} ${d.data['title'] ?? d.data['category']}',
+                                '${monthDay(d.data['date'])} ${reportTitle(d.data)}',
                             onOpen: () => openDoc(context, store, d.id),
                             onCheck: canEdit
                                 ? () => run(
@@ -209,7 +209,7 @@ class _VisitTabState extends State<VisitTab> {
                             _sheetRow(
                               checked: false,
                               title:
-                                  '${monthDay(d.data['date'])} ${d.data['title'] ?? d.data['category']}',
+                                  '${monthDay(d.data['date'])} ${reportTitle(d.data)}',
                               onOpen: () => openDoc(context, store, d.id),
                               onCheck: () => run(
                                 () => store.save('doc', {
@@ -361,7 +361,7 @@ class _VisitTabState extends State<VisitTab> {
                           for (final v in visits)
                             ListTile(
                               title: Text(
-                                '${v.data['title'] ?? '看病笔记'}',
+                                briefOf(v.data).title,
                                 style: const TextStyle(
                                   color: paperInk,
                                   fontWeight: FontWeight.w600,
@@ -623,7 +623,7 @@ class _DoctorViewState extends State<DoctorView> {
           ),
           Text(
             next == null
-                ? '还没有记下下次看病的时间'
+                ? nextVisitMissing
                 : '${weekdayLabel(next.data['date'])} ${clockText(next.data['time'])}'
                       .trim(),
             textAlign: TextAlign.center,
@@ -638,7 +638,7 @@ class _DoctorViewState extends State<DoctorView> {
             const Text('还没有放报告', style: TextStyle(color: muted, height: 1.6)),
           for (final d in docs)
             Text(
-              '${monthDay(d.data['date'])}  ${d.data['title'] ?? d.data['category']}',
+              '${monthDay(d.data['date'])}  ${reportTitle(d.data)}',
               style: const TextStyle(fontSize: 18, height: 1.7),
             ),
           const SizedBox(height: 14),
@@ -671,12 +671,12 @@ class _DoctorViewState extends State<DoctorView> {
         SingleChildScrollView(
           child: paper([
             Text(
-              '${d.data['title'] ?? d.data['category']}',
+              reportTitle(d.data),
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
             ),
             Text(
-              '${weekdayLabel(d.data['date'])}  ${d.data['hospital'] ?? ''}',
+              '${weekdayLabel(d.data['date'])}  ${reportHospital(d.data)}',
               textAlign: TextAlign.center,
               style: const TextStyle(color: muted),
             ),
@@ -968,7 +968,14 @@ class _RecordingPageState extends State<RecordingPage> {
     'dur': duration,
     'marks': marks,
     'lines': spoken ?? lines ?? <Json>[],
-    'sum': sum ?? {'judge': <String>[], 'meds': <String>[], 'care': <String>[]},
+    'sum':
+        sum ??
+        {
+          'judge': <String>[],
+          'meds': <String>[],
+          'care': <String>[],
+          'highlights': <String>[],
+        },
     'todos': todos ?? <Json>[],
     'audio_path': remotePath,
     'audio_local': localPath,
@@ -1068,7 +1075,12 @@ class _RecordingPageState extends State<RecordingPage> {
       setState(() => step = 3);
       final r = await store.client.functions.invoke(
         'visit',
-        body: {'action': 'summarize', 'lines': lines, 'date': newDay()},
+        body: {
+          'action': 'summarize',
+          'lines': lines,
+          'date': newDay(),
+          'marks': marks,
+        },
       );
       final sum = Map<String, dynamic>.from(r.data as Map);
       final roles = Map<String, dynamic>.from(sum['roles'] as Map? ?? const {});
@@ -1085,6 +1097,7 @@ class _RecordingPageState extends State<RecordingPage> {
             'judge': sum['judge'] ?? [],
             'meds': sum['meds'] ?? [],
             'care': sum['care'] ?? [],
+            'highlights': sum['highlights'] ?? [],
           },
           spoken: spoken,
           todos: (sum['todos'] as List?)
@@ -1338,19 +1351,16 @@ class NotePage extends StatelessWidget {
             for (final m in (v.data['marks'] as List? ?? const []))
               (m as num).toInt(),
           ];
-          final near = <int>{
-            for (final m in marks)
-              if (lines.isNotEmpty)
-                List.generate(lines.length, (i) => i).reduce(
-                  (a, b) =>
-                      ((numeric(lines[a]['start']) ?? 0) - m).abs() <=
-                          ((numeric(lines[b]['start']) ?? 0) - m).abs()
-                      ? a
-                      : b,
-                ),
-          };
+          final brief = briefVisit(
+            title: '${v.data['title'] ?? ''}',
+            lines: lines,
+            marks: marks,
+            sum: sum,
+            hasTodos: todos.isNotEmpty,
+          );
+          final near = brief.highlights.map((h) => h.index).toSet();
           final reminders = store.of('reminder');
-          Widget section(String title, List items) => items.isEmpty
+          Widget block(String title, List<String> items) => items.isEmpty
               ? const SizedBox.shrink()
               : CardBox(
                   child: Column(
@@ -1368,10 +1378,49 @@ class NotePage extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 6),
                           child: Text(
-                            '$s',
+                            s,
                             style: const TextStyle(fontSize: 17, height: 1.7),
                           ),
                         ),
+                    ],
+                  ),
+                );
+          Widget quotes(
+            String title,
+            List<SpokenSnippet> items,
+            String caption,
+          ) => items.isEmpty
+              ? const SizedBox.shrink()
+              : CardBox(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        caption,
+                        style: const TextStyle(color: muted, height: 1.4),
+                      ),
+                      const SizedBox(height: 8),
+                      for (final s in items) ...[
+                        Text(
+                          '${s.who} ${mmss(s.start)}',
+                          style: const TextStyle(color: muted, fontSize: 13),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Text(
+                            s.text,
+                            style: const TextStyle(fontSize: 17, height: 1.7),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 );
@@ -1383,7 +1432,7 @@ class NotePage extends StatelessWidget {
                 style: const TextStyle(color: muted),
               ),
               Text(
-                '${v.data['title'] ?? '看病笔记'}',
+                brief.title,
                 style: const TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.bold,
@@ -1402,9 +1451,11 @@ class NotePage extends StatelessWidget {
                   style: TextStyle(color: amber),
                 ),
               ),
-              section('医生怎么说', sum['judge'] as List? ?? const []),
-              section('用药', sum['meds'] as List? ?? const []),
-              section('要注意', sum['care'] as List? ?? const []),
+              quotes('你标的重点', brief.highlights, '录音时点过「这句重要」的原话。'),
+              block('医生怎么说', brief.judge),
+              quotes('医生怎么说', brief.doctorQuotes, '识别出的原话，没有改写。'),
+              block('用药', brief.meds),
+              block('要注意', brief.care),
               if (todos.isNotEmpty) ...[
                 const SectionLabel('要做的事'),
                 Group(
@@ -1441,6 +1492,13 @@ class NotePage extends StatelessWidget {
                   ],
                 ),
               ],
+              if (brief.gap.isNotEmpty)
+                CardBox(
+                  child: Text(
+                    brief.gap,
+                    style: const TextStyle(fontSize: 16, height: 1.6),
+                  ),
+                ),
               if (lines.isNotEmpty)
                 CardBox(
                   padding: EdgeInsets.zero,

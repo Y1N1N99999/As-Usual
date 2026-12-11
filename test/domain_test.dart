@@ -198,4 +198,91 @@ void main() {
     expect(m['最高体温'], contains('36.8'));
     expect(m['想问的'], '能洗头吗');
   });
+
+  test('report titles use the exam name instead of a hospital form', () {
+    const slip = '四川大学华西医院实验医学科临检与血液检验报告单';
+    expect(isFormTitle(slip), isTrue);
+    expect(isFormTitle('血常规'), isFalse);
+    expect(isFormTitle('胸部CT'), isFalse);
+    expect(isFormTitle('妈妈的血常规'), isFalse);
+    expect(hospitalInTitle(slip), '四川大学华西医院');
+    final saved = {
+      'title': slip,
+      'category': '血常规',
+      'hospital': '四川大学华西医院',
+      'items': [
+        {'name': '*红细胞计数(RBC)', 'value': '4.82'},
+        {'name': '*血红蛋白(HGB)', 'value': '141'},
+      ],
+    };
+    expect(reportTitle(saved), '血常规');
+    expect(reportHospital(saved), '四川大学华西医院');
+    expect(reportTitle({'title': '妈妈的血常规', 'category': '血常规'}), '妈妈的血常规');
+    expect(reportTitle({'title': '四川大学华西医院放射科CT检查报告单', 'category': '影像', 'modality': 'CT', 'site': '胸部'}), '胸部CT');
+    expect(reportTitle({'title': slip, 'category': '其他', 'items': [{'name': '白细胞计数', 'value': '4.84'}, {'name': '血红蛋白', 'value': '141'}]}), '血常规');
+    final draft = {'title': slip, 'category': '血常规', 'hospital': ''};
+    normalizeRecognizedReport(draft);
+    expect(draft['title'], '血常规');
+    expect(draft['hospital'], '四川大学华西医院');
+  });
+
+  test('compare title stays natural when every result is in range', () {
+    expect(comparePageTitle(segment: 1, abnormalCount: 0), '检查对比');
+    expect(comparePageTitle(segment: 0, abnormalCount: 0), '检查对比');
+    expect(comparePageTitle(segment: 0, abnormalCount: 3), '异常指标对比');
+    expect(comparePageTitle(segment: 2, abnormalCount: 3), '影像对比');
+    expect(nextVisitPrompt, '下次看病是哪一天');
+    expect(nextVisitMissing, '还没写下次看病是哪一天');
+  });
+
+  test('saved marks become a highlight list without inventing medicine', () {
+    const line = '他说说什么嘛？说什么嘛？待会儿11点钟我就走了可以吗？';
+    final casual = briefVisit(
+      title: '门诊咨询',
+      lines: [{'speaker': '0', 'start': 0, 'who': '其他', 'text': line}],
+      marks: [0],
+      sum: {'judge': [], 'meds': [], 'care': []},
+      hasTodos: false,
+    );
+    expect(casual.title, '一段对话');
+    expect(casual.highlights, hasLength(1));
+    expect(casual.highlights.single.text, line);
+    expect(casual.highlights.single.who, '其他');
+    expect(casual.judge, isEmpty);
+    expect(casual.doctorQuotes, isEmpty);
+    expect(casual.gap, contains('没有医生在说明病情'));
+    expect(casual.gap, isNot(contains('血常规')));
+
+    final doctor = briefVisit(
+      title: '呼吸内科复诊',
+      lines: [
+        {'speaker': '0', 'start': 1, 'who': '医生', 'text': '血常规比上次好。'},
+        {'speaker': '1', 'start': 8, 'who': '自己', 'text': '那药还吃吗？'},
+        {'speaker': '0', 'start': 12, 'who': '医生', 'text': '这个药继续吃，两周后来复查。'},
+      ],
+      marks: [12, 13],
+      sum: {'judge': ['血常规比上次好'], 'meds': ['这个药继续吃'], 'care': []},
+      hasTodos: true,
+    );
+    expect(doctor.title, '呼吸内科复诊');
+    expect(doctor.highlights, hasLength(1));
+    expect(doctor.highlights.single.text, contains('继续吃'));
+    expect(doctor.judge, ['血常规比上次好']);
+    expect(doctor.meds, ['这个药继续吃']);
+    expect(doctor.doctorQuotes, isEmpty);
+    expect(doctor.gap, '这次没有提到要注意的事。');
+
+    final quotes = briefVisit(
+      title: '呼吸内科复诊',
+      lines: [{'speaker': '0', 'start': 4, 'who': '医生', 'text': '血常规比上次好。'}],
+      marks: const [],
+      sum: const {},
+      hasTodos: false,
+    );
+    expect(quotes.doctorQuotes.single.text, '血常规比上次好。');
+    expect(quotes.gap, contains('医生的原话'));
+    expect(quotes.title, '呼吸内科复诊');
+    expect(nearestLineIndex([{'start': 0}, {'start': 10}], 5), 0);
+    expect(nearestLineIndex([{'start': 0}, {'start': 10}], 6), 1);
+  });
 }
