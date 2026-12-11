@@ -47,7 +47,8 @@ dependency_overrides:
   image: 4.10.2
 flutter_launcher_icons:
   android: true
-  ios: false
+  ios: true
   image_path: "icon.png"
   adaptive_icon_background: "#F5F0E8"
-  adaptive_icon_foreground: "icon.png"
+  adaptive_icon_foreground: "icon_foreground.png"
+  remove_alpha_ios: true

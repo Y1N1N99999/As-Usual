@@ -252,7 +252,17 @@ function mergeLesions(parts: Report[]): Lesion[] {
   return out;
 }
 
-/** 多页认出来的内容并成一份。类型优先用不是“其他”的那一页，同一项不重复。 */
+function joinUnique(values: string[], max: number, sep = '\n') {
+  const out: string[] = [];
+  for (const value of values) {
+    const text = value.trim();
+    if (!text || out.includes(text)) continue;
+    out.push(text);
+  }
+  return out.join(sep).slice(0, max);
+}
+
+/** 多页认出来的内容并成一份。类型优先用不是“其他”的那一页，同一项不重复。后面几页的所见、病灶和复查建议都留下。 */
 export function mergeReports(parts: Report[]): Report {
   if (!parts.length) throw Error('no pages');
   const category = parts.map((p) => p.category).find((c) => c !== '其他') ?? '其他';
@@ -271,7 +281,7 @@ export function mergeReports(parts: Report[]): Report {
     }
     if (items.length >= 150) break;
   }
-  const findings = [...new Set(parts.map((p) => p.findings).filter(Boolean))].join('\n').slice(0, 1500);
+  const findings = joinUnique(parts.map((p) => p.findings), 4000);
   const lesions = mergeLesions(parts);
   const first = lesions[0];
   const terms = [...new Set(parts.flatMap((p) => p.terms))].slice(0, 8);
@@ -288,8 +298,8 @@ export function mergeReports(parts: Report[]): Report {
     birads: parts.map((p) => p.birads).find(Boolean) ?? '',
     modality: parts.map((p) => p.modality).find(Boolean) ?? '',
     site: parts.map((p) => p.site).find(Boolean) ?? '',
-    follow_up: parts.map((p) => p.follow_up).find(Boolean) ?? '',
-    change_words: parts.map((p) => p.change_words).find(Boolean) ?? '',
+    follow_up: joinUnique(parts.map((p) => p.follow_up), 80, '；'),
+    change_words: joinUnique(parts.map((p) => p.change_words), 120, '；'),
     terms,
     lesions,
   };

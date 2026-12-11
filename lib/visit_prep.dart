@@ -12,7 +12,7 @@ import 'ui_common.dart';
 
 const prepSectionTitle = '帮我准备这次看病';
 const prepDisclaimer = '只整理已经记下的内容，不做判断。';
-const prepThinMessage = '记下的还不多。把下次看病、要带的报告或现在吃的药放进就诊包后，这里会按已有内容整理。不会编看病的内容。';
+const prepThinMessage = '记下的还不多。把下次看病、要带的报告或现在吃的药放进就诊包后，这里会按已有内容整理。请看病前核对。';
 const prepNeedMoreMessage = '其他还没记下。有报告、药或上次的交代之后，才能按那些内容起草问题。';
 const prepDraftHold = '这些还没写进上面的问题。你点了才会加上。';
 const prepDraftEmpty = '这些材料还不够起草问题。上面是已经记下的，你可以自己写进想问的。';
