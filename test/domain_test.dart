@@ -235,23 +235,28 @@ void main() {
     expect(nextVisitMissing, '还没写下次看病是哪一天');
   });
 
-  test('saved marks become a highlight list without inventing medicine', () {
+  test('old notes with marks still open and do not invent medicine', () {
     const line = '他说说什么嘛？说什么嘛？待会儿11点钟我就走了可以吗？';
-    final casual = briefVisit(
-      title: '门诊咨询',
-      lines: [{'speaker': '0', 'start': 0, 'who': '其他', 'text': line}],
-      marks: [0],
-      sum: {'judge': [], 'meds': [], 'care': []},
-      hasTodos: false,
-    );
+    final stored = {
+      'title': '门诊咨询',
+      'lines': [
+        {'speaker': '0', 'start': 0, 'who': '其他', 'text': line},
+      ],
+      'marks': [0, '坏标记'],
+      'sum': {
+        'judge': [],
+        'meds': [],
+        'care': [],
+        'highlights': [line],
+      },
+    };
+    final casual = briefOf(stored);
     expect(casual.title, '一段对话');
-    expect(casual.highlights, hasLength(1));
-    expect(casual.highlights.single.text, line);
-    expect(casual.highlights.single.who, '其他');
     expect(casual.judge, isEmpty);
     expect(casual.doctorQuotes, isEmpty);
     expect(casual.gap, contains('没有医生在说明病情'));
     expect(casual.gap, isNot(contains('血常规')));
+    expect(casual.gap, isNot(contains('这句重要')));
 
     final doctor = briefVisit(
       title: '呼吸内科复诊',
@@ -260,13 +265,10 @@ void main() {
         {'speaker': '1', 'start': 8, 'who': '自己', 'text': '那药还吃吗？'},
         {'speaker': '0', 'start': 12, 'who': '医生', 'text': '这个药继续吃，两周后来复查。'},
       ],
-      marks: [12, 13],
       sum: {'judge': ['血常规比上次好'], 'meds': ['这个药继续吃'], 'care': []},
       hasTodos: true,
     );
     expect(doctor.title, '呼吸内科复诊');
-    expect(doctor.highlights, hasLength(1));
-    expect(doctor.highlights.single.text, contains('继续吃'));
     expect(doctor.judge, ['血常规比上次好']);
     expect(doctor.meds, ['这个药继续吃']);
     expect(doctor.doctorQuotes, isEmpty);
@@ -275,14 +277,11 @@ void main() {
     final quotes = briefVisit(
       title: '呼吸内科复诊',
       lines: [{'speaker': '0', 'start': 4, 'who': '医生', 'text': '血常规比上次好。'}],
-      marks: const [],
       sum: const {},
       hasTodos: false,
     );
     expect(quotes.doctorQuotes.single.text, '血常规比上次好。');
     expect(quotes.gap, contains('医生的原话'));
     expect(quotes.title, '呼吸内科复诊');
-    expect(nearestLineIndex([{'start': 0}, {'start': 10}], 5), 0);
-    expect(nearestLineIndex([{'start': 0}, {'start': 10}], 6), 1);
   });
 }

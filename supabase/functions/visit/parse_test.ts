@@ -1,4 +1,4 @@
-import { formatForModel, lineIndexesForMarks, prompt, toLines, validateSummary } from './parse.ts';
+import { formatForModel, prompt, toLines, validateSummary } from './parse.ts';
 function assert(v: boolean) { if (!v) throw Error('assertion failed'); }
 
 Deno.test('merges consecutive sentences from the same speaker', () => {
@@ -25,15 +25,14 @@ Deno.test('summary keeps only allowed fields and sane dates', () => {
   assert(s.todos.length === 3); assert(s.todos[0].date === '2026-11-03'); assert(s.todos[1].date === ''); assert(s.todos[2].daily && s.todos[2].date === '');
   assert(s.highlights.length === 0);
 });
-Deno.test('marked sentences are flagged for the note and kept as highlights', () => {
+Deno.test('new notes do not depend on sentence marks', () => {
   const lines = [
     { speaker: '0', start: 0, text: '他说说什么嘛？' },
     { speaker: '1', start: 20, text: '血常规比上次好，这个药继续吃。' },
   ];
-  assert(lineIndexesForMarks(lines, [2, 19]).join(',') === '0,1');
-  const text = formatForModel(lines, [2]);
-  assert(text.includes('[0 00:00 ★这句重要] 他说说什么嘛？'));
-  assert(!text.includes('★这句重要] 血常规'));
+  const text = formatForModel(lines);
+  assert(text.includes('[0 00:00] 他说说什么嘛？'));
+  assert(!text.includes('这句重要'));
   const summary = validateSummary({
     roles: { '0': '自己', '1': '医生' },
     title: '呼吸内科复诊',
@@ -41,11 +40,11 @@ Deno.test('marked sentences are flagged for the note and kept as highlights', ()
     judge: ['血常规比上次好'],
     meds: ['这个药继续吃'],
   }, '2026-12-11', ['0', '1']);
-  assert(summary.highlights[0] === '他说说什么嘛？');
+  assert(summary.highlights.length === 0);
   assert(summary.judge[0] === '血常规比上次好');
   assert(summary.meds[0] === '这个药继续吃');
   const words = prompt('2026-12-11');
-  assert(words.includes('这句重要'));
+  assert(!words.includes('这句重要'));
   assert(words.includes('一段对话'));
   assert(words.includes('不编造'));
 });

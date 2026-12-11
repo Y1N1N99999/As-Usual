@@ -14,3 +14,6 @@ const remindSoft = Color(0xFFF8EBD9);
 const paperLine = Color(0xFFE6E1D6);
 const paperInk = Color(0xFF1C2430);
 const paperMuted = Color(0xFF6E675C);
+
+/// 就诊包里、看病当时的轻提示。比正文淡，白纸上仍能读。
+const prepFaint = Color(0xFF9A9186);
