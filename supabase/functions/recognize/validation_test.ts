@@ -13,6 +13,26 @@ Deno.test('skips items without a result', () => {
   const r = validateReport({ category: '血常规', items: [{ name: 'WBC' }, { name: 'HGB', value: '114' }] }, '2026-10-20');
   assert(r.items.length === 1 && r.items[0].name === 'HGB');
 });
+Deno.test('merge keeps later pages instead of only the first', () => {
+  const a = validateReport({
+    category: '影像', title: '胸部CT', site: '胸部', modality: 'CT',
+    findings: '第一页所见', follow_up: '3个月后',
+    lesions: [{ location: '右肺上叶', size1: '8' }],
+  }, '2026-12-11');
+  const b = validateReport({
+    category: '影像', title: '胸部CT', findings: '第二页诊断意见', change_words: '较前缩小',
+    lesions: [{ location: '左肺下叶', size1: '12' }],
+  }, '2026-12-11');
+  const c = validateReport({
+    category: '影像', findings: '第三页补充',
+    items: [{ name: '备注', value: '无' }],
+  }, '2026-12-11');
+  const m = mergeReports([a, b, c]);
+  assert(m.findings.includes('第一页所见') && m.findings.includes('第二页诊断意见') && m.findings.includes('第三页补充'));
+  assert(m.lesions.length === 2 && m.lesions[1].location === '左肺下叶');
+  assert(m.follow_up.includes('3个月后') && m.change_words.includes('较前缩小'));
+  assert(m.items.length === 1 && m.items[0].name === '备注');
+});
 Deno.test('merges pages and keeps the first real category', () => {
   const a = validateReport({ category: '其他', title: '其他', items: [] }, '2026-10-20');
   const b = validateReport({ category: '血常规', title: '血常规', date: '2026-10-01', items: [{ name: 'WBC', value: '4.4' }] }, '2026-10-20');

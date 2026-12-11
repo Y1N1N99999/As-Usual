@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException;
 import 'domain.dart';
 import 'pdf_sheets.dart';
 import 'photo_quality.dart';
+import 'recognize_batch.dart';
 import 'store.dart';
 
 class RecognizeException implements Exception {
@@ -108,7 +109,45 @@ Future<RecognizeResult> invokeRecognize(
   }
 }
 
-/// 已保存的原件再认一次。PDF 先在手机上按页画成图片，这样一定会把页面交给模型。
+class PathRecognition {
+  const PathRecognition({
+    this.draft,
+    this.notes = const [],
+    this.quality = 'ok',
+    this.error,
+  });
+
+  final Json? draft;
+  final List<String> notes;
+  final String quality;
+  final String? error;
+  bool get ok => draft != null;
+}
+
+/// 每一条路径单独交给模型。一次请求里只认第一页时，后面的图和页不会被丢掉。
+Future<List<PathRecognition>> recognizePathsSeparately(
+  RecordStore store,
+  List<String> paths,
+) async {
+  final out = <PathRecognition>[];
+  for (final path in paths) {
+    try {
+      final result = await invokeRecognize(store, [path]);
+      out.add(
+        PathRecognition(
+          draft: result.draft,
+          notes: result.notes,
+          quality: result.quality,
+        ),
+      );
+    } on RecognizeException catch (e) {
+      out.add(PathRecognition(error: e.message));
+    }
+  }
+  return out;
+}
+
+/// 已保存的原件再认一次。PDF 先在手机上按页画成图片，每一页单独识别后再合并。
 Future<RecognizeResult> recognizeStoredFiles(
   RecordStore store,
   List<Json> files,
@@ -164,11 +203,28 @@ Future<RecognizeResult> recognizeStoredFiles(
     if (paths.isEmpty) {
       throw RecognizeException(null, '没有可以识别的原件。');
     }
-    final result = await invokeRecognize(store, paths);
-    if (skipped > 0) {
-      result.notes.insert(0, '页数比较多，先认了前 $maxRecognizePaths 页。整份原件都还在。');
+    final pages = await recognizePathsSeparately(store, paths);
+    final drafts = [
+      for (final page in pages)
+        if (page.draft != null) page.draft!,
+    ];
+    if (drafts.isEmpty) {
+      final message = pages.map((page) => page.error).whereType<String>().firstOrNull;
+      throw RecognizeException(null, message ?? recognitionMessage(null));
     }
-    return result;
+    final failed = <int>[
+      for (var i = 0; i < pages.length; i++)
+        if (!pages[i].ok) i + 1,
+    ];
+    final notes = <String>[
+      if (skipped > 0) '页数比较多，先认了前 $maxRecognizePaths 页。整份原件都还在。',
+      if (failed.isNotEmpty) '第 ${failed.join('、')} 页没认出来，其他页已经放在一起。原件都留着。',
+      for (final page in pages) ...page.notes,
+    ];
+    final quality = pages
+        .map((page) => page.quality)
+        .firstWhere((value) => value != 'ok', orElse: () => 'ok');
+    return RecognizeResult(mergeRecognizedPages(drafts), notes, quality);
   } finally {
     if (temps.isNotEmpty) {
       try {

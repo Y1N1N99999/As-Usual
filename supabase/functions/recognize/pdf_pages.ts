@@ -80,7 +80,7 @@ export async function extractPdfText(bytes: Uint8Array): Promise<string[]> {
 }
 
 /** 优先得到每一页的 JPEG。画不出来时退回文字，保证后面还会调用模型。 */
-export async function jobsForPdf(bytes: Uint8Array, maxPages: number): Promise<{ images: Uint8Array[]; text: string; pageCount: number; truncated: boolean }> {
+export async function jobsForPdf(bytes: Uint8Array, maxPages: number): Promise<{ images: Uint8Array[]; text: string; texts: string[]; pageCount: number; truncated: boolean }> {
   if (pdfHeaderDamaged(bytes)) throw new PdfError('pdf_damaged');
   let images: Uint8Array[] = [];
   let truncated = false;
@@ -96,13 +96,15 @@ export async function jobsForPdf(bytes: Uint8Array, maxPages: number): Promise<{
     renderError = e instanceof PdfError ? e : new PdfError('pdf_damaged');
   }
   let text = '';
+  let texts: string[] = [];
   if (!images.length) {
     const pages = (await extractPdfText(bytes)).map((page) => page.trim()).filter(Boolean);
     pageCount = pageCount || pages.length;
     const limited = pages.slice(0, maxPages);
     truncated = truncated || pages.length > maxPages;
+    texts = limited;
     text = limited.map((page, i) => `第${i + 1}页\n${page}`).join('\n\n').trim();
   }
   if (!images.length && text.length < 8) throw renderError ?? new PdfError('pdf_render_unavailable');
-  return { images, text, pageCount, truncated };
+  return { images, text, texts, pageCount, truncated };
 }

@@ -17,6 +17,7 @@ import 'family.dart';
 import 'first_report.dart';
 import 'pdf_sheets.dart';
 import 'plan.dart';
+import 'recognize_batch.dart';
 import 'recognize_flow.dart';
 import 'store.dart';
 import 'ui_common.dart';
@@ -295,33 +296,35 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
   if (source == null || !context.mounted) return;
   if (!await _originalsConsent(context) || !context.mounted) return;
 
-  final pages = <Uint8List>[];
-  var pdf = false;
-  var pdfName = 'PDF';
+  final chosen = <({Uint8List bytes, String label, bool pdf, String groupId})>[];
   try {
     if (source == 'pdf') {
       final picked = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['pdf'],
         withData: true,
+        allowMultiple: true,
       );
       // 用户主动取消选择不算错误；选中了文件但读取不到内容才提示失败。
       if (picked == null || picked.files.isEmpty) return;
-      final bytes = await readLocalBytes(
-        bytes: picked.files.first.bytes,
-        path: picked.files.first.path,
-      );
-      if (bytes == null || bytes.isEmpty)
-        throw StateError('无法读取所选 PDF 文件，请重新选择或从医院 App 重新下载。');
-      if (bytes.length > 20 * 1024 * 1024)
-        throw StateError('PDF 太大了，请控制在 20 MB 以内。');
-      if (bytes.length < 5 || String.fromCharCodes(bytes.take(5)) != '%PDF-') {
-        throw StateError('所选文件内容不是有效的 PDF。请重新下载报告，或使用截图上传。');
+      for (var i = 0; i < picked.files.length; i++) {
+        final file = picked.files[i];
+        final bytes = await readLocalBytes(bytes: file.bytes, path: file.path);
+        if (bytes == null || bytes.isEmpty)
+          throw StateError('第 ${i + 1} 份 PDF 读不出来，请重新选择或从医院 App 重新下载。');
+        if (bytes.length > 20 * 1024 * 1024)
+          throw StateError('第 ${i + 1} 份 PDF 太大了，请控制在 20 MB 以内。');
+        if (bytes.length < 5 || String.fromCharCodes(bytes.take(5)) != '%PDF-') {
+          throw StateError('第 ${i + 1} 份文件不是有效的 PDF。请重新下载报告，或使用截图上传。');
+        }
+        final name = file.name.trim();
+        chosen.add((
+          bytes: Uint8List.fromList(bytes),
+          label: name.isEmpty ? 'PDF' : name,
+          pdf: true,
+          groupId: 'pdf-$i-${DateTime.now().microsecondsSinceEpoch}',
+        ));
       }
-      pages.add(bytes);
-      pdf = true;
-      final name = picked.files.first.name.trim();
-      if (name.isNotEmpty) pdfName = name;
     } else {
       final picker = ImagePicker();
       final files = source == 'camera'
@@ -335,25 +338,32 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
       if (files.length > 10) {
         throw StateError('一次最多上传 10 张照片，请减少选择数量后重试。');
       }
-      final selected = files;
-      for (var i = 0; i < selected.length; i++) {
-        final x = selected[i];
-        // 重新压缩成 JPEG，同时去掉照片里的定位等隐藏信息。
-        final b = await FlutterImageCompress.compressWithFile(
-          x.path,
+      for (var i = 0; i < files.length; i++) {
+        final x = files[i];
+        // 立刻读出每一张，再压成 JPEG，并去掉照片里的定位等隐藏信息。
+        final raw = await x.readAsBytes();
+        if (raw.isEmpty)
+          throw StateError('第 ${i + 1} 张照片读不出来，请重新选择或拍摄。');
+        final b = await FlutterImageCompress.compressWithList(
+          raw,
           minWidth: 2000,
           minHeight: 2000,
           quality: 85,
           format: CompressFormat.jpeg,
           keepExif: false,
         );
-        if (b == null || b.isEmpty)
+        if (b.isEmpty)
           throw StateError('第 ${i + 1} 张照片处理失败，请重新选择或拍摄。');
         if (b.length > 20 * 1024 * 1024)
           throw StateError('第 ${i + 1} 张照片处理后仍超过 20 MB，请重新拍摄或选择较小的图片。');
-        pages.add(b);
+        chosen.add((
+          bytes: Uint8List.fromList(b),
+          label: '第 ${i + 1} 页',
+          pdf: false,
+          groupId: 'image-$i-${DateTime.now().microsecondsSinceEpoch}',
+        ));
       }
-      if (pages.isEmpty) throw StateError('没有读取到可上传的照片，请重新选择。');
+      if (chosen.isEmpty) throw StateError('没有读取到可上传的照片，请重新选择。');
     }
   } catch (e) {
     if (context.mounted) message(context, humanError(e));
@@ -361,23 +371,36 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
   }
   if (!context.mounted) return;
 
-  final ready = await Navigator.of(context).push<CaptureReady>(
+  final batch = await Navigator.of(context).push<List<CaptureReady>>(
     MaterialPageRoute(
       fullscreenDialog: true,
       builder: (_) => CapturePage(
         store: store,
         pages: [
-          for (var i = 0; i < pages.length; i++)
+          for (final item in chosen)
             ShotPage(
-              bytes: pages[i],
-              mime: pdf ? 'application/pdf' : 'image/jpeg',
-              label: pdf ? pdfName : '第 ${i + 1} 页',
+              bytes: item.bytes,
+              mime: item.pdf ? 'application/pdf' : 'image/jpeg',
+              label: item.label,
+              groupId: item.groupId,
             ),
         ],
       ),
     ),
   );
-  if (ready == null || !context.mounted) return;
+  if (batch == null || batch.isEmpty || !context.mounted) return;
+  final duplicates = batch.where((item) => item.duplicateId != null).toList();
+  final fresh = batch.where((item) => item.duplicateId == null).toList();
+  if (fresh.isEmpty) {
+    message(context, '这份报告已经存过了。如果上次没认出来，打开后可以重新识别。');
+    openDoc(context, store, duplicates.first.duplicateId!);
+    return;
+  }
+  if (fresh.length > 1) {
+    await _saveRecognizedBatch(context, store, fresh, duplicates.length);
+    return;
+  }
+  final ready = fresh.first;
   if (ready.duplicateId != null) {
     message(context, '这份报告已经存过了。如果上次没认出来，打开后可以重新识别。');
     openDoc(context, store, ready.duplicateId!);
@@ -535,6 +558,108 @@ Future<bool> _cleanupUploadedFiles(
   }
 }
 
+Future<void> _saveRecognizedBatch(
+  BuildContext context,
+  RecordStore store,
+  List<CaptureReady> items,
+  int duplicates,
+) async {
+  final choice = await showSheet<String>(
+    context,
+    _BatchConfirm(items: items),
+  );
+  final paths = [
+    for (final item in items)
+      for (final file in item.files) '${file['path']}',
+  ];
+  if (choice != 'save') {
+    await _cleanupUploadedFiles(store, paths);
+    return;
+  }
+  var saved = 0;
+  final memberId = store.current.id;
+  for (final item in items) {
+    final recordId = const Uuid().v4();
+    final data = <String, dynamic>{
+      ...item.draft,
+      'files': item.files,
+      'source_hash': item.hash,
+      'in_pack': false,
+      'reviewed': true,
+    };
+    if ('${data['date'] ?? ''}'.isEmpty) data['date'] = newDay();
+    normalizeRecognizedReport(data);
+    try {
+      await store.save('doc', data, id: recordId, memberId: memberId);
+      saved++;
+    } on RecordSaveOutcomeUnknown {
+      await store.rememberUploadCleanup(
+        recordId: recordId,
+        paths: item.files.map((file) => '${file['path']}').toList(),
+      );
+      if (context.mounted)
+        message(context, humanError(RecordSaveOutcomeUnknown(recordId)));
+    } catch (e) {
+      await _cleanupUploadedFiles(
+        store,
+        item.files.map((file) => '${file['path']}').toList(),
+        recordId: recordId,
+      );
+      if (context.mounted) message(context, humanError(e));
+    }
+  }
+  if (!context.mounted) return;
+  final extra = duplicates > 0 ? '有 $duplicates 份以前存过，没有重复保存。' : '';
+  message(context, saved == 0 ? '这次没有存下来。$extra' : '存好了 $saved 份。$extra');
+}
+
+class _BatchConfirm extends StatelessWidget {
+  const _BatchConfirm({required this.items});
+  final List<CaptureReady> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final recognized = items.where((item) => item.recognized).length;
+    final title = recognized == 0
+        ? '原件可以留下'
+        : recognized == items.length
+        ? '认出来 $recognized 份'
+        : '认出来 $recognized 份，其余留下原件';
+    return SheetFrame(
+      title: title,
+      children: [
+        for (final item in items) ...[
+          Text(
+            item.recognized
+                ? '${monthDay(item.draft['date'])}，${reportTitle(item.draft)}'
+                : '这份没能自动认出来，原件会留下',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, height: 1.4),
+          ),
+          for (final line in recognizedDetailLines(item.draft))
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(line, style: const TextStyle(fontSize: 15, height: 1.5)),
+            ),
+          if (item.warning != null && item.warning!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(item.warning!, style: const TextStyle(color: amber, height: 1.45)),
+            ),
+          const SizedBox(height: 14),
+        ],
+        BigButton(
+          recognized == 0 ? '留下原件' : '对，都保存',
+          onPressed: () => Navigator.pop(context, 'save'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('先不存了', style: TextStyle(color: muted)),
+        ),
+      ],
+    );
+  }
+}
+
 class _ShootConfirm extends StatelessWidget {
   const _ShootConfirm({
     required this.data,
@@ -617,7 +742,17 @@ class _ShootConfirm extends StatelessWidget {
                             : '识别出 ${items.length} 项结果',
                         style: const TextStyle(color: muted),
                       ),
-                    if (imaging.isNotEmpty) ...[
+                    if (recognizedDetailLines(data).isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      for (final line in recognizedDetailLines(data))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            line,
+                            style: const TextStyle(fontSize: 16, height: 1.5),
+                          ),
+                        ),
+                    ] else if (imaging.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Text(
                         imaging,
@@ -1271,6 +1406,34 @@ class DocPage extends StatelessWidget {
                   ],
                 ),
               ),
+              if (recognizedDetailLines(d.data).isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final line in recognizedDetailLines(d.data))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            line,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              height: 1.5,
+                              color: paperInk,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               if (filesOf(d).isNotEmpty)
                 OriginalEntry(store: store, files: filesOf(d)),

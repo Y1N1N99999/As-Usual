@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import 'domain.dart';
 import 'pdf_sheets.dart';
 import 'photo_quality.dart';
+import 'recognize_batch.dart';
 import 'recognize_flow.dart';
 import 'store.dart';
 import 'ui_common.dart';
@@ -19,6 +20,7 @@ class ShotPage {
     required this.bytes,
     required this.mime,
     required this.label,
+    this.groupId,
     this.sourcePdf,
     this.sourceId,
     this.sheetIndex = 0,
@@ -30,6 +32,7 @@ class ShotPage {
   Uint8List bytes;
   String mime;
   String label;
+  String? groupId;
   String? remotePath;
   String? archivePath;
   Uint8List? sourcePdf;
@@ -120,7 +123,7 @@ class _CapturePageState extends State<CapturePage> {
     return null;
   }
 
-  Future<void> _pop([CaptureReady? ready]) async {
+  Future<void> _pop([List<CaptureReady>? ready]) async {
     setState(() => allowPop = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) Navigator.pop(context, ready);
@@ -142,13 +145,14 @@ class _CapturePageState extends State<CapturePage> {
         ];
       }
       final id =
-          '${sha256.convert(page.bytes)}:${DateTime.now().microsecondsSinceEpoch}';
+          '${sha256.convert(page.bytes)}:${DateTime.now().microsecondsSinceEpoch}:${identityHashCode(page)}';
       return [
         for (var i = 0; i < sheets.length; i++)
           ShotPage(
             bytes: sheets[i],
             mime: 'image/jpeg',
             label: '第 ${i + 1} 页',
+            groupId: page.groupId,
             sourcePdf: page.bytes,
             sourceId: id,
             sheetIndex: i,
@@ -232,6 +236,22 @@ class _CapturePageState extends State<CapturePage> {
       keepExif: false,
     );
     if (b == null || b.isEmpty) return null;
+    return Uint8List.fromList(b);
+  }
+
+  /// 相册多选时要立刻读出每一张的内容。只按路径压第一张时，后面的图会丢。
+  Future<Uint8List?> _jpegBytes(XFile file) async {
+    final raw = await file.readAsBytes();
+    if (raw.isEmpty) return null;
+    final b = await FlutterImageCompress.compressWithList(
+      raw,
+      minWidth: 2000,
+      minHeight: 2000,
+      quality: 85,
+      format: CompressFormat.jpeg,
+      keepExif: false,
+    );
+    if (b.isEmpty) return null;
     return Uint8List.fromList(b);
   }
 
@@ -345,24 +365,28 @@ class _CapturePageState extends State<CapturePage> {
           type: FileType.custom,
           allowedExtensions: ['pdf'],
           withData: true,
+          allowMultiple: true,
         );
         if (picked == null || picked.files.isEmpty) return;
-        final bytes = await readLocalBytes(
-          bytes: picked.files.first.bytes,
-          path: picked.files.first.path,
-        );
-        if (bytes == null || bytes.isEmpty)
-          throw StateError('无法读取所选 PDF 文件，请重新选择。');
-        if (bytes.length > maxOriginalBytes)
-          throw StateError('PDF 太大了，请控制在 20 MB 以内。');
         setState(() => preparing = true);
-        final expanded = await _expand(
-          ShotPage(
-            bytes: Uint8List.fromList(bytes),
-            mime: 'application/pdf',
-            label: picked.files.first.name,
-          ),
-        );
+        final expanded = <ShotPage>[];
+        for (final file in picked.files) {
+          if (pages.length + expanded.length >= previewPageCap) break;
+          final bytes = await readLocalBytes(bytes: file.bytes, path: file.path);
+          if (bytes == null || bytes.isEmpty)
+            throw StateError('有一份 PDF 读不出来，请重新选择。');
+          if (bytes.length > maxOriginalBytes)
+            throw StateError('有一份 PDF 超过 20 MB，请换成小一点的文件。');
+          expanded.addAll(
+            await _expand(
+              ShotPage(
+                bytes: Uint8List.fromList(bytes),
+                mime: 'application/pdf',
+                label: file.name.trim().isEmpty ? 'PDF' : file.name.trim(),
+              ),
+            ),
+          );
+        }
         if (!mounted) return;
         setState(() {
           pages.addAll(expanded);
@@ -381,7 +405,7 @@ class _CapturePageState extends State<CapturePage> {
         if (files.isEmpty) return;
         for (final x in files) {
           if (pages.length >= previewPageCap) break;
-          final bytes = await _jpegFile(x.path);
+          final bytes = await _jpegBytes(x);
           if (bytes == null) throw StateError('有一张照片处理失败，请重新选择。');
           if (bytes.length > maxOriginalBytes)
             throw StateError('有一张照片超过 20 MB，请重新拍摄或选择较小的图片。');
@@ -509,10 +533,10 @@ class _CapturePageState extends State<CapturePage> {
     );
   }
 
-  String _hash() {
+  String _hashFor(List<ShotPage> group) {
     final chunks = <int>[];
     final seen = <String>{};
-    for (final p in pages) {
+    for (final p in group) {
       if (p.sourcePdf != null && p.sourceId != null) {
         if (seen.add(p.sourceId!)) chunks.addAll(p.sourcePdf!);
         if (p.edited) chunks.addAll(p.bytes);
@@ -523,6 +547,8 @@ class _CapturePageState extends State<CapturePage> {
     return sha256.convert(chunks).toString();
   }
 
+  String _hash() => _hashFor(pages);
+
   Json _blank() => {
     'category': '其他',
     'title': '其他',
@@ -531,15 +557,38 @@ class _CapturePageState extends State<CapturePage> {
     'items': <Json>[],
   };
 
-  List<Uint8List> get _previews => [
-    for (final p in pages)
+  List<Uint8List> _previewsFor(List<ShotPage> group) => [
+    for (final p in group)
       if (!p.pdf) p.bytes,
   ];
 
-  List<Json> get _files {
+  List<Uint8List> get _previews => _previewsFor(pages);
+
+  String _groupKey(ShotPage page) {
+    final source = page.sourceId;
+    if (source != null && source.isNotEmpty) return source;
+    final group = page.groupId;
+    if (group != null && group.isNotEmpty) return group;
+    return 'solo-${identityHashCode(page)}';
+  }
+
+  List<List<ShotPage>> _pageGroups() {
+    final order = <String>[];
+    final grouped = <String, List<ShotPage>>{};
+    for (final page in pages) {
+      final key = _groupKey(page);
+      grouped.putIfAbsent(key, () {
+        order.add(key);
+        return <ShotPage>[];
+      }).add(page);
+    }
+    return [for (final key in order) grouped[key]!];
+  }
+
+  List<Json> _filesFor(List<ShotPage> group) {
     final out = <Json>[];
     final seen = <String>{};
-    for (final p in pages) {
+    for (final p in group) {
       if (p.archivePath != null && seen.add(p.archivePath!)) {
         out.add({'path': p.archivePath, 'mime': 'application/pdf'});
       }
@@ -550,6 +599,8 @@ class _CapturePageState extends State<CapturePage> {
     return out;
   }
 
+  List<Json> get _files => _filesFor(pages);
+
   List<String> get _temps => [
     for (final p in pages)
       if (p.fromPdf && p.remotePath != null) p.remotePath!,
@@ -559,6 +610,99 @@ class _CapturePageState extends State<CapturePage> {
     for (final p in pages)
       if (!p.skipRecognize && p.remotePath != null) p.remotePath!,
   ];
+
+  Future<void> _recognizeSeparately(List<List<ShotPage>> groups) async {
+    final readies = <CaptureReady>[];
+    for (var g = 0; g < groups.length; g++) {
+      final group = groups[g];
+      final hash = _hashFor(group);
+      final dup = widget.store
+          .of('doc')
+          .where((d) => d.data['source_hash'] == hash)
+          .firstOrNull;
+      if (dup != null) {
+        final uploaded = <String>{
+          for (final page in group) ...[?page.remotePath, ?page.archivePath],
+        };
+        for (final page in group) {
+          page.remotePath = null;
+          page.archivePath = null;
+        }
+        if (uploaded.isNotEmpty) {
+          try {
+            await widget.store.removeFiles(originalsBucket, uploaded.toList());
+          } catch (_) {}
+        }
+        readies.add(CaptureReady.duplicate(dup.id));
+        continue;
+      }
+      final paths = [
+        for (final page in group)
+          if (!page.skipRecognize && page.remotePath != null) page.remotePath!,
+      ];
+      setState(() {
+        status = groups.length == 1
+            ? '正在逐页识别…'
+            : '正在识别第 ${g + 1} 份，共 ${groups.length} 份';
+      });
+      if (paths.isEmpty) {
+        readies.add(
+          CaptureReady(
+            files: _filesFor(group),
+            draft: _blank(),
+            recognized: false,
+            hash: hash,
+            previews: _previewsFor(group),
+            warning: '这一份只保存原件。',
+          ),
+        );
+        continue;
+      }
+      final recognized = await recognizePathsSeparately(widget.store, paths);
+      final drafts = [
+        for (final page in recognized)
+          if (page.draft != null) page.draft!,
+      ];
+      final failed = <int>[
+        for (var i = 0; i < recognized.length; i++)
+          if (!recognized[i].ok) i + 1,
+      ];
+      final notes = <String>[
+        if (group.any((page) => page.skipRecognize))
+          '一次最多识别 $maxRecognizePaths 页，其余页面只保存在原件里。',
+        if (failed.isNotEmpty)
+          '第 ${failed.join('、')} 页没认出来，其他页已经放在一起。原件都留着。',
+        for (final page in recognized) ...page.notes,
+      ];
+      if (drafts.isEmpty) {
+        readies.add(
+          CaptureReady(
+            files: _filesFor(group),
+            draft: _blank(),
+            recognized: false,
+            hash: hash,
+            previews: _previewsFor(group),
+            warning:
+                recognized.map((page) => page.error).whereType<String>().firstOrNull ??
+                '这份没能自动认出来。原件会留下。',
+          ),
+        );
+        continue;
+      }
+      readies.add(
+        CaptureReady(
+          files: _filesFor(group),
+          draft: mergeRecognizedPages(drafts),
+          recognized: true,
+          hash: hash,
+          previews: _previewsFor(group),
+          warning: notes.isEmpty ? null : notes.join('\n'),
+        ),
+      );
+    }
+    await _dropTemps();
+    await _pop(readies);
+  }
 
   Future<void> _dropTemps() async {
     final temps = _temps;
@@ -578,20 +722,32 @@ class _CapturePageState extends State<CapturePage> {
   }) async {
     if ('${draft['date'] ?? ''}'.isEmpty) draft['date'] = newDay();
     normalizeRecognizedReport(draft);
-    final files = _files;
-    final previews = _previews;
-    final hash = _hash();
+    final groups = _pageGroups();
     await _dropTemps();
-    await _pop(
+    if (!recognized && groups.length > 1) {
+      await _pop([
+        for (final group in groups)
+          CaptureReady(
+            files: _filesFor(group),
+            draft: _blank(),
+            recognized: false,
+            hash: _hashFor(group),
+            previews: _previewsFor(group),
+            warning: warning,
+          ),
+      ]);
+      return;
+    }
+    await _pop([
       CaptureReady(
-        files: files,
+        files: _files,
         draft: draft,
         recognized: recognized,
-        hash: hash,
-        previews: previews,
+        hash: _hash(),
+        previews: _previews,
         warning: warning,
       ),
-    );
+    ]);
   }
 
   Future<int?> _phoneFree() async {
@@ -718,17 +874,26 @@ class _CapturePageState extends State<CapturePage> {
         }
       }
 
-      final hash = _hash();
-      final dup = widget.store
-          .of('doc')
-          .where((d) => d.data['source_hash'] == hash)
-          .firstOrNull;
-      if (dup != null) {
-        await _pop(CaptureReady.duplicate(dup.id));
-        return;
+      final groups = _pageGroups();
+      final separate =
+          groups.length > 1 || (groups.isNotEmpty && groups.first.length > 1);
+      if (!separate) {
+        final hash = _hash();
+        final dup = widget.store
+            .of('doc')
+            .where((d) => d.data['source_hash'] == hash)
+            .firstOrNull;
+        if (dup != null) {
+          await _pop([CaptureReady.duplicate(dup.id)]);
+          return;
+        }
       }
 
       await _upload();
+      if (separate) {
+        await _recognizeSeparately(groups);
+        return;
+      }
       setState(() => status = '正在逐项识别…');
       final result = await invokeRecognize(widget.store, _recognizePaths);
       final notes = [...result.notes];

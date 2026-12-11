@@ -1,6 +1,7 @@
 import { encodeBase64 } from 'jsr:@std/encoding@1/base64';
 import { chat, dashscopeKey, extractJson, headers, reply, str, userClient } from '../_shared/common.ts';
 import { currentModel } from '../_shared/model.ts';
+import { jobsForImage, jobsForRenderedPdf, type ImageJob } from './assemble.ts';
 import { jobsForPdf, PdfError } from './pdf_pages.ts';
 import { ORIGINAL_PATH } from './path.ts';
 import { messagesFor } from './prompt.ts';
@@ -11,8 +12,7 @@ const MAX_FILE = 20_000_000;
 const MAX_IMAGE = 12_000_000;
 
 const QUALITY = new Set(['ok', 'dark', 'blur', 'skew']);
-
-type ImageJob = { bytes?: Uint8Array; mime?: string; text?: string; page: number };
+const RECOGNIZE_CONCURRENCY = 4;
 
 function imageMime(path: string) {
   if (/\.png$/i.test(path)) return 'image/png';
@@ -64,11 +64,8 @@ Deno.serve(async (req) => {
           const loaded = await jobsForPdf(bytes, MAX_PAGES);
           truncated = truncated || loaded.truncated;
           pageCount += loaded.pageCount;
-          if (loaded.images.length) {
-            for (const jpeg of loaded.images) jobs.push({ bytes: jpeg, mime: 'image/jpeg', page: jobs.length + 1 });
-          } else {
-            jobs.push({ text: loaded.text, page: jobs.length + 1 });
-          }
+          const texts = loaded.texts.length ? loaded.texts : (loaded.text ? [loaded.text] : []);
+          jobs.push(...jobsForRenderedPdf(loaded.images, texts));
         } catch (e) {
           if (e instanceof PdfError) return reply({ error: e.code }, e.code === 'pdf_render_unavailable' ? 503 : 400);
           return reply({ error: 'pdf_damaged' }, 400);
@@ -76,7 +73,7 @@ Deno.serve(async (req) => {
       } else {
         if (file.size > MAX_IMAGE) return reply({ error: 'photo_too_large' }, 413);
         pageCount += 1;
-        jobs.push({ bytes, mime: imageMime(path), page: jobs.length + 1 });
+        jobs.push(...jobsForImage(bytes, imageMime(path)));
       }
     }
     if (!jobs.length) return reply({ error: 'pdf_damaged' }, 400);
@@ -86,40 +83,42 @@ Deno.serve(async (req) => {
     if (limitError) return reply({ error: 'rate_limit_unavailable' }, 503);
     if (!allowed) return reply({ error: 'quota' }, 429);
 
+    const slot: Array<{ report?: Report; failed: boolean; quality: string }> = jobs.map(() => ({ failed: false, quality: 'ok' }));
+    let cursor = 0;
+    async function recognizeOne() {
+      while (cursor < jobs.length) {
+        const index = cursor++;
+        const job = jobs[index];
+        try {
+          const dataUrl = job.bytes ? `data:${job.mime};base64,${encodeBase64(job.bytes)}` : undefined;
+          const content = await chat({
+            base, key, model, timeoutMs: 45000, json: true, maxTokens: 12000,
+            extra: dataUrl ? { vl_high_resolution_images: true } : undefined,
+            messages: messagesFor({ text: job.text, dataUrl }),
+          });
+          const raw = extractJson(content);
+          const q = qualityOf(raw);
+          const report = validateReport(raw);
+          if ((q !== 'ok' && !useful(report)) || !useful(report)) {
+            slot[index] = { failed: true, quality: q };
+            continue;
+          }
+          slot[index] = { report, failed: false, quality: q };
+        } catch (_) {
+          slot[index] = { failed: true, quality: 'ok' };
+        }
+      }
+    }
+    const workers = Math.min(RECOGNIZE_CONCURRENCY, jobs.length);
+    await Promise.all(Array.from({ length: workers }, () => recognizeOne()));
     const reports: Report[] = [];
     const failed: number[] = [];
     let quality = 'ok';
-    const started = Date.now();
-    for (const job of jobs) {
-      if (Date.now() - started > 100_000) {
-        failed.push(job.page);
-        continue;
-      }
-      try {
-        const dataUrl = job.bytes ? `data:${job.mime};base64,${encodeBase64(job.bytes)}` : undefined;
-        const content = await chat({
-          base, key, model, timeoutMs: 45000, json: true, maxTokens: 12000,
-          extra: dataUrl ? { vl_high_resolution_images: true } : undefined,
-          messages: messagesFor({ text: job.text, dataUrl }),
-        });
-        const raw = extractJson(content);
-        const q = qualityOf(raw);
-        const report = validateReport(raw);
-        if (q !== 'ok' && !useful(report)) {
-          if (quality === 'ok') quality = q;
-          failed.push(job.page);
-          continue;
-        }
-        if (q !== 'ok' && quality === 'ok') quality = q;
-        if (!useful(report)) {
-          failed.push(job.page);
-          continue;
-        }
-        reports.push(report);
-      } catch (_) {
-        failed.push(job.page);
-      }
-    }
+    slot.forEach((item, index) => {
+      if (item.quality !== 'ok' && quality === 'ok') quality = item.quality;
+      if (item.report) reports.push(item.report);
+      else if (item.failed) failed.push(index + 1);
+    });
 
     if (!reports.length) {
       const code = quality === 'dark' || quality === 'blur' || quality === 'skew' ? `photo_${quality}` : 'recognition_failed';

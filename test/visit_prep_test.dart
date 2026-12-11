@@ -21,7 +21,8 @@ void main() {
     expect(prep.canDraft, isFalse);
     expect(prep.prompts, isEmpty);
     expect(prep.facts, isEmpty);
-    expect(prepThinMessage, contains('不会编看病的内容'));
+    expect(prepThinMessage, contains('请看病前核对'));
+    expect(prepThinMessage, isNot(contains('不会编看病的内容')));
     expect(prepSectionTitle, isNot(contains('准备清单')));
   });
 
