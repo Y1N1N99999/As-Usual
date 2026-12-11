@@ -147,8 +147,8 @@ class _ClaimPageState extends State<ClaimPage> {
                 CheckboxListTile(
                   value: selected!.contains(d.id),
                   onChanged: (v) => setState(() => v == true ? selected!.add(d.id) : selected!.remove(d.id)),
-                  title: Text('${d.data['title'] ?? d.data['category']}'),
-                  subtitle: Text('${monthDay(d.data['date'])}，${d.data['hospital'] ?? ''}'),
+                  title: Text(reportTitle(d.data)),
+                  subtitle: Text('${monthDay(d.data['date'])}，${reportHospital(d.data)}'),
                   controlAffinity: ListTileControlAffinity.leading,
                 ),
             ]),
@@ -211,19 +211,19 @@ Future<List<File>> buildClaimPdf(RecordStore store, List<Record> docs, String in
       pw.Text('材料：${docs.length} 份'),
       pw.SizedBox(height: 10),
       for (var i = 0; i < docs.length; i++)
-        pw.Text('${i + 1}. ${docs[i].data['title'] ?? docs[i].data['category']}，${docs[i].data['date']}${filesOf(docs[i]).any((f) => f['mime'] == 'application/pdf') ? '（PDF 原件另附）' : ''}'),
+        pw.Text('${i + 1}. ${reportTitle(docs[i].data)}，${docs[i].data['date']}${filesOf(docs[i]).any((f) => f['mime'] == 'application/pdf') ? '（PDF 原件另附）' : ''}'),
       pw.Spacer(),
       pw.Text('本材料仅用于本次理赔，不得用于核保、定价或其他用途。', style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
     ]),
   ));
 
   for (final d in docs) {
-    final title = '${d.data['title'] ?? d.data['category']}  ${d.data['date']}  ${d.data['hospital'] ?? ''}';
+    final title = '${reportTitle(d.data)}  ${d.data['date']}  ${reportHospital(d.data)}';
     final images = <Uint8List>[];
     for (final f in filesOf(d)) {
       final bytes = await store.download(originalsBucket, '${f['path']}');
       if (f['mime'] == 'application/pdf') {
-        final file = File('${dir.path}/${d.data['title'] ?? '原件'}_${d.data['date']}_${extra.length + 1}.pdf');
+        final file = File('${dir.path}/${reportTitle(d.data)}_${d.data['date']}_${extra.length + 1}.pdf');
         await file.writeAsBytes(bytes);
         extra.add(file);
       } else {

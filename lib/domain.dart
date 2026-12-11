@@ -910,3 +910,317 @@ List<MapEntry<String, String>> doctorSummary({
 extension on String {
   String ifEmpty(String other) => isEmpty ? other : this;
 }
+
+// ───────────────────────── 报告名称 ─────────────────────────
+
+/// 就诊页还没填下次看病时的入口。
+/// 「记下下次看病的时间」会被读成「下次再记」，这里直接问是哪一天。
+const nextVisitPrompt = '下次看病是哪一天';
+
+/// 就诊包里同一件事的空状态。
+const nextVisitMissing = '还没写下次看病是哪一天';
+
+/// 对比页标题。全部正常时不叫「异常」；影像页单独叫影像对比。
+String comparePageTitle({required int segment, required int abnormalCount}) {
+  if (segment == 2) return '影像对比';
+  if (segment == 0 && abnormalCount > 0) return '异常指标对比';
+  return '检查对比';
+}
+
+/// 纸质检验单抬头，不是用户能分辨的检查名。
+bool isFormTitle(String title) {
+  final t = title.trim();
+  if (t.isEmpty) return false;
+  if (t.contains('报告单')) return true;
+  if (RegExp(r'检验报告|检查报告|化验报告|诊断报告').hasMatch(t) &&
+      (t.contains('医院') || t.contains('科') || t.runes.length >= 12)) {
+    return true;
+  }
+  if (t.contains('医院') && RegExp(r'检验|检查|化验|报告|实验|临检').hasMatch(t)) {
+    return true;
+  }
+  return false;
+}
+
+/// 从检验单抬头里取出医院名。没有「××医院」就返回空，不猜测。
+String hospitalInTitle(String title) {
+  final m = RegExp(r'([\u4e00-\u9fa5A-Za-z0-9]{2,30}医院)').firstMatch(title);
+  return m?.group(1) ?? '';
+}
+
+/// 日期旁边的医院名。字段空着时，从已保存的检验单全称里取出。
+String reportHospital(Json data) {
+  final saved = '${data['hospital'] ?? ''}'.trim();
+  if (saved.isNotEmpty) return saved;
+  return hospitalInTitle('${data['title'] ?? ''}');
+}
+
+String? _modalityWord(String raw) {
+  final s = raw.toLowerCase();
+  if (s.contains('磁共振') || s.contains('mri')) return '磁共振';
+  if (s.contains('ct')) return 'CT';
+  if (s.contains('彩超') || s.contains('b超') || s.contains('超声')) return '超声';
+  if (s.contains('钼靶')) return '钼靶';
+  if (s.contains('pet')) return 'PET';
+  if (s.contains('x线') ||
+      s.contains('x光') ||
+      s.contains('胸片') ||
+      s.contains('平片')) {
+    return 'X线';
+  }
+  return null;
+}
+
+String _siteWord(String raw) {
+  const sites = [
+    '甲状腺',
+    '胸部',
+    '肺部',
+    '乳腺',
+    '肝脏',
+    '胆囊',
+    '胰腺',
+    '脾脏',
+    '肾脏',
+    '头颅',
+    '颅脑',
+    '颈部',
+    '心脏',
+    '腹部',
+    '盆腔',
+  ];
+  for (final site in sites) {
+    if (raw.contains(site)) return site == '肺部' ? '胸部' : site;
+  }
+  return '';
+}
+
+String _imagingExamName(Json data, String stored) {
+  final savedModality = '${data['modality'] ?? ''}'.trim();
+  final modality = savedModality.isNotEmpty
+      ? savedModality
+      : (_modalityWord(stored) ?? '');
+  final savedSite = '${data['site'] ?? ''}'.trim();
+  final site = savedSite.isNotEmpty ? savedSite : _siteWord(stored);
+  if (site.isNotEmpty && modality.isNotEmpty) {
+    if (site.toLowerCase().contains(modality.toLowerCase())) return site;
+    return '$site$modality';
+  }
+  if (modality.isNotEmpty) return modality;
+  if (site.isNotEmpty) return '$site影像';
+  return '影像';
+}
+
+String? _examFromItems(Json data) {
+  final items = data['items'];
+  if (items is! List) return null;
+  final scores = <String, int>{};
+  for (final raw in items) {
+    if (raw is! Map) continue;
+    final id = canonicalId('${raw['name'] ?? ''}');
+    if (id == null) continue;
+    final group = metricById(id)!.group;
+    scores[group] = (scores[group] ?? 0) + 1;
+  }
+  if (scores.isEmpty) return null;
+  var bestKey = '';
+  var best = 0;
+  for (final e in scores.entries) {
+    if (e.value > best) {
+      best = e.value;
+      bestKey = e.key;
+    }
+  }
+  return best >= 2 ? bestKey : null;
+}
+
+String? _examFromWords(String raw) {
+  if (raw.contains('血液') || raw.contains('血常规') || raw.contains('血细胞')) {
+    return '血常规';
+  }
+  if (raw.contains('尿常规') || raw.contains('尿液')) return '尿常规';
+  if (raw.contains('大便') || raw.contains('粪便')) return '大便常规';
+  if (raw.contains('肝功') || raw.contains('肾功') || raw.contains('生化')) {
+    return '肝肾功能';
+  }
+  if (raw.contains('血糖') || raw.contains('血脂')) return '血糖血脂';
+  if (raw.contains('甲状腺') || raw.contains('甲功')) return '甲状腺功能';
+  if (raw.contains('肿瘤')) return '肿瘤标志物';
+  if (raw.contains('病理')) return '病理';
+  if (raw.contains('出院')) return '出院小结';
+  if (raw.contains('处方') || raw.contains('药单')) return '药单医嘱';
+  if (raw.contains('费用') || raw.contains('发票') || raw.contains('票据')) {
+    return '费用票据';
+  }
+  if (raw.contains('病历')) return '病历';
+  return null;
+}
+
+bool _hospitalOnly(String title) =>
+    RegExp(r'^[\u4e00-\u9fa5A-Za-z0-9]{2,30}医院$').hasMatch(title.trim());
+
+/// 给用户看的检查名。医院检验单全称换成血常规、胸部CT 这种短名。
+/// 用户自己起的短标题保持不变。医院名仍用 [reportHospital]。
+String reportTitle(Json data) {
+  final stored = '${data['title'] ?? ''}'.trim();
+  final category = '${data['category'] ?? ''}'.trim();
+  final keepStored =
+      stored.isNotEmpty && !isFormTitle(stored) && !_hospitalOnly(stored);
+  if (keepStored) return stored;
+  if (category == '影像') return _imagingExamName(data, stored);
+  if (category.isNotEmpty && category != '其他') return category;
+  final inferred = _examFromItems(data) ?? _examFromWords(stored);
+  if (inferred != null && inferred.isNotEmpty) return inferred;
+  if (_modalityWord(stored) != null || _siteWord(stored).isNotEmpty) {
+    return _imagingExamName(data, stored);
+  }
+  if (category.isNotEmpty) return category;
+  if (stored.isNotEmpty && !isFormTitle(stored)) return stored;
+  return '报告';
+}
+
+/// 识别结果写入前调用。不改用户后来手填并保存的标题。
+void normalizeRecognizedReport(Json data) {
+  if ('${data['hospital'] ?? ''}'.trim().isEmpty) {
+    final found = hospitalInTitle('${data['title'] ?? ''}');
+    if (found.isNotEmpty) data['hospital'] = found;
+  }
+  data['title'] = reportTitle(data);
+}
+
+// ───────────────────────── 看病笔记整理 ─────────────────────────
+
+class SpokenSnippet {
+  const SpokenSnippet({
+    required this.index,
+    required this.start,
+    required this.who,
+    required this.text,
+  });
+
+  final int index;
+  final int start;
+  final String who;
+  final String text;
+}
+
+class VisitBrief {
+  const VisitBrief({
+    required this.title,
+    required this.judge,
+    required this.meds,
+    required this.care,
+    required this.doctorQuotes,
+    required this.gap,
+  });
+
+  final String title;
+  final List<String> judge;
+  final List<String> meds;
+  final List<String> care;
+
+  /// 模型没有整理出「医生怎么说」时，按识别出的医生原话列出。不改写。
+  final List<SpokenSnippet> doctorQuotes;
+
+  /// 空字符串表示该有的类别都有内容。否则说明这次没整理出什么。
+  final String gap;
+}
+
+const _genericVisitTitles = {'门诊咨询', '门诊', '门诊复诊', '看病笔记', '就诊', '咨询', '看病'};
+
+List<String> _phraseList(dynamic v) => [
+  for (final e in (v is List ? v : const []))
+    if ('$e'.trim().isNotEmpty) '$e'.trim(),
+];
+
+SpokenSnippet _snippet(List<Json> lines, int index) {
+  final line = lines[index];
+  final who = '${line['who'] ?? '说话人'}'.trim();
+  return SpokenSnippet(
+    index: index,
+    start: (numeric(line['start']) ?? 0).round(),
+    who: who.isEmpty ? '说话人' : who,
+    text: '${line['text'] ?? ''}'.trim(),
+  );
+}
+
+/// 打开笔记时用已保存的原文整理给用户看。不新编医学内容。
+/// 旧笔记里可能还有录音时标过的秒数，这里不读，避免打开失败，也不再展示。
+VisitBrief briefVisit({
+  required String title,
+  required List<Json> lines,
+  required Json sum,
+  required bool hasTodos,
+}) {
+  final judge = _phraseList(sum['judge']);
+  final meds = _phraseList(sum['meds']);
+  final care = _phraseList(sum['care']);
+  final doctorQuotes = <SpokenSnippet>[];
+  if (judge.isEmpty) {
+    for (var i = 0; i < lines.length; i++) {
+      if ('${lines[i]['who'] ?? ''}'.trim() != '医生') continue;
+      final snippet = _snippet(lines, i);
+      if (snippet.text.isEmpty) continue;
+      doctorQuotes.add(snippet);
+    }
+  }
+  final nothing =
+      judge.isEmpty &&
+      meds.isEmpty &&
+      care.isEmpty &&
+      !hasTodos &&
+      doctorQuotes.isEmpty;
+  final stored = title.trim().isEmpty ? '看病笔记' : title.trim();
+  final shown = nothing && _genericVisitTitles.contains(stored)
+      ? '一段对话'
+      : stored;
+  return VisitBrief(
+    title: shown,
+    judge: judge,
+    meds: meds,
+    care: care,
+    doctorQuotes: doctorQuotes,
+    gap: _visitGap(
+      judge: judge.isNotEmpty,
+      meds: meds.isNotEmpty,
+      care: care.isNotEmpty,
+      todos: hasTodos,
+      quotes: doctorQuotes.isNotEmpty,
+    ),
+  );
+}
+
+String _visitGap({
+  required bool judge,
+  required bool meds,
+  required bool care,
+  required bool todos,
+  required bool quotes,
+}) {
+  if (quotes) {
+    return '上面是医生的原话。用药、要注意的事和要做的事，没有从原话里再拆开。';
+  }
+  final missing = [
+    if (!judge) '医生对病情的说明',
+    if (!meds) '用药',
+    if (!care) '要注意的事',
+    if (!todos) '要做的事',
+  ];
+  if (missing.isEmpty) return '';
+  if (missing.length == 4) {
+    return '这次对话里没有医生在说明病情，也没有提到用药、要注意的事或要做的事。';
+  }
+  return '这次没有提到${missing.join('、')}。';
+}
+
+VisitBrief briefOf(Json data) => briefVisit(
+  title: '${data['title'] ?? ''}',
+  lines: [
+    for (final l in (data['lines'] as List? ?? const []))
+      if (l is Map) Map<String, dynamic>.from(l),
+  ],
+  sum: data['sum'] is Map
+      ? Map<String, dynamic>.from(data['sum'] as Map)
+      : <String, dynamic>{},
+  hasTodos: data['todos'] is List && (data['todos'] as List).isNotEmpty,
+);

@@ -12,6 +12,8 @@ import 'docs.dart';
 import 'family.dart';
 import 'domain.dart';
 import 'paper.dart';
+import 'visit_note.dart';
+import 'visit_prep.dart';
 import 'journal.dart';
 import 'notifications.dart';
 import 'plan.dart';
@@ -31,6 +33,12 @@ class _VisitTabState extends State<VisitTab> {
   final med = TextEditingController();
   bool addDoc = false, addQuestion = false, addMed = false;
   PendingAudio? pending;
+  bool drafting = false;
+  String? draftMessage;
+  String? _prepMember;
+  String _prepSignature = '';
+  List<SourcedLine> questionDrafts = [];
+  List<SourcedLine> modelPrompts = [];
 
   @override
   void initState() {
@@ -57,6 +65,76 @@ class _VisitTabState extends State<VisitTab> {
     }
   }
 
+  void _syncPrep(VisitPrep prep) {
+    final id = widget.store.current.id;
+    final signature = prep.materials
+        .map((m) => '${m.kind}\t${m.text}')
+        .join('\n');
+    if (_prepMember == id && _prepSignature == signature) return;
+    final first = _prepMember == null;
+    _prepMember = id;
+    _prepSignature = signature;
+    if (first) return;
+    drafting = false;
+    draftMessage = null;
+    questionDrafts = [];
+    modelPrompts = [];
+  }
+
+  Future<void> _draftQuestions(VisitPrep prep) async {
+    final signature = prep.materials
+        .map((m) => '${m.kind}\t${m.text}')
+        .join('\n');
+    setState(() {
+      drafting = true;
+      draftMessage = null;
+    });
+    try {
+      final response = await widget.store.client.functions.invoke(
+        'visit',
+        body: {
+          'action': 'prepare',
+          'materials': [for (final m in prep.materials) m.toJson()],
+        },
+      );
+      final batch = filterDrafts(response.data, prep.materials);
+      if (!mounted || signature != _prepSignature) return;
+      setState(() {
+        drafting = false;
+        questionDrafts = batch.questions;
+        modelPrompts = batch.prompts;
+        draftMessage = batch.questions.isEmpty ? prepDraftEmpty : null;
+      });
+    } catch (_) {
+      if (!mounted || signature != _prepSignature) return;
+      setState(() {
+        drafting = false;
+        draftMessage = prepDraftFailed;
+      });
+    }
+  }
+
+  Future<void> _addPrepQuestion(String text) async {
+    final t = text.trim();
+    if (t.isEmpty) return;
+    if (widget.store
+        .of('question')
+        .any((q) => '${q.data['text']}'.trim() == t)) {
+      message(context, '这个问题已经在上面了');
+      return;
+    }
+    try {
+      await widget.store.save('question', {
+        'text': t,
+        'done': false,
+        'date': newDay(),
+      });
+      if (mounted) message(context, '已加进想问医生的问题');
+    } catch (e) {
+      if (mounted) message(context, humanError(e));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
@@ -68,6 +146,13 @@ class _VisitTabState extends State<VisitTab> {
     final meds = store.of('med').toList();
     final visits = store.of('visit');
     final canEdit = store.canEdit();
+    final prep = buildVisitPrep(
+      reminders: store.of('reminder'),
+      docs: store.of('doc'),
+      visits: visits,
+      meds: meds,
+    );
+    _syncPrep(prep);
     final when = next == null
         ? null
         : DateTime.tryParse('${next.data['date']}');
@@ -127,7 +212,7 @@ class _VisitTabState extends State<VisitTab> {
                             padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
                             child: next == null
                                 ? const Text(
-                                    '记下下次看病的时间',
+                                    nextVisitPrompt,
                                     style: TextStyle(
                                       fontSize: 20,
                                       fontWeight: FontWeight.w700,
@@ -190,7 +275,7 @@ class _VisitTabState extends State<VisitTab> {
                           _sheetRow(
                             checked: true,
                             title:
-                                '${monthDay(d.data['date'])} ${d.data['title'] ?? d.data['category']}',
+                                '${monthDay(d.data['date'])} ${reportTitle(d.data)}',
                             onOpen: () => openDoc(context, store, d.id),
                             onCheck: canEdit
                                 ? () => run(
@@ -209,7 +294,7 @@ class _VisitTabState extends State<VisitTab> {
                             _sheetRow(
                               checked: false,
                               title:
-                                  '${monthDay(d.data['date'])} ${d.data['title'] ?? d.data['category']}',
+                                  '${monthDay(d.data['date'])} ${reportTitle(d.data)}',
                               onOpen: () => openDoc(context, store, d.id),
                               onCheck: () => run(
                                 () => store.save('doc', {
@@ -305,6 +390,17 @@ class _VisitTabState extends State<VisitTab> {
                               'date': newDay(),
                             }),
                           ),
+                        const Divider(height: 1, color: paperLine),
+                        VisitPrepPanel(
+                          prep: prep,
+                          questionDrafts: questionDrafts,
+                          modelPrompts: modelPrompts,
+                          drafting: drafting,
+                          draftMessage: draftMessage,
+                          canEdit: canEdit,
+                          onDraft: () => _draftQuestions(prep),
+                          onAdd: _addPrepQuestion,
+                        ),
                         const SizedBox(height: 8),
                       ],
                     ),
@@ -361,7 +457,7 @@ class _VisitTabState extends State<VisitTab> {
                           for (final v in visits)
                             ListTile(
                               title: Text(
-                                '${v.data['title'] ?? '看病笔记'}',
+                                briefOf(v.data).title,
                                 style: const TextStyle(
                                   color: paperInk,
                                   fontWeight: FontWeight.w600,
@@ -612,6 +708,13 @@ class _DoctorViewState extends State<DoctorView> {
         .where((q) => q.data['done'] != true)
         .toList();
     final meds = store.of('med').toList();
+    final prep = buildVisitPrep(
+      reminders: store.of('reminder'),
+      docs: store.of('doc'),
+      visits: store.of('visit'),
+      meds: meds,
+      duringVisit: true,
+    );
     final next = nextVisit(store.of('reminder'));
     final pages = <Widget>[
       SingleChildScrollView(
@@ -623,7 +726,7 @@ class _DoctorViewState extends State<DoctorView> {
           ),
           Text(
             next == null
-                ? '还没有记下下次看病的时间'
+                ? nextVisitMissing
                 : '${weekdayLabel(next.data['date'])} ${clockText(next.data['time'])}'
                       .trim(),
             textAlign: TextAlign.center,
@@ -638,7 +741,7 @@ class _DoctorViewState extends State<DoctorView> {
             const Text('还没有放报告', style: TextStyle(color: muted, height: 1.6)),
           for (final d in docs)
             Text(
-              '${monthDay(d.data['date'])}  ${d.data['title'] ?? d.data['category']}',
+              '${monthDay(d.data['date'])}  ${reportTitle(d.data)}',
               style: const TextStyle(fontSize: 18, height: 1.7),
             ),
           const SizedBox(height: 14),
@@ -665,18 +768,22 @@ class _DoctorViewState extends State<DoctorView> {
               '${m.data['text']}',
               style: const TextStyle(fontSize: 18, height: 1.7),
             ),
+          if (prep.prompts.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            PrepPromptLines(prep: prep, prompts: prep.prompts),
+          ],
         ]),
       ),
       for (final d in docs)
         SingleChildScrollView(
           child: paper([
             Text(
-              '${d.data['title'] ?? d.data['category']}',
+              reportTitle(d.data),
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
             ),
             Text(
-              '${weekdayLabel(d.data['date'])}  ${d.data['hospital'] ?? ''}',
+              '${weekdayLabel(d.data['date'])}  ${reportHospital(d.data)}',
               textAlign: TextAlign.center,
               style: const TextStyle(color: muted),
             ),
@@ -818,18 +925,8 @@ void openRecording(
       builder: (s) => SheetFrame(
         title: '看病录音',
         children: [
-          const Text(
-            '录音前，请先问一句医生：\n“我录一下音，回去好记住，可以吗？”',
-            style: TextStyle(fontSize: 18, height: 1.7),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            '接下来会请你允许使用麦克风。录音会转成文字并整理成笔记，原始录音私下留给你，可以以后再听，不会在整理后删除。',
-            style: TextStyle(color: muted, height: 1.6),
-          ),
-          BigButton(
-            '医生同意了，开始录音',
-            onPressed: () {
+          RecordingNotice(
+            onStart: () {
               Navigator.pop(s);
               Navigator.of(context).push(
                 MaterialPageRoute(
@@ -863,7 +960,6 @@ class _RecordingPageState extends State<RecordingPage> {
       : widget.store.current.id;
   final recorder = AudioRecorder();
   final watch = Stopwatch();
-  final marks = <int>[];
   Timer? ticker;
   _Phase phase = _Phase.starting;
   int step = 0;
@@ -884,7 +980,6 @@ class _RecordingPageState extends State<RecordingPage> {
       taskId = resume.taskId;
       visitId = resume.visitId;
       duration = resume.duration;
-      marks.addAll(resume.marks);
       lines = resume.lines;
       WidgetsBinding.instance.addPostFrameCallback((_) => _process());
       return;
@@ -956,6 +1051,12 @@ class _RecordingPageState extends State<RecordingPage> {
     await _process();
   }
 
+  /// 旧的未整理录音里可能还存着标记。新录音不再收集，整理时也不再交给模型。
+  List<int> get _keptMarks => [
+    for (final m in widget.resume?.marks ?? const <int>[])
+      if (m >= 0) m,
+  ];
+
   Map<String, dynamic> _payload({
     required String processing,
     String? title,
@@ -966,7 +1067,7 @@ class _RecordingPageState extends State<RecordingPage> {
     'date': newDay(),
     'title': (title == null || title.isEmpty) ? '看病笔记' : title,
     'dur': duration,
-    'marks': marks,
+    'marks': _keptMarks,
     'lines': spoken ?? lines ?? <Json>[],
     'sum': sum ?? {'judge': <String>[], 'meds': <String>[], 'care': <String>[]},
     'todos': todos ?? <Json>[],
@@ -1002,7 +1103,7 @@ class _RecordingPageState extends State<RecordingPage> {
         localPath: localPath!,
         memberId: memberId,
         duration: duration,
-        marks: List<int>.of(marks),
+        marks: _keptMarks,
         remotePath: remotePath,
         taskId: taskId,
         visitId: visitId,
@@ -1169,33 +1270,12 @@ class _RecordingPageState extends State<RecordingPage> {
               style: big.displayMedium?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
-            Text(
-              marks.isEmpty ? '医生说到重要的地方，点一下“这句重要”' : '已标了 ${marks.length} 处',
-              style: const TextStyle(color: muted, fontSize: 16),
+            const Text(
+              recordingDuringHint,
+              style: TextStyle(color: prepFaint, fontSize: 15, height: 1.5),
             ),
             const SizedBox(height: 24),
-            Row(
-              children: [
-                Expanded(
-                  child: BigButton(
-                    '这句重要',
-                    tone: BigTone.outline,
-                    onPressed: () {
-                      setState(() => marks.add(watch.elapsed.inSeconds));
-                      message(context, '标好了');
-                    },
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: BigButton(
-                    '看完了',
-                    tone: BigTone.danger,
-                    onPressed: _finish,
-                  ),
-                ),
-              ],
-            ),
+            BigButton('看完了', tone: BigTone.danger, onPressed: _finish),
             const SizedBox(height: 12),
             const Text('锁屏后会继续录音。', style: TextStyle(color: muted)),
           ],
@@ -1285,10 +1365,8 @@ class NotePage extends StatelessWidget {
   final String id;
 
   Future<void> addTodo(BuildContext context, Record v, int i) async {
-    final todos = [
-      for (final t in (v.data['todos'] as List? ?? const []))
-        Map<String, dynamic>.from(t as Map),
-    ];
+    final todos = visitTodos(v.data['todos']);
+    if (i < 0 || i >= todos.length) return;
     final t = todos[i];
     final rid = await openPlanEditor(
       context,
@@ -1324,123 +1402,71 @@ class NotePage extends StatelessWidget {
               child: Text('这条笔记已删除', style: TextStyle(color: muted)),
             );
           final sum = Map<String, dynamic>.from(
-            v.data['sum'] as Map? ?? const {},
+            v.data['sum'] is Map ? v.data['sum'] as Map : const {},
           );
-          final todos = [
-            for (final t in (v.data['todos'] as List? ?? const []))
-              Map<String, dynamic>.from(t as Map),
-          ];
+          final todos = visitTodos(v.data['todos']);
           final lines = [
             for (final l in (v.data['lines'] as List? ?? const []))
-              Map<String, dynamic>.from(l as Map),
+              if (l is Map) Map<String, dynamic>.from(l),
           ];
-          final marks = [
-            for (final m in (v.data['marks'] as List? ?? const []))
-              (m as num).toInt(),
-          ];
-          final near = <int>{
-            for (final m in marks)
-              if (lines.isNotEmpty)
-                List.generate(lines.length, (i) => i).reduce(
-                  (a, b) =>
-                      ((numeric(lines[a]['start']) ?? 0) - m).abs() <=
-                          ((numeric(lines[b]['start']) ?? 0) - m).abs()
-                      ? a
-                      : b,
-                ),
-          };
+          final brief = briefVisit(
+            title: '${v.data['title'] ?? ''}',
+            lines: lines,
+            sum: sum,
+            hasTodos: todos.isNotEmpty,
+          );
           final reminders = store.of('reminder');
-          Widget section(String title, List items) => items.isEmpty
-              ? const SizedBox.shrink()
-              : CardBox(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      for (final s in items)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Text(
-                            '$s',
-                            style: const TextStyle(fontSize: 17, height: 1.7),
-                          ),
-                        ),
-                    ],
-                  ),
-                );
+          final layout = layoutVisitNote(
+            brief: brief,
+            todos: todos,
+            reminders: reminders,
+          );
           return ListView(
             padding: const EdgeInsets.fromLTRB(18, 0, 18, 40),
             children: [
-              Text(
-                '${weekdayLabel(v.data['date'])}，录音 ${((numeric(v.data['dur']) ?? 0) / 60).ceil()} 分钟',
-                style: const TextStyle(color: muted),
-              ),
-              Text(
-                '${v.data['title'] ?? '看病笔记'}',
-                style: const TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(14),
-                margin: const EdgeInsets.only(bottom: 14),
-                decoration: BoxDecoration(
-                  color: amberSoft,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Text(
-                  '这是 AI 整理的，可能有错。以医生说的和病历为准。',
-                  style: TextStyle(color: amber),
-                ),
-              ),
-              section('医生怎么说', sum['judge'] as List? ?? const []),
-              section('用药', sum['meds'] as List? ?? const []),
-              section('要注意', sum['care'] as List? ?? const []),
-              if (todos.isNotEmpty) ...[
-                const SectionLabel('要做的事'),
-                Group(
-                  children: [
-                    for (var i = 0; i < todos.length; i++)
-                      Builder(
-                        builder: (c) {
-                          final t = todos[i];
-                          final r = findReminder(t, reminders);
-                          final daily = t['daily'] == true;
-                          return Tile(
-                            title: '${t['text']}',
-                            trailing: daily
-                                ? TextButton(
-                                    onPressed: () =>
-                                        openJournal(context, store),
-                                    child: const Text('去记一笔'),
-                                  )
-                                : r != null
-                                ? const Text(
-                                    '已在日程里',
-                                    style: TextStyle(
-                                      color: teal,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  )
-                                : TextButton(
-                                    onPressed: () => addTodo(context, v, i),
-                                    child: const Text('加进日程'),
-                                  ),
-                          );
-                        },
+              VisitNoteOrganized(
+                layout: layout,
+                meta:
+                    '${weekdayLabel(v.data['date'])}，录音 ${((numeric(v.data['dur']) ?? 0) / 60).ceil()} 分钟',
+                todoAction: (i) {
+                  if (i < 0 || i >= todos.length) return null;
+                  final t = todos[i];
+                  final r = findReminder(t, reminders);
+                  final daily = t['daily'] == true;
+                  if (daily) {
+                    return TextButton(
+                      onPressed: () => openJournal(context, store),
+                      child: const Text('去记一笔'),
+                    );
+                  }
+                  if (r != null) {
+                    return const Padding(
+                      padding: EdgeInsets.only(top: 2, bottom: 6),
+                      child: Text(
+                        '已在日程里',
+                        style: TextStyle(
+                          color: teal,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                  ],
+                    );
+                  }
+                  return TextButton(
+                    onPressed: () => addTodo(context, v, i),
+                    child: const Text('加进日程'),
+                  );
+                },
+              ),
+              if (lines.isNotEmpty ||
+                  '${v.data['audio_path'] ?? ''}'.isNotEmpty ||
+                  '${v.data['audio_local'] ?? ''}'.isNotEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    recordingKeepPrivate,
+                    style: TextStyle(color: muted, fontSize: 13, height: 1.5),
+                  ),
                 ),
-              ],
               if (lines.isNotEmpty)
                 CardBox(
                   padding: EdgeInsets.zero,
@@ -1459,14 +1485,14 @@ class NotePage extends StatelessWidget {
                           margin: const EdgeInsets.only(top: 8),
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: near.contains(i) ? amberSoft : pageBg,
+                            color: pageBg,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${lines[i]['who'] ?? '说话人'} ${mmss(numeric(lines[i]['start']) ?? 0)}${near.contains(i) ? '　你标的重点' : ''}',
+                                '${lines[i]['who'] ?? '说话人'} ${mmss(numeric(lines[i]['start']) ?? 0)}',
                                 style: const TextStyle(
                                   color: muted,
                                   fontSize: 13,
@@ -1521,7 +1547,7 @@ class NotePage extends StatelessWidget {
                             marks: [
                               for (final m
                                   in (v.data['marks'] as List? ?? const []))
-                                (m as num).toInt(),
+                                if (m is num) m.toInt(),
                             ],
                             remotePath: '${v.data['audio_path'] ?? ''}'.isEmpty
                                 ? null

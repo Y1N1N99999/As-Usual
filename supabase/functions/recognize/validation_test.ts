@@ -1,4 +1,4 @@
-import { mergeReports, validateReport } from './validation.ts';
+import { examTitle, hospitalInTitle, isFormTitle, mergeReports, validateReport } from './validation.ts';
 function assert(v: boolean) { if (!v) throw Error('assertion failed'); }
 
 Deno.test('keeps qualified results and drops non-numeric bounds', () => {
@@ -59,4 +59,40 @@ Deno.test('imaging lesions stay apart and centimeters become millimeters', () =>
   assert(r.lesions[0].location === '右肺上叶' && r.lesions[0].terms[0] === '磨玻璃结节');
   assert(r.lesions[1].location === '左肺下叶' && r.lesions[1].size1 === '12');
   assert(r.lesion === '右肺上叶' && r.size1 === '8');
+});
+Deno.test('hospital lab-form titles become a short exam name', () => {
+  const slip = '四川大学华西医院实验医学科临检与血液检验报告单';
+  assert(isFormTitle(slip));
+  assert(!isFormTitle('血常规'));
+  assert(hospitalInTitle(slip) === '四川大学华西医院');
+  const blood = validateReport({
+    category: '血常规',
+    title: slip,
+    hospital: '四川大学华西医院',
+    date: '2026-12-08',
+    items: [{ name: '血红蛋白', value: '141', reference: '115-150' }],
+  }, '2026-12-11');
+  assert(blood.title === '血常规');
+  assert(blood.hospital === '四川大学华西医院');
+  assert(blood.category === '血常规');
+  const imaging = validateReport({
+    category: '影像',
+    title: '四川大学华西医院放射科CT检查报告单',
+    modality: 'CT',
+    site: '胸部',
+  }, '2026-12-11');
+  assert(imaging.title === '胸部CT');
+  assert(imaging.hospital === '四川大学华西医院');
+  const kept = examTitle('妈妈的血常规', '血常规', '', '', []);
+  assert(kept === '妈妈的血常规');
+  const inferred = validateReport({
+    category: '其他',
+    title: slip,
+    items: [
+      { name: '白细胞计数', value: '4.84' },
+      { name: '血红蛋白', value: '141' },
+    ],
+  }, '2026-12-11');
+  assert(inferred.title === '血常规');
+  assert(inferred.hospital === '四川大学华西医院');
 });

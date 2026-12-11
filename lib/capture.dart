@@ -1,10 +1,12 @@
 import 'dart:typed_data';
+
 import 'package:crypto/crypto.dart';
 import 'package:disk_space_plus/disk_space_plus.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
+
 import 'domain.dart';
 import 'pdf_sheets.dart';
 import 'photo_quality.dart';
@@ -478,7 +480,7 @@ class _CapturePageState extends State<CapturePage> {
               for (final d in docs)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text('${d.data['title'] ?? d.data['category']}'),
+                  title: Text(reportTitle(d.data)),
                   subtitle: Text(monthDay(d.data['date'])),
                   trailing: TextButton(
                     onPressed: () async {
@@ -575,8 +577,7 @@ class _CapturePageState extends State<CapturePage> {
     String? warning,
   }) async {
     if ('${draft['date'] ?? ''}'.isEmpty) draft['date'] = newDay();
-    if ('${draft['title'] ?? ''}'.isEmpty)
-      draft['title'] = draft['category'] ?? '其他';
+    normalizeRecognizedReport(draft);
     final files = _files;
     final previews = _previews;
     final hash = _hash();
