@@ -163,12 +163,27 @@ void main() {
           home: Scaffold(
             key: const Key('shot'),
             backgroundColor: Colors.white,
-            body: ReportDeclineSheet(onKeep: _noop, onSkip: _noop),
+            body: ReportDeclineSheet(
+              data: const {
+                'title': '胸部CT',
+                'support': 'unsupported',
+                'category': '其他',
+              },
+              onKeep: _noop,
+              onSkip: _noop,
+            ),
           ),
         ),
       );
-      expect(find.text(unsupportedReportTitle), findsOneWidget);
-      expect(find.text(unsupportedReportBody), findsOneWidget);
+      expect(find.text('胸部CT'), findsOneWidget);
+      expect(
+        find.text(
+          '胸部CT报告我们本着可靠的原则不识别内容，整体作为文档保存，需要时可随时调阅',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(unsupportedReportKinds), findsOneWidget);
+      expect(find.text('这份先不逐项识别'), findsNothing);
       expect(find.text('留下原件'), findsOneWidget);
       await shoot('unsupported-report-declined');
     },

@@ -272,11 +272,27 @@ function shouldDecline(report: Draft, rawCategory: string, rawTitle: string): bo
   return false;
 }
 
-function unsupportedReport(date: string, hospital: string): Draft & { support: 'unsupported' } {
+function genericTitle(title: string): boolean {
+  return title === '报告' || title === '其他' || title === '影像' || title === '检查' || title === '检查报告';
+}
+
+/** 模型写出的报告名。空标题不拿检查方式现编类型；医院单据全称则用已经收短的名称。 */
+function keptDocumentName(rawTitle: string, shortened: string): string {
+  const raw = rawTitle.trim();
+  if (!raw || genericTitle(raw) || hospitalOnly(raw)) return '';
+  if (!isFormTitle(raw)) return raw.slice(0, 40);
+  const short = shortened.trim();
+  if (short && !genericTitle(short) && !isFormTitle(short) && !hospitalOnly(short)) return short.slice(0, 40);
+  return '';
+}
+
+function unsupportedReport(date: string, hospital: string, title = ''): Draft & { support: 'unsupported' } {
+  const name = title.trim();
+  const kept = name && !genericTitle(name) && !isFormTitle(name) && !hospitalOnly(name) ? name.slice(0, 40) : '报告';
   return {
     support: 'unsupported',
     category: '其他',
-    title: '报告',
+    title: kept,
     date,
     hospital,
     items: [],
@@ -303,7 +319,7 @@ function finalizeReport(report: Draft, rawCategory: string, rawTitle: string) {
     return { ...clearNarrative(report), support: 'item_list' as const, category: lab, title: title.slice(0, 40) };
   }
   if (shouldDecline(report, rawCategory, rawTitle)) {
-    return unsupportedReport(report.date, report.hospital);
+    return unsupportedReport(report.date, report.hospital, keptDocumentName(rawTitle, report.title));
   }
   return { ...report, support: 'empty' as const };
 }
@@ -429,6 +445,7 @@ export function mergeReports(parts: Report[]): Report {
     return unsupportedReport(
       parts.map((p) => p.date).find((d) => d) ?? '',
       parts.map((p) => p.hospital).find((h) => h) ?? '',
+      parts.map((p) => p.title).find((t) => t && t !== '报告') ?? '',
     );
   }
   const emptyLab = parts.find((p) => p.support === 'item_list');

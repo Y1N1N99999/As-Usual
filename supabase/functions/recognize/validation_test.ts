@@ -48,8 +48,10 @@ Deno.test('merge keeps later lab pages and drops imaging guesses', () => {
   assert(imaging.support === 'unsupported');
   assert(imaging.items.length === 0 && imaging.findings === '' && imaging.lesions.length === 0);
   assert(imaging.modality === '' && imaging.follow_up === '');
+  assert(imaging.title === '胸部CT');
   const declined = mergeReports([imaging, imaging]);
   assert(declined.support === 'unsupported' && declined.items.length === 0 && declined.findings === '');
+  assert(declined.title === '胸部CT');
 });
 Deno.test('merges pages and keeps the first real category', () => {
   const a = validateReport({ category: '其他', title: '其他', items: [] }, '2026-10-20');
@@ -122,10 +124,32 @@ Deno.test('hospital lab-form titles become a short exam name', () => {
     findings: '右肺上叶结节',
   }, '2026-12-11');
   assert(imaging.support === 'unsupported');
-  assert(imaging.title === '报告');
+  assert(imaging.title === '胸部CT');
   assert(imaging.hospital === '四川大学华西医院');
   assert(imaging.findings === '');
   assert(imaging.items.length === 0);
+  const named = validateReport({
+    category: '影像',
+    title: '头颅CT平扫',
+    findings: '左侧基底节区低密度',
+    lesions: [{ location: '左侧基底节', size1: '12' }],
+  }, '2026-12-11');
+  assert(named.support === 'unsupported');
+  assert(named.title === '头颅CT平扫');
+  assert(named.findings === '' && named.lesions.length === 0 && named.items.length === 0);
+  const already = validateReport({
+    category: '影像',
+    title: '胸部CT报告',
+    findings: '双肺纹理增多',
+  }, '2026-12-11');
+  assert(already.title === '胸部CT报告' && already.findings === '');
+  const unnamed = validateReport({
+    category: '影像',
+    modality: 'CT',
+    site: '胸部',
+    findings: '右肺结节',
+  }, '2026-12-11');
+  assert(unnamed.support === 'unsupported' && unnamed.title === '报告' && unnamed.findings === '');
   const kept = examTitle('妈妈的血常规', '血常规', '', '', []);
   assert(kept === '妈妈的血常规');
   const inferred = validateReport({

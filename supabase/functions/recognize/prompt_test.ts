@@ -13,6 +13,9 @@ Deno.test('prompt transcribes item-list labs and declines every other report', (
   assert(PROMPT.includes('不要猜项目'));
   assert(PROMPT.includes('不写诊断'));
   assert(PROMPT.includes('报告单'));
+  assert(PROMPT.includes('title 仍写这份报告的短名称'));
+  assert(PROMPT.includes('胸部CT'));
+  assert(!PROMPT.includes('不是化验单就写空字符串'));
   assert(!PROMPT.includes('磨玻璃'));
 });
 

@@ -21,8 +21,8 @@ void main() {
     expect(prep.canDraft, isFalse);
     expect(prep.prompts, isEmpty);
     expect(prep.facts, isEmpty);
-    expect(prepThinMessage, contains('请看病前核对'));
-    expect(prepThinMessage, isNot(contains('不会编看病的内容')));
+    expect(prepSectionTitle, '帮我准备这次看病');
+    expect(prepDisclaimer, '只整理已经记下的内容，不做判断。');
     expect(prepSectionTitle, isNot(contains('准备清单')));
   });
 
@@ -347,6 +347,39 @@ void main() {
     expect(batch.prompts.single.text, contains('怎么吃'));
     expect(draftTextAllowed('把剂量改成 2 片可以吗？'), isFalse);
     expect(draftTextAllowed('你可以停药吗？'), isFalse);
+  });
+
+  testWidgets('empty prep no longer shows the thin-record paragraph', (
+    tester,
+  ) async {
+    final prep = buildVisitPrep(
+      reminders: const [],
+      docs: const [],
+      visits: const [],
+      meds: const [],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          backgroundColor: paper,
+          body: VisitPrepPanel(
+            prep: prep,
+            questionDrafts: const [],
+            modelPrompts: const [],
+            drafting: false,
+            draftMessage: null,
+            canEdit: true,
+            onDraft: () {},
+            onAdd: (_) {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text(prepSectionTitle), findsOneWidget);
+    expect(find.text(prepDisclaimer), findsOneWidget);
+    expect(find.textContaining('记下的还不多'), findsNothing);
+    expect(find.textContaining('请看病前核对'), findsNothing);
+    expect(find.text(prepNeedMoreMessage), findsNothing);
   });
 
   testWidgets('prep panel keeps drafts out of the question list until added', (

@@ -626,7 +626,9 @@ class _BatchConfirm extends StatelessWidget {
         )
         .length;
     final title = declined == items.length
-        ? unsupportedReportTitle
+        ? (items.length == 1
+              ? reportTitle(items.first.draft)
+              : '原件可以留下')
         : recognized == 0
         ? '原件可以留下'
         : recognized == items.length
@@ -637,7 +639,7 @@ class _BatchConfirm extends StatelessWidget {
       children: [
         for (final item in items) ...[
           if (item.draft['support'] == 'unsupported')
-            const UnsupportedReportNotice()
+            UnsupportedReportNotice(data: item.draft)
           else ...[
             Text(
               item.recognized
@@ -699,6 +701,7 @@ class _ShootConfirm extends StatelessWidget {
   Widget build(BuildContext context) {
     if (data['support'] == 'unsupported') {
       return ReportDeclineSheet(
+        data: data,
         previews: previews,
         onKeep: () => Navigator.pop(context, 'save'),
         onSkip: () => Navigator.pop(context),
@@ -1350,7 +1353,9 @@ class _MetricPickerState extends State<MetricPicker> {
 
 /// 不是化验单时的说明。原件仍可打开，不展示猜出来的项目。
 class UnsupportedReportNotice extends StatelessWidget {
-  const UnsupportedReportNotice({super.key});
+  const UnsupportedReportNotice({super.key, required this.data});
+
+  final Json data;
 
   @override
   Widget build(BuildContext context) {
@@ -1362,15 +1367,15 @@ class UnsupportedReportNotice extends StatelessWidget {
         color: remindSoft,
         borderRadius: BorderRadius.circular(18),
       ),
-      child: const Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            unsupportedReportBody,
-            style: TextStyle(fontSize: 16, height: 1.5, color: paperInk),
+            unsupportedReportExplanation(data),
+            style: const TextStyle(fontSize: 16, height: 1.5, color: paperInk),
           ),
-          SizedBox(height: 8),
-          Text(
+          const SizedBox(height: 8),
+          const Text(
             unsupportedReportKinds,
             style: TextStyle(fontSize: 14, height: 1.45, color: paperMuted),
           ),
@@ -1384,11 +1389,13 @@ class UnsupportedReportNotice extends StatelessWidget {
 class ReportDeclineSheet extends StatelessWidget {
   const ReportDeclineSheet({
     super.key,
+    required this.data,
     this.previews = const [],
     required this.onKeep,
     required this.onSkip,
   });
 
+  final Json data;
   final List<Uint8List> previews;
   final VoidCallback onKeep;
   final VoidCallback onSkip;
@@ -1396,7 +1403,7 @@ class ReportDeclineSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SheetFrame(
-      title: unsupportedReportTitle,
+      title: reportTitle(data),
       children: [
         if (previews.isNotEmpty)
           SizedBox(
@@ -1426,7 +1433,7 @@ class ReportDeclineSheet extends StatelessWidget {
             ),
           ),
         const SizedBox(height: 12),
-        const UnsupportedReportNotice(),
+        UnsupportedReportNotice(data: data),
         BigButton('留下原件', onPressed: onKeep),
         TextButton(
           onPressed: onSkip,
@@ -1688,7 +1695,7 @@ class DocPage extends StatelessWidget {
               if (filesOf(d).isNotEmpty)
                 OriginalEntry(store: store, files: filesOf(d)),
               if (d.data['support'] == 'unsupported')
-                const UnsupportedReportNotice()
+                UnsupportedReportNotice(data: d.data)
               else if (_nothingRecognized(d) && filesOf(d).isNotEmpty)
                 const Padding(
                   padding: EdgeInsets.only(bottom: 8),
@@ -2107,7 +2114,7 @@ Future<void> rerecognizeDoc(
       message(
         context,
         data['support'] == 'unsupported'
-            ? unsupportedReportBody
+            ? unsupportedReportExplanation(data)
             : result.notes.isEmpty
             ? '重新识别好了'
             : result.notes.join('\n'),

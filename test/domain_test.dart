@@ -480,11 +480,68 @@ void main() {
       expect(imaging['findings'], '');
       expect(imaging['lesions'], isEmpty);
       expect(imaging['modality'], '');
-      expect(imaging['title'], '报告');
+      expect(imaging['title'], '胸部CT');
       expect(imaging['hospital'], '四川大学华西医院');
       expect(imaging['category'], '其他');
       expect(recognizedDetailLines(imaging), isEmpty);
       expect(recognizedHeadline(imaging), isNull);
+      expect(
+        unsupportedReportExplanation(imaging),
+        '胸部CT报告我们本着可靠的原则不识别内容，整体作为文档保存，需要时可随时调阅',
+      );
+      expect(
+        unsupportedReportKinds,
+        '能逐项识别的是便于对比且有确切指标的检测项',
+      );
+
+      final named = {
+        'category': '影像',
+        'title': '头颅CT平扫',
+        'findings': '左侧基底节区低密度',
+        'lesions': [
+          {'location': '左侧基底节', 'size1': '12'},
+        ],
+      };
+      normalizeRecognizedReport(named);
+      expect(named['support'], 'unsupported');
+      expect(named['title'], '头颅CT平扫');
+      expect(named['findings'], '');
+      expect(named['lesions'], isEmpty);
+      expect(named['items'], isEmpty);
+      expect(
+        unsupportedReportExplanation(named),
+        '头颅CT平扫报告我们本着可靠的原则不识别内容，整体作为文档保存，需要时可随时调阅',
+      );
+
+      final already = <String, dynamic>{
+        'category': '影像',
+        'title': '胸部CT报告',
+        'findings': '双肺纹理增多',
+      };
+      normalizeRecognizedReport(already);
+      expect(already['title'], '胸部CT报告');
+      expect(already['findings'], '');
+      expect(
+        unsupportedReportLead('胸部CT报告'),
+        '胸部CT报告',
+      );
+      expect(unsupportedReportExplanation(already), contains('胸部CT报告我们本着'));
+      expect(unsupportedReportExplanation(already), isNot(contains('报告报告')));
+
+      final unnamed = <String, dynamic>{
+        'category': '影像',
+        'modality': 'CT',
+        'site': '胸部',
+        'findings': '右肺结节',
+      };
+      normalizeRecognizedReport(unnamed);
+      expect(unnamed['title'], '报告');
+      expect(unnamed['findings'], '');
+      expect(unnamed['modality'], '');
+      expect(
+        unsupportedReportExplanation(unnamed),
+        '这份报告我们本着可靠的原则不识别内容，整体作为文档保存，需要时可随时调阅',
+      );
 
       final bill = {
         'category': '费用票据',

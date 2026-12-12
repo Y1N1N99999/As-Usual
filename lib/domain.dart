@@ -1448,11 +1448,45 @@ String reportTitle(Json data) {
   return '报告';
 }
 
-/// 一份一项一项带结果的化验单没被逐项识别时，给用户看的说明。
-const unsupportedReportTitle = '这份先不逐项识别';
-const unsupportedReportBody =
-    '这份不是一项一项带结果的化验单，所以没有逐项识别，也不会把猜到的内容写进来。原件留着，随时可以打开看。';
-const unsupportedReportKinds = '能逐项识别的是血常规、尿常规、大便常规，还有肝肾功能、血糖血脂、甲状腺功能和肿瘤标志物。';
+/// 空的、笼统的、或只剩医院名的标题，不算模型认出了这份报告的名称。
+const _genericReportNames = {'报告', '其他', '影像', '检查', '检查报告'};
+
+bool isSpecificReportName(String name) {
+  final t = name.trim();
+  if (t.isEmpty || _genericReportNames.contains(t) || _hospitalOnly(t)) {
+    return false;
+  }
+  if (isFormTitle(t)) return false;
+  return true;
+}
+
+/// 不是化验单时留下的名称。短名称原样保留；医院单据全称收成短名。
+/// 标题是空的时候，不根据检查方式现编一个类型。
+String keptUnsupportedTitle(Json data) {
+  final stored = '${data['title'] ?? ''}'.trim();
+  if (isSpecificReportName(stored)) return stored;
+  if (stored.isEmpty ||
+      _genericReportNames.contains(stored) ||
+      _hospitalOnly(stored)) {
+    return '报告';
+  }
+  final short = reportTitle(data);
+  if (isSpecificReportName(short)) return short;
+  return '报告';
+}
+
+/// 说明句开头。名称已经带「报告」就不再加一遍；没有名称时用「这份」，不另编检查类型。
+String unsupportedReportLead(String name) {
+  final trimmed = name.trim();
+  if (!isSpecificReportName(trimmed)) return '这份报告';
+  if (trimmed.contains('报告')) return trimmed;
+  return '$trimmed报告';
+}
+
+String unsupportedReportExplanation(Json data) =>
+    '${unsupportedReportLead(reportTitle(data))}我们本着可靠的原则不识别内容，整体作为文档保存，需要时可随时调阅';
+
+const unsupportedReportKinds = '能逐项识别的是便于对比且有确切指标的检测项';
 
 const nonLabCategories = ['影像', '病理', '病历', '出院小结', '药单医嘱', '费用票据'];
 
@@ -1592,15 +1626,16 @@ void _clearNarrative(Json data) {
 }
 
 void _markUnsupported(Json data) {
+  final title = keptUnsupportedTitle(data);
   data['support'] = 'unsupported';
   data['items'] = <Json>[];
   _clearNarrative(data);
   data['category'] = '其他';
-  data['title'] = '报告';
+  data['title'] = title;
 }
 
 /// 识别结果写入前调用。不改用户后来手填并保存的标题。
-/// 不是化验单时丢掉项目、所见和病灶，避免把没注意到的猜测留下来。
+/// 不是化验单时丢掉项目、所见和病灶，只留下报告名称。
 void normalizeRecognizedReport(Json data) {
   if ('${data['hospital'] ?? ''}'.trim().isEmpty) {
     final found = hospitalInTitle('${data['title'] ?? ''}');

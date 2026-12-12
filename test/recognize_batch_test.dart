@@ -44,6 +44,7 @@ void main() {
     expect(saved[1]['category'], '尿常规');
     expect((saved[1]['items'] as List).length, 2);
     expect(saved[2]['support'], 'unsupported');
+    expect(saved[2]['title'], '甲状腺超声');
     expect(saved[2]['findings'], '');
     expect(saved[2]['items'], isEmpty);
     expect(recognizedDetailLines(saved[2]), isEmpty);
@@ -120,6 +121,7 @@ void main() {
     expect(saved[1]['items'], hasLength(1));
     expect((saved[1]['items'] as List).single['name'], '谷丙转氨酶');
     expect(saved[2]['support'], 'unsupported');
+    expect(saved[2]['title'], '甲状腺超声');
     expect(saved[2]['findings'], '');
     expect(recognizedDetailLines(saved[2]), isEmpty);
   });
