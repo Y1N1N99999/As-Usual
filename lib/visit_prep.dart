@@ -17,15 +17,9 @@ const prepDraftHold = '这些还没写进上面的问题。你点了才会加上
 const prepDraftEmpty = '这些材料还不够起草问题。上面是已经记下的，你可以自己写进想问的。';
 const prepDraftFailed = '这次没能起草问题。上面仍是已经记下的内容。';
 
-const recordingNoticeLead = '这段录音是给你自己回去回忆的。';
-const recordingNoticeBody =
-    '录音前可以先跟医生说一声。录别人说的话，有的情况下需要对方同意。请不要把医生或其他人的录音、转写公开或发到网上，除非对方允许。如常没有替任何人取得同意。';
-const recordingNoticeDetail =
-    '接下来会请你允许使用麦克风。录音会转成文字并整理成笔记，原始录音私下留给你，可以以后再听，不会在整理后删除。';
+const recordingBeforeStart = '录音之前请获得医生的许可';
 const recordingStartLabel = '开始录音';
 const recordingDuringHint = '这段只给你自己回听。';
-const recordingKeepPrivate =
-    '转写和录音只留在这个账号里。邀请的家人若能看这篇笔记，也只能在 App 里看。不要在未经允许时，把医生或其他人的话公开或发到网上。';
 
 const _maxQuestions = 3;
 const _maxPrompts = 2;
@@ -187,9 +181,12 @@ VisitPrep buildVisitPrep({
   final noteLine = note == null ? null : _noteLine(note, reminders);
   if (note != null && noteLine != null) {
     final id = nid();
-    final title = '${note.data['title'] ?? ''}'.trim();
-    final label =
-        '${monthDay(note.data['date'])} 看病笔记${title.isEmpty || title == '看病笔记' ? '' : '「$title」'}';
+    final storedTitle = '${note.data['title'] ?? ''}'.trim();
+    final shownTitle = briefOf(note.data).title;
+    final replaced = shownTitle != (storedTitle.isEmpty ? '看病笔记' : storedTitle);
+    final label = replaced
+        ? shownTitle
+        : '${monthDay(note.data['date'])} 看病笔记${storedTitle.isEmpty || storedTitle == '看病笔记' ? '' : '「$storedTitle」'}';
     materials.add(
       PrepMaterial(id: id, kind: 'note', label: label, text: noteLine),
     );
@@ -568,18 +565,8 @@ class RecordingNotice extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(
-          recordingNoticeLead,
+          recordingBeforeStart,
           style: TextStyle(fontSize: 18, height: 1.7),
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          recordingNoticeBody,
-          style: TextStyle(color: muted, height: 1.6),
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          recordingNoticeDetail,
-          style: TextStyle(color: muted, height: 1.6),
         ),
         BigButton(recordingStartLabel, onPressed: onStart),
       ],

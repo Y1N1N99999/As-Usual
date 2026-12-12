@@ -574,7 +574,9 @@ void main() {
       },
     };
     final casual = briefOf(stored);
-    expect(casual.title, '一段对话');
+    expect(casual.title, visitEmptyGist);
+    expect(casual.title, isNot(contains(visitDialogueTitle)));
+    expect(casual.title, isNot(contains('诊断')));
     expect(casual.judge, isEmpty);
     expect(casual.doctorQuotes, isEmpty);
     expect(casual.gap, contains('没有医生在说明病情'));
@@ -612,6 +614,32 @@ void main() {
     expect(quotes.doctorQuotes.single.text, '血常规比上次好。');
     expect(quotes.gap, contains('医生的原话'));
     expect(quotes.title, '呼吸内科复诊');
+
+    final dated = Map<String, dynamic>.from(stored);
+    dated['date'] = '2026-12-11';
+    dated['title'] = visitDialogueTitle;
+    final shown = briefOf(dated);
+    expect(shown.title, '12月11日 $visitEmptyGist');
+    expect(shown.title, isNot(contains('血常规')));
+    expect(shown.gap, contains('没有医生在说明病情'));
+
+    final discussed = briefVisit(
+      title: visitDialogueTitle,
+      date: '2026-12-11',
+      lines: const [],
+      sum: {
+        'judge': ['血常规比上次好'],
+        'meds': ['这个药继续吃'],
+        'care': [],
+      },
+      hasTodos: false,
+      todoTexts: const ['两周后来复查'],
+    );
+    expect(
+      discussed.title,
+      '12月11日 血常规比上次好，这个药继续吃，两周后来复查',
+    );
+    expect(discussed.title, isNot(contains(visitDialogueTitle)));
   });
 
   test('schedule types fold follow-up and blood draw into 检查', () {
