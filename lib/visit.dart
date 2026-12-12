@@ -340,9 +340,6 @@ class _VisitTabState extends State<VisitTab> {
                           _sheetRow(
                             checked: q.data['done'] == true,
                             title: '${q.data['text']}',
-                            onOpen: canEdit
-                                ? () => run(() => store.delete(q))
-                                : null,
                             onCheck: canEdit
                                 ? () => run(
                                     () => store.save('question', {
@@ -361,6 +358,7 @@ class _VisitTabState extends State<VisitTab> {
                               'done': false,
                               'date': newDay(),
                             }),
+                            () => addQuestion = false,
                           ),
                         const Divider(height: 1, color: paperLine),
                         _sheetHead(
@@ -382,16 +380,6 @@ class _VisitTabState extends State<VisitTab> {
                             _sheetRow(
                               checked: true,
                               title: medicine.text,
-                              onOpen: canEdit
-                                  ? () => run(
-                                      () => store.delete(medicine.manual!),
-                                    )
-                                  : null,
-                              onCheck: canEdit
-                                  ? () => run(
-                                      () => store.delete(medicine.manual!),
-                                    )
-                                  : null,
                             )
                           else
                             _sheetRow(
@@ -420,6 +408,7 @@ class _VisitTabState extends State<VisitTab> {
                               'text': med.text.trim(),
                               'date': newDay(),
                             }),
+                            () => addMed = false,
                           ),
                         const Divider(height: 1, color: paperLine),
                         VisitPrepPanel(
@@ -656,6 +645,7 @@ class _VisitTabState extends State<VisitTab> {
     TextEditingController c,
     String hint,
     Future<String> Function() save,
+    VoidCallback close,
   ) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
     child: Row(
@@ -677,6 +667,7 @@ class _VisitTabState extends State<VisitTab> {
             await run(() async {
               await save();
               c.clear();
+              if (mounted) setState(close);
             });
           },
           child: const Text('记下'),

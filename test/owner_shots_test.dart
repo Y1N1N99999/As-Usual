@@ -92,6 +92,83 @@ class _ShotStore extends RecordStore {
   Future<void> refreshStatus() async {}
 }
 
+class _MemoryStore extends _ShotStore {
+  _MemoryStore(super.client);
+
+  var saves = 0;
+  var deletes = 0;
+
+  @override
+  Future<String> save(
+    String kind,
+    Map<String, dynamic> data, {
+    Record? old,
+    String? memberId,
+    String? id,
+  }) async {
+    saves++;
+    final recordId = id ?? old?.id ?? 'saved-$saves';
+    if (old == null) {
+      records = [
+        ...records,
+        Record(
+          recordId,
+          kind,
+          Map<String, dynamic>.from(data),
+          1,
+          memberId ?? current.id,
+        ),
+      ];
+    } else {
+      records = [
+        for (final item in records)
+          if (item.id == old.id)
+            Record(
+              old.id,
+              old.kind,
+              Map<String, dynamic>.from(data),
+              old.revision + 1,
+              old.memberId,
+            )
+          else
+            item,
+      ];
+    }
+    notifyListeners();
+    return recordId;
+  }
+
+  @override
+  Future<void> delete(Record r) async {
+    deletes++;
+    records = records.where((item) => item.id != r.id).toList();
+    notifyListeners();
+  }
+}
+
+Future<_MemoryStore> _memoryStore(WidgetTester tester) async {
+  final client = SupabaseClient(
+    'https://example.supabase.co',
+    'public-anon-key',
+  );
+  client.auth.stopAutoRefresh();
+  final store = _MemoryStore(client);
+  store.members = [Member('m1', 'user-1', '我', '本人', memberColors.first, true)];
+  store.currentId = 'm1';
+  store.selfId = 'm1';
+  store.loading = false;
+  await tester.pump(Duration.zero);
+  client.auth.stopAutoRefresh();
+  return store;
+}
+
+Finder _sectionAdd(String title) {
+  final row = find
+      .ancestor(of: find.text(title), matching: find.byType(Row))
+      .first;
+  return find.descendant(of: row, matching: find.text('+ 添加'));
+}
+
 Future<_ShotStore> _store(WidgetTester tester, List<Record> records) async {
   final client = SupabaseClient(
     'https://example.supabase.co',
@@ -337,5 +414,77 @@ void main() {
     expect(find.textContaining('敬赠'), findsNothing);
     expect(find.textContaining('谨以此'), findsNothing);
     await _shoot(tester, '/opt/cursor/artifacts/gift-card-preview.png');
+  });
+
+  testWidgets('visit inputs collapse after save and taps keep the item', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = await _memoryStore(tester);
+    await tester.pumpWidget(_app(VisitTab(store: store), fontFamily: 'ShotCJK'));
+    await tester.pump();
+
+    expect(find.text('例如：降压药，每天早上一次'), findsNothing);
+    expect(find.text('想到什么写什么'), findsNothing);
+
+    await tester.ensureVisible(_sectionAdd('现在吃的药'));
+    await tester.tap(_sectionAdd('现在吃的药'));
+    await tester.pump();
+    expect(find.text('例如：降压药，每天早上一次'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '优甲乐半片每天');
+    await tester.tap(find.text('记下'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('优甲乐半片每天'), findsOneWidget);
+    expect(find.text('例如：降压药，每天早上一次'), findsNothing);
+    expect(find.text('还没有记'), findsNothing);
+    expect(store.deletes, 0);
+    await tester.ensureVisible(find.text('优甲乐半片每天'));
+    await tester.pump();
+    await _shoot(tester, '/opt/cursor/artifacts/visit-med-saved.png');
+
+    await tester.tap(find.text('优甲乐半片每天'));
+    await tester.pump();
+    expect(find.text('优甲乐半片每天'), findsOneWidget);
+    expect(store.deletes, 0);
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pump();
+    expect(find.text('优甲乐半片每天'), findsOneWidget);
+    expect(find.text('还没有记'), findsNothing);
+    expect(store.deletes, 0);
+    await tester.ensureVisible(find.text('优甲乐半片每天'));
+    await tester.pump();
+    await _shoot(tester, '/opt/cursor/artifacts/visit-med-after-tap.png');
+
+    await tester.tap(_sectionAdd('现在吃的药'));
+    await tester.pump();
+    expect(find.text('例如：降压药，每天早上一次'), findsOneWidget);
+
+    await tester.ensureVisible(_sectionAdd('想问医生的问题'));
+    await tester.tap(_sectionAdd('想问医生的问题'));
+    await tester.pump();
+    expect(find.text('想到什么写什么'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, '这个药还要吃吗');
+    await tester.tap(find.text('记下').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('这个药还要吃吗'), findsOneWidget);
+    expect(find.text('想到什么写什么'), findsNothing);
+
+    await tester.ensureVisible(find.text('这个药还要吃吗'));
+    await tester.tap(find.text('这个药还要吃吗'));
+    await tester.pump();
+    expect(find.text('这个药还要吃吗'), findsOneWidget);
+    expect(store.deletes, 0);
+
+    final question = tester.getTopLeft(find.text('这个药还要吃吗'));
+    await tester.tapAt(question + const Offset(-30, 10));
+    await tester.pump();
+    expect(find.text('这个药还要吃吗'), findsOneWidget);
+    expect(store.deletes, 0);
+    expect(store.byId('saved-2')?.data['done'], true);
   });
 }
