@@ -645,22 +645,16 @@ String medicineLine(String name, {String dose = '', int? perDay}) {
   return parts.join('，');
 }
 
-bool _activeMedSchedule(Record reminder, String today) {
+/// 没删掉、也没勾成做完的用药都还在吃。开始那天过了也不拿掉，日程不会自己往后滚。
+bool _activeMedSchedule(Record reminder) {
   if (reminder.kind != 'reminder' || isDone(reminder)) return false;
-  if (scheduleTypeOf(reminder.data['type']) != '用药') return false;
-  final away = dayDiff(today, '${reminder.data['date']}');
-  return away != null && away >= 0;
+  return scheduleTypeOf(reminder.data['type']) == '用药';
 }
 
 /// 还在用的用药日程，按药名收成就诊页的一行。
 /// 同一天多个时间点的片数相加；重复的每一天不累加。各天不一致时不编一个每天片数。
-List<VisitMedicine> scheduledVisitMedicines(
-  List<Record> reminders, {
-  String? today,
-}) {
-  final dayText = today ?? newDay();
-  final active = reminders.where((r) => _activeMedSchedule(r, dayText)).toList()
-    ..sort(byDateTime);
+List<VisitMedicine> scheduledVisitMedicines(List<Record> reminders) {
+  final active = reminders.where(_activeMedSchedule).toList()..sort(byDateTime);
   final byDate = <String, List<MedDose>>{};
   final reminderFor = <String, Record>{};
   final nameOrder = <String>[];
@@ -727,9 +721,8 @@ bool manualRepeatsScheduledMed(String manual, String name) {
 List<VisitMedicine> visitMedicines({
   required List<Record> reminders,
   required List<Record> meds,
-  String? today,
 }) {
-  final scheduled = scheduledVisitMedicines(reminders, today: today);
+  final scheduled = scheduledVisitMedicines(reminders);
   final names = [for (final item in scheduled) _medicineName(item)];
   return [
     ...scheduled,
