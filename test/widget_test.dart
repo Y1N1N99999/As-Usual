@@ -140,14 +140,15 @@ void main() {
       ),
     ));
     expect(find.text('送给谁'), findsOneWidget);
-    expect(find.text('谨以此，敬赠你'), findsOneWidget);
+    expect(find.text('这份心意送给你'), findsOneWidget);
     expect(find.text('早日康复，有我在。'), findsWidgets);
     expect(find.text('如常家庭版，一年'), findsOneWidget);
     expect(find.textContaining('人已领取'), findsNothing);
-    expect(find.textContaining('送给你'), findsNothing);
+    expect(find.textContaining('敬赠'), findsNothing);
+    expect(find.textContaining('谨以此'), findsNothing);
     await tester.enterText(find.byType(TextField).first, '王阿姨');
     await tester.pump();
-    expect(find.text('谨以此，敬赠王阿姨'), findsOneWidget);
+    expect(find.text('王阿姨，这份心意送给你'), findsOneWidget);
     expect(find.text('送给王阿姨'), findsNothing);
     await tester.tap(find.text('支付宝 ¥98'));
     await tester.pump();

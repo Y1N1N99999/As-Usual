@@ -878,13 +878,14 @@ int get yearlySavingsYuan => monthlyYuan * 12 - yearlyYuan;
 
 String yearlySavingsLine() => '比按月付一年省 ¥$yearlySavingsYuan';
 
-/// 礼品卡上写给收礼人的一行。称呼空着时用「你」。
+/// 礼品卡上写给收礼人的一行。有名字时是「名字，这份心意送给你」，名字空着时是「这份心意送给你」。
 String giftCardDedication(String to) {
-  final who = to.trim().isEmpty ? '你' : to.trim();
-  return '谨以此，敬赠$who';
+  final who = to.trim();
+  if (who.isEmpty) return '这份心意送给你';
+  return '$who，这份心意送给你';
 }
 
-/// 礼品卡分享文案。称呼空着时用「你」。
+/// 礼品卡分享文案。第一行用 [giftCardDedication]。
 String giftCardShareText({
   required String to,
   required String message,
