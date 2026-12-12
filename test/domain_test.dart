@@ -274,13 +274,16 @@ void main() {
     expect(big, contains('20'));
     expect(yearlySavingsYuan, 46);
     expect(yearlySavingsLine(), '比按月付一年省 ¥46');
+    expect(giftCardDedication('沐宝'), '谨以此，敬赠沐宝');
+    expect(giftCardDedication('  '), '谨以此，敬赠你');
     expect(
       giftCardShareText(to: '王阿姨', message: '早日康复，有我在。', code: 'AB12'),
-      '送给王阿姨\n早日康复，有我在。\n如常家庭版，一年。下载 App 后，在“设置 → 家庭版 → 我有兑换码”里输入：AB12',
+      '谨以此，敬赠王阿姨\n早日康复，有我在。\n如常家庭版，一年。下载 App 后，在“设置 → 家庭版 → 兑换码”里输入：AB12',
     );
+    expect(giftCardShareText(to: '沐宝', message: '如鱼得水', code: 'AB12'), isNot(contains('送给')));
     expect(
       giftCardShareText(to: '  ', message: '', code: 'X'),
-      contains('送给你\n如常家庭版'),
+      '谨以此，敬赠你\n如常家庭版，一年。下载 App 后，在“设置 → 家庭版 → 兑换码”里输入：X',
     );
   });
 

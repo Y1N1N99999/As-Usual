@@ -1047,7 +1047,7 @@ function pPro(){
  <h4 class="mh">免费版就能用</h4><section class="card para"><p>拍报告和识别（每月 30 份）、记点什么、日程提醒、化验对比、给医生看、准备清单、导出和删除资料。</p></section>
  <h4 class="mh">价格</h4><section class="card">${priceBox()}${pro?'':`<button class="btn" onclick="goPro()">开通家庭版</button>`}</section>
  <h4 class="mh">送给家人一份</h4><section class="card"><p style="line-height:1.7">家人或朋友生病了，可以送 Ta 一年家庭版。Ta 打开就能用，你也可以一起帮忙管。</p><button class="btn sec" onclick="giftCard()">送一份礼品卡（¥98 一年）</button></section>
- <h4 class="mh">保险公司的客户</h4><section class="card para"><p>如果你的保险公司和我们合作，可以免费用家庭版。保险公司只为这项服务付钱，拿不到你的任何资料。</p><button class="btn line" onclick="toast('原型演示：输入保险公司给的兑换码即可开通')">我有兑换码</button></section>
+ <button class="btn line" onclick="toast('原型演示：输入兑换码即可开通')">兑换码</button>
  <label class="switch"><span>体验免费版（原型演示）<br><span class="muted sm">看看免费版的限制是什么样</span></span><input type="checkbox" ${pro?'':'checked'} onchange="S.set.plan=this.checked?'free':'family';if(!this.checked)S.set.until=addDays(TODAY,300);save();render()"></label>`;
 }
 function giftCard(){
@@ -1058,7 +1058,7 @@ function giftCard(){
 }
 function makeGift(){
  const to=$('#gTo').value.trim()||'你';const msg=$('#gMsg').value.trim();
- $('#gOut').innerHTML=`<div class="gift">${rainbow()}<p class="gt">送给${esc(to)}</p><p class="gm">${esc(msg)}</p><p class="gs">如常家庭版，一年</p></div><button class="btn sec" onclick="toast('原型演示：正式版会发到微信，Ta 点开就能领取')">发微信给 Ta</button>`;
+ $('#gOut').innerHTML=`<div class="gift">${rainbow()}<p class="gt">谨以此，敬赠${esc(to)}</p><p class="gm">${esc(msg)}</p><p class="gs">如常家庭版，一年</p></div><button class="btn sec" onclick="toast('原型演示：正式版会发到微信，Ta 点开就能领取')">发微信给 Ta</button>`;
 }
 
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet();if(!ui.rec)closeLayer()}});

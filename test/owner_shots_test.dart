@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:as_usual/docs.dart';
 import 'package:as_usual/domain.dart';
+import 'package:as_usual/pro.dart';
 import 'package:as_usual/schedule_form.dart';
 import 'package:as_usual/store.dart';
 import 'package:as_usual/today.dart';
@@ -57,6 +58,7 @@ Future<void> _loadFonts() async {
 Future<void> _shoot(WidgetTester tester, String path) async {
   FocusManager.instance.primaryFocus?.unfocus();
   await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
   final boundary = tester.renderObject<RenderRepaintBoundary>(
     find.byKey(const Key('shot')),
   );
@@ -85,6 +87,9 @@ class _ShotStore extends RecordStore {
 
   @override
   String get uid => 'user-1';
+
+  @override
+  Future<void> refreshStatus() async {}
 }
 
 Future<_ShotStore> _store(WidgetTester tester, List<Record> records) async {
@@ -105,14 +110,14 @@ Future<_ShotStore> _store(WidgetTester tester, List<Record> records) async {
   return store;
 }
 
-Widget _app(Widget home) {
+Widget _app(Widget home, {String fontFamily = 'ShotLatin'}) {
   return MaterialApp(
     debugShowCheckedModeBanner: false,
     locale: const Locale('zh', 'CN'),
     theme: ThemeData(
       useMaterial3: true,
-      fontFamily: 'ShotLatin',
-      fontFamilyFallback: const ['ShotCJK'],
+      fontFamily: fontFamily,
+      fontFamilyFallback: const ['ShotCJK', 'ShotLatin'],
       scaffoldBackgroundColor: pageBg,
       colorScheme: ColorScheme.fromSeed(
         seedColor: teal,
@@ -265,5 +270,58 @@ void main() {
     await tester.ensureVisible(find.text('现在吃的药'));
     await tester.pump();
     await _shoot(tester, '/opt/cursor/artifacts/visit-current-meds.png');
+  });
+
+  testWidgets('family plan has one redeem entry and no insurer copy', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = await _store(tester, const []);
+    await tester.pumpWidget(_app(FamilyPlanPage(store: store)));
+    await tester.pump();
+    expect(find.text('保险公司的客户'), findsNothing);
+    expect(find.textContaining('如果你的保险公司'), findsNothing);
+    expect(find.text('我有兑换码'), findsNothing);
+    await tester.scrollUntilVisible(find.text('兑换码'), 200);
+    expect(find.text('兑换码'), findsOneWidget);
+    await tester.ensureVisible(find.text('兑换码'));
+    await tester.pump();
+    await _shoot(tester, '/opt/cursor/artifacts/family-plan-redeem.png');
+    await tester.tap(find.text('兑换码'));
+    await tester.pumpAndSettle();
+    expect(find.text('输入兑换码'), findsOneWidget);
+    expect(find.text('兑换'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('gift card preview addresses the recipient formally', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      _app(
+        GiftCardSheet(
+          wechatEnabled: false,
+          onPay: (to, message, provider) async {},
+        ),
+        fontFamily: 'ShotCJK',
+      ),
+    );
+    await tester.pump();
+    await tester.enterText(find.byType(TextField).at(0), '沐宝');
+    await tester.enterText(find.byType(TextField).at(1), '如鱼得水');
+    await tester.pump();
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText).at(0)).controller.text,
+      '沐宝',
+    );
+    expect(find.text('谨以此，敬赠沐宝'), findsOneWidget);
+    expect(find.text('如鱼得水'), findsWidgets);
+    expect(find.text('如常家庭版，一年'), findsOneWidget);
+    expect(find.text('送给沐宝'), findsNothing);
+    expect(find.textContaining('送给'), findsOneWidget);
+    await _shoot(tester, '/opt/cursor/artifacts/gift-card-preview.png');
   });
 }

@@ -10,7 +10,7 @@ import 'store.dart';
 import 'ui_common.dart';
 
 // 苹果手机：按苹果规定只能用苹果内购（自动续订）；安卓：支付宝、微信支付（一次买一个月或一年）。
-// 兑换码：保险公司客户和礼品卡用。苹果审核不允许 App 内用自有兑换码解锁功能，所以默认只在安卓里显示兑换入口。
+// 兑换码。苹果审核不允许 App 内用自有兑换码解锁功能，所以默认只在安卓里显示兑换入口。
 const appleMonth = String.fromEnvironment('APPLE_PRODUCT_MONTH', defaultValue: 'family.monthly');
 const appleYear = String.fromEnvironment('APPLE_PRODUCT_YEAR', defaultValue: 'family.yearly');
 const wechatAppId = String.fromEnvironment('WECHAT_APP_ID');
@@ -199,7 +199,7 @@ class _FamilyPlanPageState extends State<FamilyPlanPage> {
                 builder: (c) => SheetFrame(title: '礼品卡已生成', children: [
                   GiftCardPreview(to: to, messageText: messageText),
                   Text(code, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold, letterSpacing: 4)),
-                  const Text('Ta 在“设置 → 家庭版 → 我有兑换码”里输入这个码，就能用一年家庭版。', style: TextStyle(height: 1.7)),
+                  const Text('Ta 在“设置 → 家庭版 → 兑换码”里输入这个码，就能用一年家庭版。', style: TextStyle(height: 1.7)),
                   BigButton('发给 Ta', onPressed: () => share_plus.Share.share(giftCardShareText(to: to, message: messageText, code: code))),
                 ]),
               ),
@@ -326,13 +326,7 @@ class _FamilyPlanPageState extends State<FamilyPlanPage> {
                 ]),
               ),
             ],
-            const SectionLabel('保险公司的客户'),
-            CardBox(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                const Text('如果你的保险公司和我们合作，可以免费用家庭版。保险公司只为这项服务付钱，拿不到你的任何资料。', style: TextStyle(height: 1.7)),
-                if (canRedeem) BigButton('我有兑换码', tone: BigTone.outline, onPressed: redeem),
-              ]),
-            ),
+            if (canRedeem) BigButton('兑换码', tone: BigTone.outline, onPressed: redeem),
           ]);
         },
       ),
@@ -340,21 +334,20 @@ class _FamilyPlanPageState extends State<FamilyPlanPage> {
   }
 }
 
-/// 礼品卡正面：送给谁、一句短话、一年家庭版。
+/// 礼品卡正面：一句敬赠、一句短话、一年家庭版。
 class GiftCardPreview extends StatelessWidget {
   const GiftCardPreview({super.key, required this.to, required this.messageText});
   final String to, messageText;
 
   @override
   Widget build(BuildContext context) {
-    final who = to.trim().isEmpty ? '你' : to.trim();
     final note = messageText.trim();
     return Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(color: tealSoft, borderRadius: BorderRadius.circular(18)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('送给$who', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+        Text(giftCardDedication(to), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
         if (note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(note, style: const TextStyle(fontSize: 16, height: 1.6))),
         const Padding(padding: EdgeInsets.only(top: 10), child: Text('如常家庭版，一年', style: TextStyle(color: muted))),
       ]),
