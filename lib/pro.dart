@@ -320,10 +320,7 @@ class _FamilyPlanPageState extends State<FamilyPlanPage> {
               ),
               const SectionLabel('送给家人一份'),
               CardBox(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  const Text('家人或朋友生病了，可以送 Ta 一年家庭版。Ta 打开就能用，你也可以一起帮忙管。', style: TextStyle(height: 1.7)),
-                  BigButton('送一份礼品卡（¥98 一年）', tone: BigTone.soft, onPressed: busy ? null : openGift),
-                ]),
+                child: BigButton('送一份礼品卡（¥98 一年）', tone: BigTone.soft, onPressed: busy ? null : openGift),
               ),
             ],
             if (canRedeem) BigButton('兑换码', tone: BigTone.outline, onPressed: redeem),
