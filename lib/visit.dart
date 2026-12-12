@@ -143,14 +143,21 @@ class _VisitTabState extends State<VisitTab> {
         store.of('doc').where((d) => d.data['in_pack'] == true).toList()
           ..sort(byDateTime);
     final qs = store.of('question').toList();
-    final meds = store.of('med').toList();
+    final medicines = visitMedicines(
+      reminders: store.of('reminder'),
+      meds: store.of('med'),
+    );
     final visits = store.of('visit');
     final canEdit = store.canEdit();
     final prep = buildVisitPrep(
       reminders: store.of('reminder'),
       docs: store.of('doc'),
       visits: visits,
-      meds: meds,
+      meds: [
+        for (var i = 0; i < medicines.length; i++)
+          medicines[i].manual ??
+              Record('schedule-med-$i', 'med', {'text': medicines[i].text}, 0),
+      ],
     );
     _syncPrep(prep);
     final when = next == null
@@ -362,7 +369,7 @@ class _VisitTabState extends State<VisitTab> {
                               ? () => setState(() => addMed = !addMed)
                               : null,
                         ),
-                        if (meds.isEmpty)
+                        if (medicines.isEmpty)
                           const Padding(
                             padding: EdgeInsets.fromLTRB(18, 0, 18, 12),
                             child: Text(
@@ -370,17 +377,41 @@ class _VisitTabState extends State<VisitTab> {
                               style: TextStyle(color: paperMuted),
                             ),
                           ),
-                        for (final m in meds)
-                          _sheetRow(
-                            checked: true,
-                            title: '${m.data['text']}',
-                            onOpen: canEdit
-                                ? () => run(() => store.delete(m))
-                                : null,
-                            onCheck: canEdit
-                                ? () => run(() => store.delete(m))
-                                : null,
-                          ),
+                        for (final medicine in medicines)
+                          if (medicine.manual != null)
+                            _sheetRow(
+                              checked: true,
+                              title: medicine.text,
+                              onOpen: canEdit
+                                  ? () => run(
+                                      () => store.delete(medicine.manual!),
+                                    )
+                                  : null,
+                              onCheck: canEdit
+                                  ? () => run(
+                                      () => store.delete(medicine.manual!),
+                                    )
+                                  : null,
+                            )
+                          else
+                            _sheetRow(
+                              checked: true,
+                              title: medicine.text,
+                              onOpen: canEdit && medicine.reminder != null
+                                  ? () => openPlanEditor(
+                                      context,
+                                      store,
+                                      old: medicine.reminder,
+                                    )
+                                  : null,
+                              onCheck: canEdit && medicine.reminder != null
+                                  ? () => openPlanEditor(
+                                      context,
+                                      store,
+                                      old: medicine.reminder,
+                                    )
+                                  : null,
+                            ),
                         if (addMed && canEdit)
                           _adder(
                             med,
@@ -707,12 +738,19 @@ class _DoctorViewState extends State<DoctorView> {
         .of('question')
         .where((q) => q.data['done'] != true)
         .toList();
-    final meds = store.of('med').toList();
+    final medicines = visitMedicines(
+      reminders: store.of('reminder'),
+      meds: store.of('med'),
+    );
     final prep = buildVisitPrep(
       reminders: store.of('reminder'),
       docs: store.of('doc'),
       visits: store.of('visit'),
-      meds: meds,
+      meds: [
+        for (var i = 0; i < medicines.length; i++)
+          medicines[i].manual ??
+              Record('schedule-med-$i', 'med', {'text': medicines[i].text}, 0),
+      ],
       duringVisit: true,
     );
     final next = nextVisit(store.of('reminder'));
@@ -761,11 +799,11 @@ class _DoctorViewState extends State<DoctorView> {
             '现在吃的药',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           ),
-          if (meds.isEmpty)
+          if (medicines.isEmpty)
             const Text('还没有记', style: TextStyle(color: muted, height: 1.6)),
-          for (final m in meds)
+          for (final medicine in medicines)
             Text(
-              '${m.data['text']}',
+              medicine.text,
               style: const TextStyle(fontSize: 18, height: 1.7),
             ),
           if (prep.prompts.isNotEmpty) ...[

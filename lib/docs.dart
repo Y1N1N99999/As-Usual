@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
@@ -35,27 +36,73 @@ class DocsTab extends StatefulWidget {
 
 class _DocsTabState extends State<DocsTab> {
   String query = '', category = '全部';
+  Timer? _searchTimer;
+  var _searchGen = 0;
+  List<String> _aliases = const [];
+  List<String> _related = const [];
+  final _searchCache = <String, ReportSearchExpansion>{};
+
+  @override
+  void dispose() {
+    _searchTimer?.cancel();
+    super.dispose();
+  }
 
   bool match(Record d) {
     if (category != '全部' && d.data['category'] != category) return false;
-    final q = query.toLowerCase().replaceAll(RegExp(r'\s'), '');
-    if (q.isEmpty) return true;
-    final hay =
-        [
-              d.data['title'],
-              reportTitle(d.data),
-              d.data['category'],
-              d.data['hospital'],
-              d.data['date'],
-              monthDay(d.data['date']),
-              d.data['findings'],
-              for (final m in itemsOf(d)) ...[m['name'], m['value']],
-            ]
-            .map(
-              (x) => '${x ?? ''}'.toLowerCase().replaceAll(RegExp(r'\s'), ''),
-            )
-            .join('|');
-    return hay.contains(q);
+    return reportFolderMatch(
+      d.data,
+      query,
+      aliases: _aliases,
+      relatedTitles: _related,
+    );
+  }
+
+  void _setQuery(String value) {
+    _searchTimer?.cancel();
+    final key = foldSearch(value);
+    final cached = key.length < 2 ? null : _searchCache[key];
+    setState(() {
+      query = value;
+      _aliases = cached?.aliases ?? const [];
+      _related = cached?.titles ?? const [];
+    });
+    if (key.length < 2 || cached != null) return;
+    _searchTimer = Timer(const Duration(milliseconds: 450), () {
+      _expand(value.trim(), key);
+    });
+  }
+
+  Future<void> _expand(String raw, String key) async {
+    final gen = ++_searchGen;
+    final titles = <String>[];
+    final seen = <String>{};
+    for (final doc in widget.store.of('doc')) {
+      final title = reportTitle(doc.data);
+      if (title.isEmpty || !seen.add(title)) continue;
+      titles.add(title);
+      if (titles.length >= 40) break;
+    }
+    if (titles.isEmpty || !mounted || gen != _searchGen) return;
+    try {
+      final res = await widget.store.client.functions.invoke(
+        'visit',
+        body: {
+          'action': 'expand',
+          'query': raw.runes.length > 40
+              ? String.fromCharCodes(raw.runes.take(40))
+              : raw,
+          'titles': titles,
+        },
+      );
+      if (!mounted || gen != _searchGen || foldSearch(query) != key) return;
+      final accepted = acceptReportSearchExpansion(res.data, titles);
+      _searchCache[key] = accepted;
+      setState(() {
+        _aliases = accepted.aliases;
+        _related = accepted.titles;
+      });
+    } catch (_) {}
   }
 
   @override
@@ -105,17 +152,22 @@ class _DocsTabState extends State<DocsTab> {
             ],
           ),
           const SizedBox(height: 12),
+          const Text(
+            '报告夹',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
                 flex: 3,
                 child: TextField(
                   decoration: const InputDecoration(
-                    hintText: '找报告，比如 尿常规',
+                    hintText: '找一份，比如 CT、血常规',
                     prefixIcon: Icon(Icons.search),
                     fillColor: Colors.white,
                   ),
-                  onChanged: (v) => setState(() => query = v),
+                  onChanged: _setQuery,
                 ),
               ),
               const SizedBox(width: 10),
@@ -626,9 +678,7 @@ class _BatchConfirm extends StatelessWidget {
         )
         .length;
     final title = declined == items.length
-        ? (items.length == 1
-              ? reportTitle(items.first.draft)
-              : '原件可以留下')
+        ? (items.length == 1 ? reportTitle(items.first.draft) : '原件可以留下')
         : recognized == 0
         ? '原件可以留下'
         : recognized == items.length

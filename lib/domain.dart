@@ -67,20 +67,20 @@ String mmss(num seconds) {
 }
 
 const quotes = [
-  '今天不需要很勇敢，照顾好自己就够了。',
-  '累了就休息，休息也是治疗的一部分。',
-  '允许自己有情绪，低落的日子也会过去。',
-  '今天喝够水了吗？给身体一点温柔。',
-  '把一件小事做完，就值得被肯定。',
-  '开窗透透气，或者晒十分钟太阳。',
-  '你不必一个人扛，说出来也是一种力量。',
-  '身体在努力修复，给它多一点耐心。',
-  '留意今天一个让你微笑的瞬间。',
-  '吃不下也没关系，少吃几口也算数。',
-  '哪里不舒服，记得告诉医生。',
-  '和喜欢的人说说话，哪怕只是几句。',
-  '今天的你，已经做得很好了。',
-  '慢一点也没关系，一步一步来。',
+  '吸一口气，再慢慢吐出来。',
+  '这一刻，肩膀可以松一松。',
+  '阳光正好，停一下也好。',
+  '慢慢走几步，心会跟着稳下来。',
+  '允许今天就这样，刚刚好。',
+  '把注意力轻轻放回呼吸。',
+  '喝一杯温水，让心里安静一点。',
+  '笑一下，气息会跟着轻一点。',
+  '窗外有风，心里也可以开阔一点。',
+  '此刻不必赶，站在这里就好。',
+  '给自己留一小段安静。',
+  '今天的光，也照得到你。',
+  '心里有一点空处，日子就宽一些。',
+  '轻轻对自己说一声，谢谢。',
 ];
 
 int quoteIndex(DateTime now, int offset) {
@@ -175,11 +175,25 @@ String durationLabel(int minutes) {
   return '$hours小时$rest分钟';
 }
 
+/// 一种药在某个时间点吃的量。剂量和片数都可以空着，旧日程没有这两项。
+class MedDose {
+  const MedDose(this.name, {this.dose = '', this.count});
+  final String name;
+
+  /// 每片剂量，照用户写的留着。空字符串表示没写。
+  final String dose;
+
+  /// 这一次吃几片。空着表示没写，不用 0 代替。
+  final int? count;
+
+  bool get hasDetail => dose.isNotEmpty || count != null;
+}
+
 /// 一个时间点上一起吃的药。
 class MedSlot {
   const MedSlot(this.time, [this.meds = const []]);
   final String time;
-  final List<String> meds;
+  final List<MedDose> meds;
 
   int get hour => int.tryParse(normalizeClock(time).split(':').first) ?? 9;
   int get minute {
@@ -188,23 +202,103 @@ class MedSlot {
   }
 }
 
+/// 片数只认 1 到 99 的整数。写不清就不记，避免编出一个数。
+int? tabletCountOf(Object? raw) {
+  if (raw == null) return null;
+  if (raw is num) {
+    if (raw % 1 != 0) return null;
+    final n = raw.toInt();
+    if (n < 1 || n > 99) return null;
+    return n;
+  }
+  final text = '$raw'.trim();
+  if (!RegExp(r'^\d{1,2}$').hasMatch(text)) return null;
+  final n = int.parse(text);
+  if (n < 1 || n > 99) return null;
+  return n;
+}
+
+/// 每片剂量只去掉多余空白，不改写法。太长的截到能放进一行。
+String cleanDose(String raw) {
+  final text = raw.trim().replaceAll(RegExp(r'\s+'), ' ');
+  if (text.runes.length <= 24) return text;
+  return String.fromCharCodes(text.runes.take(24));
+}
+
+MedDose? medDoseOf(Object? raw) {
+  if (raw is String) {
+    final name = raw.trim();
+    return name.isEmpty ? null : MedDose(name);
+  }
+  if (raw is Map) {
+    final name = '${raw['name'] ?? ''}'.trim();
+    if (name.isEmpty) return null;
+    return MedDose(
+      name,
+      dose: cleanDose('${raw['dose'] ?? ''}'),
+      count: tabletCountOf(raw['count']),
+    );
+  }
+  return null;
+}
+
+class _MergedDose {
+  String dose = '';
+  var doseConflict = false;
+  int? count;
+  var missingCount = false;
+
+  void add(MedDose med) {
+    if (med.dose.isNotEmpty) {
+      if (dose.isEmpty) {
+        dose = med.dose;
+      } else if (dose != med.dose) {
+        doseConflict = true;
+      }
+    }
+    if (med.count == null) {
+      missingCount = true;
+    } else {
+      count = (count ?? 0) + med.count!;
+    }
+  }
+
+  MedDose finish(String name) => MedDose(
+    name,
+    dose: doseConflict ? '' : dose,
+    count: missingCount ? null : count,
+  );
+}
+
 /// 同一时间并到一组，按时间从早到晚。空药名丢掉。
+/// 同一时间的同名药并成一条：片数相加；剂量不一致时不保留一个剂量。
 List<MedSlot> normalizedMedSlots(List<MedSlot> slots) {
-  final grouped = <String, List<String>>{};
+  final grouped = <String, Map<String, _MergedDose>>{};
+  final order = <String, List<String>>{};
   for (final slot in slots) {
     final time = normalizeClock(slot.time);
-    final names = [
-      for (final med in slot.meds)
-        if (med.trim().isNotEmpty) med.trim(),
-    ];
-    if (names.isEmpty) continue;
-    final list = grouped.putIfAbsent(time, () => []);
-    for (final name in names) {
-      if (!list.contains(name)) list.add(name);
+    final meds = grouped.putIfAbsent(time, () => {});
+    final names = order.putIfAbsent(time, () => []);
+    for (final raw in slot.meds) {
+      final name = raw.name.trim();
+      if (name.isEmpty) continue;
+      final med = MedDose(name, dose: cleanDose(raw.dose), count: raw.count);
+      meds
+          .putIfAbsent(name, () {
+            names.add(name);
+            return _MergedDose();
+          })
+          .add(med);
     }
   }
   final times = grouped.keys.toList()..sort();
-  return [for (final time in times) MedSlot(time, grouped[time]!)];
+  return [
+    for (final time in times)
+      if (order[time]!.isNotEmpty)
+        MedSlot(time, [
+          for (final name in order[time]!) grouped[time]![name]!.finish(name),
+        ]),
+  ];
 }
 
 List<MedSlot> medSlotsOf(Object? raw) {
@@ -213,11 +307,11 @@ List<MedSlot> medSlotsOf(Object? raw) {
   for (final item in raw) {
     if (item is! Map) continue;
     final medsRaw = item['meds'];
-    final meds = <String>[];
+    final meds = <MedDose>[];
     if (medsRaw is List) {
       for (final med in medsRaw) {
-        final name = '$med'.trim();
-        if (name.isNotEmpty) meds.add(name);
+        final dose = medDoseOf(med);
+        if (dose != null) meds.add(dose);
       }
     }
     if (meds.isEmpty) continue;
@@ -230,13 +324,22 @@ List<MedSlot> medSlotsOf(Object? raw) {
 String medicationTitle(List<MedSlot> slots) {
   final names = <String>[];
   for (final slot in normalizedMedSlots(slots)) {
-    for (final name in slot.meds) {
-      if (!names.contains(name)) names.add(name);
+    for (final med in slot.meds) {
+      if (!names.contains(med.name)) names.add(med.name);
     }
   }
   if (names.isEmpty) return '用药';
   if (names.length <= 3) return names.join('、');
   return '${names[0]}、${names[1]}等';
+}
+
+Object _medJson(MedDose med) {
+  if (!med.hasDetail) return med.name;
+  return {
+    'name': med.name,
+    if (med.dose.isNotEmpty) 'dose': med.dose,
+    if (med.count != null) 'count': med.count,
+  };
 }
 
 /// 一条日程在这一天要响的时刻。用药有多组时间时，每一组各响一次。
@@ -416,7 +519,7 @@ Json schedulePayload(ScheduleInput input, [Json previous = const {}]) {
       for (final slot in slots)
         {
           'time': slot.time,
-          'meds': [...slot.meds],
+          'meds': [for (final med in slot.meds) _medJson(med)],
         },
     ];
   }
@@ -481,6 +584,169 @@ List<Record> upcoming(List<Record> reminders) =>
         .where((r) => !isDone(r) && (daysFromToday(r.data['date']) ?? -1) >= 0)
         .toList()
       ..sort(byDateTime);
+
+/// 就诊页上的一行药。来自日程时 [reminder] 指向那条日程，手写的留在 [manual]。
+class VisitMedicine {
+  const VisitMedicine({required this.text, this.manual, this.reminder});
+  final String text;
+  final Record? manual;
+  final Record? reminder;
+  bool get fromSchedule => reminder != null;
+}
+
+class _DayMed {
+  String dose = '';
+  var doseConflict = false;
+  var count = 0;
+  var countComplete = true;
+  var seen = false;
+
+  void add(MedDose med) {
+    seen = true;
+    if (med.dose.isNotEmpty) {
+      if (dose.isEmpty) {
+        dose = med.dose;
+      } else if (dose != med.dose) {
+        doseConflict = true;
+      }
+    }
+    if (med.count == null) {
+      countComplete = false;
+    } else {
+      count += med.count!;
+    }
+  }
+
+  String get shownDose => !seen || doseConflict || dose.isEmpty ? '' : dose;
+
+  /// 剂量互相矛盾时，片数也不能收成一个「每天」。
+  int? get perDay =>
+      seen && countComplete && count > 0 && !doseConflict ? count : null;
+}
+
+List<MedDose> _legacyMeds(Record reminder) {
+  var title = '${reminder.data['title'] ?? ''}'.trim();
+  title = title.replaceFirst(RegExp(r'（第\d+次）$'), '').trim();
+  if (title.isEmpty || title == '用药' || title == '吃药') return const [];
+  final body = title.endsWith('等')
+      ? title.substring(0, title.length - 1)
+      : title;
+  return [
+    for (final part in body.split('、'))
+      if (part.trim().isNotEmpty) MedDose(part.trim()),
+  ];
+}
+
+/// 哪一种药、每片多少、这一天一共几片。算不清就不写数字。
+String medicineLine(String name, {String dose = '', int? perDay}) {
+  final parts = <String>[name];
+  if (dose.isNotEmpty) parts.add('每片 $dose');
+  if (perDay != null) parts.add('每天 $perDay 片');
+  return parts.join('，');
+}
+
+bool _activeMedSchedule(Record reminder, String today) {
+  if (reminder.kind != 'reminder' || isDone(reminder)) return false;
+  if (scheduleTypeOf(reminder.data['type']) != '用药') return false;
+  final away = dayDiff(today, '${reminder.data['date']}');
+  return away != null && away >= 0;
+}
+
+/// 还在用的用药日程，按药名收成就诊页的一行。
+/// 同一天多个时间点的片数相加；重复的每一天不累加。各天不一致时不编一个每天片数。
+List<VisitMedicine> scheduledVisitMedicines(
+  List<Record> reminders, {
+  String? today,
+}) {
+  final dayText = today ?? newDay();
+  final active = reminders.where((r) => _activeMedSchedule(r, dayText)).toList()
+    ..sort(byDateTime);
+  final byDate = <String, List<MedDose>>{};
+  final reminderFor = <String, Record>{};
+  final nameOrder = <String>[];
+  for (final reminder in active) {
+    final date = '${reminder.data['date']}';
+    final slots = medSlotsOf(reminder.data['slots']);
+    final meds = slots.isEmpty
+        ? _legacyMeds(reminder)
+        : [for (final slot in slots) ...slot.meds];
+    if (meds.isEmpty) continue;
+    byDate.putIfAbsent(date, () => []).addAll(meds);
+    for (final med in meds) {
+      if (!nameOrder.contains(med.name)) nameOrder.add(med.name);
+      reminderFor.putIfAbsent(med.name, () => reminder);
+    }
+  }
+  final out = <VisitMedicine>[];
+  for (final name in nameOrder) {
+    final doses = <String>[];
+    final counts = <int?>[];
+    var unclearDose = false;
+    for (final meds in byDate.values) {
+      final day = _DayMed();
+      for (final med in meds) {
+        if (med.name == name) day.add(med);
+      }
+      if (!day.seen) continue;
+      if (day.doseConflict) unclearDose = true;
+      doses.add(day.shownDose);
+      counts.add(day.perDay);
+    }
+    if (doses.isEmpty) continue;
+    final knownDoses = doses.where((d) => d.isNotEmpty).toSet();
+    final dose = unclearDose || knownDoses.length != 1 ? '' : knownDoses.single;
+    final agreed =
+        counts.isNotEmpty &&
+        counts.every((n) => n != null && n == counts.first);
+    out.add(
+      VisitMedicine(
+        text: medicineLine(
+          name,
+          dose: dose,
+          perDay: agreed ? counts.first : null,
+        ),
+        reminder: reminderFor[name],
+      ),
+    );
+  }
+  return out;
+}
+
+String _foldMed(String raw) => raw.toLowerCase().replaceAll(RegExp(r'\s'), '');
+
+/// 手写的药名已经出现在日程里时，不再在就诊页放第二行。
+bool manualRepeatsScheduledMed(String manual, String name) {
+  final text = _foldMed(manual);
+  final med = _foldMed(name);
+  if (text.isEmpty || med.isEmpty) return false;
+  if (med.length < 2) return text == med;
+  return text.contains(med);
+}
+
+/// 日程里的药在前。手写且没有同名日程的药留在后面。
+List<VisitMedicine> visitMedicines({
+  required List<Record> reminders,
+  required List<Record> meds,
+  String? today,
+}) {
+  final scheduled = scheduledVisitMedicines(reminders, today: today);
+  final names = [for (final item in scheduled) _medicineName(item)];
+  return [
+    ...scheduled,
+    for (final med in meds)
+      if ('${med.data['text'] ?? ''}'.trim().isNotEmpty &&
+          !names.any(
+            (name) => manualRepeatsScheduledMed('${med.data['text']}', name),
+          ))
+        VisitMedicine(text: '${med.data['text']}'.trim(), manual: med),
+  ];
+}
+
+String _medicineName(VisitMedicine item) {
+  final text = item.text;
+  final cut = text.split('，').first.trim();
+  return cut.isEmpty ? text : cut;
+}
 
 /// 「今天」主卡片。优先级见 [todayCardFor]。
 enum TodayCard { nextUp, firstReport, latestReport, unchanged }
@@ -1322,6 +1588,184 @@ String reportHospital(Json data) {
   final saved = '${data['hospital'] ?? ''}'.trim();
   if (saved.isNotEmpty) return saved;
   return hospitalInTitle('${data['title'] ?? ''}');
+}
+
+/// 报告夹搜索用的近义叫法。短词会带出整组；写了具体名称时只替换同一种检查的叫法。
+const reportSearchSynonyms = <List<String>>[
+  ['ct', '计算机断层', '断层扫描'],
+  ['mri', '核磁', '磁共振', '核磁共振'],
+  ['b超', '彩超', '超声', '超声波'],
+  ['胸片', '胸透', '胸部x线', '胸部平片', '胸部正位'],
+  ['x线', 'x光', 'dr'],
+  ['血常规', '血细胞分析', '血细胞', 'cbc'],
+  ['尿常规', '尿液分析', '尿液'],
+  ['大便常规', '粪便常规', '便常规', '粪便'],
+  ['肝功', '肝功能', '肝肾功能'],
+  ['肾功', '肾功能', '肝肾功能'],
+  ['肝肾功能', '肝肾', '生化'],
+  ['甲功', '甲状腺功能', '甲状腺'],
+  ['肿瘤标志物', '肿瘤'],
+  ['pet', 'petct'],
+  ['钼靶', '乳腺钼靶'],
+  ['出院小结', '出院记录', '出院'],
+  ['病理'],
+  ['病历'],
+];
+
+const _broadSearchTerms = {'报告', '检查', '化验', '医院', '其他', '结果', '影像', '单'};
+
+final _aliasReject = RegExp(r'建议|诊断|恶性|转移|所见|结论|你应该|必须');
+
+String foldSearch(String raw) => raw.trim().toLowerCase().replaceAll(
+  RegExp(r'[\s　,，.。、;；:：\-—_/\\()（）\[\]【】"“”]'),
+  '',
+);
+
+class ReportSearchExpansion {
+  const ReportSearchExpansion({
+    this.titles = const [],
+    this.aliases = const [],
+  });
+  static const empty = ReportSearchExpansion();
+  final List<String> titles;
+  final List<String> aliases;
+}
+
+/// 模型只能点名已经有的报告，别名也不能写成一句建议。
+ReportSearchExpansion acceptReportSearchExpansion(
+  Object? raw,
+  List<String> knownTitles,
+) {
+  if (raw is! Map) return ReportSearchExpansion.empty;
+  if (raw['error'] != null) return ReportSearchExpansion.empty;
+  final known = <String, String>{};
+  for (final title in knownTitles) {
+    final text = title.trim();
+    if (text.isNotEmpty) known[text] = text;
+  }
+  final titles = <String>[];
+  final related = raw['related'];
+  if (related is List) {
+    for (final item in related) {
+      final hit = known['$item'.trim()];
+      if (hit == null || titles.contains(hit)) continue;
+      titles.add(hit);
+      if (titles.length >= 8) break;
+    }
+  }
+  final aliases = <String>[];
+  final extra = raw['aliases'];
+  if (extra is List) {
+    for (final item in extra) {
+      final text = '$item'.trim();
+      final n = text.runes.length;
+      if (n < 2 || n > 12 || _aliasReject.hasMatch(text)) continue;
+      if (_broadSearchTerms.contains(foldSearch(text))) continue;
+      if (aliases.contains(text)) continue;
+      aliases.add(text);
+      if (aliases.length >= 6) break;
+    }
+  }
+  return ReportSearchExpansion(titles: titles, aliases: aliases);
+}
+
+List<String> reportSearchNeedles(
+  String query, {
+  List<String> aliases = const [],
+}) {
+  final q = foldSearch(query);
+  if (q.isEmpty) return const [];
+  final needles = <String>{q};
+  final sources = <String>[q, for (final alias in aliases) foldSearch(alias)];
+  for (final source in sources) {
+    if (source.length < 2) continue;
+    if (source != q && _broadSearchTerms.contains(source)) continue;
+    needles.add(source);
+    for (final group in reportSearchSynonyms) {
+      final terms = [for (final term in group) foldSearch(term)];
+      final hit = terms.any(
+        (term) =>
+            term == source ||
+            (source.length >= 2 &&
+                term.contains(source) &&
+                term.length <= source.length + 2),
+      );
+      if (hit) {
+        for (final term in terms) {
+          if (term.length >= 2 && !_broadSearchTerms.contains(term)) {
+            needles.add(term);
+          }
+        }
+      }
+      for (final term in terms) {
+        if (term.length < 2 || !source.contains(term)) continue;
+        for (final other in terms) {
+          if (other.length < 2 || other == term) continue;
+          final swapped = source.replaceAll(term, other);
+          if (swapped.length >= 2 && !_broadSearchTerms.contains(swapped)) {
+            needles.add(swapped);
+          }
+        }
+      }
+    }
+    for (final suffix in ['检查报告', '化验单', '报告单', '报告', '检查']) {
+      if (source.endsWith(suffix) && source.length > suffix.length) {
+        final cut = source.substring(0, source.length - suffix.length);
+        if (cut.length >= 2) needles.add(cut);
+      }
+    }
+  }
+  return needles.toList();
+}
+
+List<String> reportSearchHay(Json data) {
+  final stored = '${data['title'] ?? ''}'.trim();
+  final hospital = reportHospital(data);
+  final category = '${data['category'] ?? ''}'.trim();
+  final date = '${data['date'] ?? ''}'.trim();
+  final modality = '${data['modality'] ?? ''}'.trim();
+  final site = '${data['site'] ?? ''}'.trim();
+  return [
+    reportTitle(data),
+    if (stored.isNotEmpty) stored,
+    if (hospital.isNotEmpty) hospital,
+    if (category.isNotEmpty) category,
+    if (date.isNotEmpty) date,
+    if (date.isNotEmpty) monthDay(date),
+    if (modality.isNotEmpty) modality,
+    if (site.isNotEmpty) site,
+    if (site.isNotEmpty && modality.isNotEmpty) '$site$modality',
+  ].map(foldSearch).where((item) => item.isNotEmpty).toList();
+}
+
+bool _needleHits(String needle, String field) {
+  if (needle.isEmpty || field.isEmpty) return false;
+  if (field.contains(needle)) return true;
+  if (field.length >= 4 &&
+      needle.contains(field) &&
+      needle.length - field.length <= 6) {
+    return true;
+  }
+  return false;
+}
+
+/// 报告夹：用认出的名称、医院、日期、类别来对。不读检查所见，也不编造报告。
+bool reportFolderMatch(
+  Json data,
+  String query, {
+  List<String> aliases = const [],
+  List<String> relatedTitles = const [],
+}) {
+  if (foldSearch(query).isEmpty) return true;
+  final title = reportTitle(data);
+  if (relatedTitles.contains(title)) return true;
+  final hay = reportSearchHay(data);
+  for (final needle in reportSearchNeedles(query, aliases: aliases)) {
+    for (final field in hay) {
+      if (_needleHits(needle, field)) return true;
+    }
+  }
+  return false;
 }
 
 String? _modalityWord(String raw) {
