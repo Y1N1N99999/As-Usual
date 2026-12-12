@@ -205,6 +205,28 @@ void main() {
     expect(prep.materials.single.label, contains('呼吸内科复诊'));
   });
 
+  test('a stored dialogue title shows the date and the note gist', () {
+    final prep = buildVisitPrep(
+      reminders: const [],
+      docs: const [],
+      visits: [
+        rec('visit', {
+          'date': '2026-12-11',
+          'title': visitDialogueTitle,
+          'todos': [
+            {'text': '两周后复诊'},
+          ],
+          'sum': {
+            'care': ['这两周别熬夜'],
+          },
+        }),
+      ],
+      meds: const [],
+    );
+    expect(prep.materials.single.label, '12月11日 这两周别熬夜，两周后复诊');
+    expect(prep.materials.single.label, isNot(contains(visitDialogueTitle)));
+  });
+
   test('medication prompt stays gentle and does not repeat the dose', () {
     const written = '止吐药，每天早上 2 片';
     final soon = buildVisitPrep(
@@ -443,10 +465,12 @@ void main() {
         home: Scaffold(body: RecordingNotice(onStart: () => started++)),
       ),
     );
-    expect(find.text(recordingNoticeLead), findsOneWidget);
+    expect(find.text(recordingBeforeStart), findsOneWidget);
+    expect(find.text('这段录音是给你自己回去回忆的。'), findsNothing);
     expect(find.textContaining('未经允许'), findsNothing);
-    expect(find.textContaining('除非对方允许'), findsOneWidget);
-    expect(find.textContaining('没有替任何人取得同意'), findsOneWidget);
+    expect(find.textContaining('除非对方允许'), findsNothing);
+    expect(find.textContaining('没有替任何人取得同意'), findsNothing);
+    expect(find.textContaining('麦克风'), findsNothing);
     expect(find.text('医生同意了，开始录音'), findsNothing);
     expect(find.text('这句重要'), findsNothing);
     await tester.tap(find.text(recordingStartLabel));

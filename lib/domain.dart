@@ -2157,15 +2157,23 @@ SpokenSnippet _snippet(List<Json> lines, int index) {
 
 /// 打开笔记时用已保存的原文整理给用户看。不新编医学内容。
 /// 旧笔记里可能还有录音时标过的秒数，这里不读，避免打开失败，也不再展示。
+const visitDialogueTitle = '一段对话';
+
+/// 对话里没有可整理的病情、用药、注意或待办时，标题只复述这件事。
+const visitEmptyGist = '这次没有说明病情、用药、要注意的事或要做的事';
+
 VisitBrief briefVisit({
   required String title,
   required List<Json> lines,
   required Json sum,
   required bool hasTodos,
+  String date = '',
+  List<String> todoTexts = const [],
 }) {
   final judge = _phraseList(sum['judge']);
   final meds = _phraseList(sum['meds']);
   final care = _phraseList(sum['care']);
+  final todos = _phraseList(todoTexts);
   final doctorQuotes = <SpokenSnippet>[];
   if (judge.isEmpty) {
     for (var i = 0; i < lines.length; i++) {
@@ -2182,9 +2190,21 @@ VisitBrief briefVisit({
       !hasTodos &&
       doctorQuotes.isEmpty;
   final stored = title.trim().isEmpty ? '看病笔记' : title.trim();
-  final shown = nothing && _genericVisitTitles.contains(stored)
-      ? '一段对话'
-      : stored;
+  final shown = displayedVisitTitle(
+    stored: stored,
+    date: date,
+    replace:
+        stored == visitDialogueTitle ||
+        (nothing && _genericVisitTitles.contains(stored)),
+    gist: visitContentGist(
+      judge: judge,
+      meds: meds,
+      care: care,
+      todos: todos,
+      quotes: [for (final quote in doctorQuotes) quote.text],
+      hasTodos: hasTodos,
+    ),
+  );
   return VisitBrief(
     title: shown,
     judge: judge,
@@ -2199,6 +2219,46 @@ VisitBrief briefVisit({
       quotes: doctorQuotes.isNotEmpty,
     ),
   );
+}
+
+String _plainPhrase(String text) =>
+    text.trim().replaceFirst(RegExp(r'[。！？!?]+$'), '');
+
+/// 只取笔记里已经记下的话。没有任何实质内容时，不补诊断或病情。
+String visitContentGist({
+  required List<String> judge,
+  required List<String> meds,
+  required List<String> care,
+  required List<String> todos,
+  required List<String> quotes,
+  required bool hasTodos,
+}) {
+  final parts = <String>[
+    if (judge.isNotEmpty) _plainPhrase(judge.first),
+    if (judge.isEmpty && quotes.isNotEmpty) _plainPhrase(quotes.first),
+    if (meds.isNotEmpty) _plainPhrase(meds.first),
+    if (care.isNotEmpty) _plainPhrase(care.first),
+    if (todos.isNotEmpty) _plainPhrase(todos.first),
+  ];
+  if (parts.isEmpty) return hasTodos ? '有要做的事' : visitEmptyGist;
+  final joined = parts.join('，');
+  const max = 36;
+  if (joined.runes.length <= max) return joined;
+  return '${String.fromCharCodes(joined.runes.take(max))}…';
+}
+
+/// 泛标题「一段对话」在打开时换成日期和要点，不改已经保存的标题。
+String displayedVisitTitle({
+  required String stored,
+  required String date,
+  required bool replace,
+  required String gist,
+}) {
+  final raw = stored.trim().isEmpty ? '看病笔记' : stored.trim();
+  if (!replace) return raw;
+  final parsed = DateTime.tryParse(date.trim());
+  if (parsed == null) return gist;
+  return '${parsed.month}月${parsed.day}日 $gist';
 }
 
 String _visitGap({
@@ -2226,6 +2286,7 @@ String _visitGap({
 
 VisitBrief briefOf(Json data) => briefVisit(
   title: '${data['title'] ?? ''}',
+  date: '${data['date'] ?? ''}',
   lines: [
     for (final l in (data['lines'] as List? ?? const []))
       if (l is Map) Map<String, dynamic>.from(l),
@@ -2234,4 +2295,10 @@ VisitBrief briefOf(Json data) => briefVisit(
       ? Map<String, dynamic>.from(data['sum'] as Map)
       : <String, dynamic>{},
   hasTodos: data['todos'] is List && (data['todos'] as List).isNotEmpty,
+  todoTexts: [
+    for (final item
+        in (data['todos'] is List ? data['todos'] as List : const []))
+      if (item is Map && '${item['text'] ?? ''}'.trim().isNotEmpty)
+        '${item['text']}'.trim(),
+  ],
 );

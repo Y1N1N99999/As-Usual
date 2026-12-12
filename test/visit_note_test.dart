@@ -107,6 +107,7 @@ void main() {
     final layout = layoutVisitNote(
       brief: briefVisit(
         title: '看病笔记',
+        date: '2026-12-11',
         lines: const [],
         sum: const {},
         hasTodos: false,
@@ -117,6 +118,8 @@ void main() {
     expect(layout.heard, isEmpty);
     expect(layout.next, isEmpty);
     expect(layout.keyPoint, isEmpty);
+    expect(layout.title, '12月11日 $visitEmptyGist');
+    expect(layout.title, isNot(contains(visitDialogueTitle)));
     expect(layout.gap, contains('没有医生在说明病情'));
   });
 

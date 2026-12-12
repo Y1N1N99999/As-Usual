@@ -1439,20 +1439,12 @@ class NotePage extends StatelessWidget {
             return const Center(
               child: Text('这条笔记已删除', style: TextStyle(color: muted)),
             );
-          final sum = Map<String, dynamic>.from(
-            v.data['sum'] is Map ? v.data['sum'] as Map : const {},
-          );
           final todos = visitTodos(v.data['todos']);
           final lines = [
             for (final l in (v.data['lines'] as List? ?? const []))
               if (l is Map) Map<String, dynamic>.from(l),
           ];
-          final brief = briefVisit(
-            title: '${v.data['title'] ?? ''}',
-            lines: lines,
-            sum: sum,
-            hasTodos: todos.isNotEmpty,
-          );
+          final brief = briefOf(v.data);
           final reminders = store.of('reminder');
           final layout = layoutVisitNote(
             brief: brief,
@@ -1495,16 +1487,6 @@ class NotePage extends StatelessWidget {
                   );
                 },
               ),
-              if (lines.isNotEmpty ||
-                  '${v.data['audio_path'] ?? ''}'.isNotEmpty ||
-                  '${v.data['audio_local'] ?? ''}'.isNotEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 12),
-                  child: Text(
-                    recordingKeepPrivate,
-                    style: TextStyle(color: muted, fontSize: 13, height: 1.5),
-                  ),
-                ),
               if (lines.isNotEmpty)
                 CardBox(
                   padding: EdgeInsets.zero,

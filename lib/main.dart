@@ -7,11 +7,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'docs.dart';
-import 'family.dart';
 import 'journal.dart';
 import 'notifications.dart';
 import 'plan.dart';
 import 'pro.dart';
+import 'statements.dart';
 import 'store.dart';
 import 'today.dart';
 import 'ui_common.dart';
@@ -276,10 +276,9 @@ class _LoginState extends State<Login> {
     });
   }
 
-  void openDoc(String url) {
+  void openStatement(String url, Widget page) {
     if (url.isEmpty) {
-      Navigator.of(context)
-          .push(MaterialPageRoute(builder: (_) => const PromisePage()));
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
     } else {
       launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
     }
@@ -407,7 +406,8 @@ class _LoginState extends State<Login> {
                         children: [
                           const Text('我已阅读并同意'),
                           GestureDetector(
-                            onTap: () => openDoc(termsUrl),
+                            onTap: () =>
+                                openStatement(termsUrl, const TermsPage()),
                             child: const Text(
                               '《用户协议》',
                               style: TextStyle(color: teal),
@@ -415,7 +415,8 @@ class _LoginState extends State<Login> {
                           ),
                           const Text('和'),
                           GestureDetector(
-                            onTap: () => openDoc(privacyUrl),
+                            onTap: () =>
+                                openStatement(privacyUrl, const PrivacyPage()),
                             child: const Text(
                               '《隐私政策》',
                               style: TextStyle(color: teal),
