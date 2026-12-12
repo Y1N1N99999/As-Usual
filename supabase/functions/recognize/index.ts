@@ -27,7 +27,8 @@ function qualityOf(raw: unknown) {
 }
 
 function useful(report: Report) {
-  return report.items.length > 0 || !!report.findings || report.lesions.length > 0 || !!report.lesion || !!report.follow_up;
+  if (report.support === 'unsupported') return true;
+  return report.support === 'item_list' && report.items.length > 0;
 }
 
 Deno.serve(async (req) => {
@@ -99,7 +100,7 @@ Deno.serve(async (req) => {
           const raw = extractJson(content);
           const q = qualityOf(raw);
           const report = validateReport(raw);
-          if ((q !== 'ok' && !useful(report)) || !useful(report)) {
+          if (q !== 'ok' || !useful(report)) {
             slot[index] = { failed: true, quality: q };
             continue;
           }

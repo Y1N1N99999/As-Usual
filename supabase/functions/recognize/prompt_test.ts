@@ -4,14 +4,16 @@ function assert(v: boolean) {
   if (!v) throw Error('assertion failed');
 }
 
-Deno.test('prompt asks for line items and imaging follow-up words', () => {
+Deno.test('prompt transcribes item-list labs and declines every other report', () => {
   assert(PROMPT.includes('逐行'));
-  assert(PROMPT.includes('磨玻璃'));
-  assert(PROMPT.includes('毫米'));
-  assert(PROMPT.includes('3个月后'));
+  assert(PROMPT.includes('血常规'));
+  assert(PROMPT.includes('尿常规'));
+  assert(PROMPT.includes('大便常规'));
+  assert(PROMPT.includes('unsupported'));
+  assert(PROMPT.includes('不要猜项目'));
   assert(PROMPT.includes('不写诊断'));
   assert(PROMPT.includes('报告单'));
-  assert(PROMPT.includes('血常规'));
+  assert(!PROMPT.includes('磨玻璃'));
 });
 
 Deno.test('image jobs carry a data url and text jobs carry the report text', () => {

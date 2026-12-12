@@ -1,6 +1,8 @@
 import { isDate, str } from '../_shared/common.ts';
 
 export const CATEGORIES = ['影像', '血常规', '肝肾功能', '血糖血脂', '甲状腺功能', '肿瘤标志物', '尿常规', '大便常规', '病理', '病历', '出院小结', '药单医嘱', '费用票据', '其他'];
+export const ITEM_LIST_CATEGORIES = ['血常规', '肝肾功能', '血糖血脂', '甲状腺功能', '肿瘤标志物', '尿常规', '大便常规'];
+const NON_LAB_CATEGORIES = ['影像', '病理', '病历', '出院小结', '药单医嘱', '费用票据'];
 export type Item = { name: string; value: string; unit: string; low: string; high: string; reference: string; flag: string };
 export type Lesion = { location: string; size1: string; size2: string; terms: string[]; note: string };
 
@@ -162,6 +164,150 @@ function hospitalOnly(title: string): boolean {
   return /^[\u4e00-\u9fa5A-Za-z0-9]{2,30}医院$/.test(title.trim());
 }
 
+const LAB_HINTS: Record<string, string[]> = {
+  血常规: ['白细胞', '红细胞', '血红蛋白', '血小板', '中性粒', '淋巴', 'wbc', 'rbc', 'hgb', 'plt', 'hct', 'mcv'],
+  肝肾功能: ['转氨酶', '胆红素', '白蛋白', '肌酐', '尿素', '尿酸', 'alt', 'ast'],
+  血糖血脂: ['血糖', '葡萄糖', '胆固醇', '甘油三酯', '脂蛋白', '糖化'],
+  甲状腺功能: ['促甲状腺', '甲状腺素', 'tsh', 'ft3', 'ft4'],
+  肿瘤标志物: ['癌胚抗原', '糖类抗原', 'cea', 'afp', 'ca125', 'ca199', 'ca15'],
+  尿常规: ['尿蛋白', '尿糖', '亚硝酸', '尿胆原', '白细胞酯酶', '酮体', '比重'],
+  大便常规: ['虫卵', '粪便', '大便'],
+};
+
+function hintCategory(items: Item[]): string {
+  const scores: Record<string, number> = {};
+  for (const it of items) {
+    const name = it.name.toLowerCase();
+    for (const [group, words] of Object.entries(LAB_HINTS)) {
+      if (words.some((w) => name.includes(w))) {
+        scores[group] = (scores[group] ?? 0) + 1;
+        break;
+      }
+    }
+  }
+  let best = '';
+  let n = 0;
+  for (const [group, count] of Object.entries(scores)) {
+    if (count > n) { best = group; n = count; }
+  }
+  return n >= 2 ? best : '';
+}
+
+function narrativeShape(report: { modality: string; findings: string; lesion: string; lesions: unknown[] }): boolean {
+  return !!(report.modality || report.findings.trim() || report.lesion || report.lesions.length);
+}
+
+function imagingShape(report: { modality: string; lesion: string; lesions: unknown[] }): boolean {
+  return !!(report.modality || report.lesion || report.lesions.length);
+}
+
+function namesNonLab(raw: string): boolean {
+  if (modalityWord(raw) || modalityOf(raw)) return true;
+  if (/心电图|心电|内镜|胃镜|肠镜|脑电|彩超|超声|钼靶/.test(raw)) return true;
+  const word = examFromWords(raw);
+  return !!word && !ITEM_LIST_CATEGORIES.includes(word);
+}
+
+type Draft = {
+  category: string;
+  title: string;
+  date: string;
+  hospital: string;
+  items: Item[];
+  findings: string;
+  lesion: string;
+  size1: string;
+  size2: string;
+  birads: string;
+  modality: string;
+  site: string;
+  follow_up: string;
+  change_words: string;
+  terms: string[];
+  lesions: Lesion[];
+};
+
+function clearNarrative<T extends Draft>(report: T): T {
+  return {
+    ...report,
+    findings: '',
+    lesion: '',
+    size1: '',
+    size2: '',
+    birads: '',
+    modality: '',
+    site: '',
+    follow_up: '',
+    change_words: '',
+    terms: [],
+    lesions: [],
+  };
+}
+
+/** 能留下项目的化验类型。认不出返回空字符串。 */
+export function resolvedLabCategory(report: Draft, rawCategory = '', rawTitle = ''): string {
+  const guessed = examFromItems(report.items) || hintCategory(report.items);
+  if (guessed && ITEM_LIST_CATEGORIES.includes(guessed)) return guessed;
+  const fromWords = examFromWords(rawTitle || report.title);
+  const stated = ITEM_LIST_CATEGORIES.includes(report.category)
+    ? report.category
+    : (fromWords && ITEM_LIST_CATEGORIES.includes(fromWords) ? fromWords : '');
+  if (!stated) return '';
+  if (!report.items.length) {
+    const blob = `${stated} ${rawTitle} ${rawCategory} ${report.modality}`;
+    if (narrativeShape(report) || namesNonLab(blob)) return '';
+    return stated;
+  }
+  if (imagingShape(report)) return '';
+  return stated;
+}
+
+function shouldDecline(report: Draft, rawCategory: string, rawTitle: string): boolean {
+  if (resolvedLabCategory(report, rawCategory, rawTitle)) return false;
+  if (NON_LAB_CATEGORIES.includes(report.category) || NON_LAB_CATEGORIES.includes(rawCategory)) return true;
+  const blob = `${rawCategory} ${rawTitle} ${report.title} ${report.modality}`;
+  if (namesNonLab(blob)) return true;
+  if (narrativeShape(report)) return true;
+  if (report.items.length > 0) return true;
+  return false;
+}
+
+function unsupportedReport(date: string, hospital: string): Draft & { support: 'unsupported' } {
+  return {
+    support: 'unsupported',
+    category: '其他',
+    title: '报告',
+    date,
+    hospital,
+    items: [],
+    findings: '',
+    lesion: '',
+    size1: '',
+    size2: '',
+    birads: '',
+    modality: '',
+    site: '',
+    follow_up: '',
+    change_words: '',
+    terms: [],
+    lesions: [],
+  };
+}
+
+function finalizeReport(report: Draft, rawCategory: string, rawTitle: string) {
+  const lab = resolvedLabCategory(report, rawCategory, rawTitle);
+  if (lab) {
+    const title = !report.title || report.title === '其他' || report.title === '报告' || namesNonLab(report.title)
+      ? lab
+      : report.title;
+    return { ...clearNarrative(report), support: 'item_list' as const, category: lab, title: title.slice(0, 40) };
+  }
+  if (shouldDecline(report, rawCategory, rawTitle)) {
+    return unsupportedReport(report.date, report.hospital);
+  }
+  return { ...report, support: 'empty' as const };
+}
+
 /** 检验单全称换成短检查名。短标题和用户能分辨的名字保持不变。 */
 export function examTitle(stored: string, category: string, modality: string, site: string, items: Item[]): string {
   const keep = stored && !isFormTitle(stored) && !hospitalOnly(stored);
@@ -213,9 +359,10 @@ export function validateReport(input: unknown, today = new Date().toISOString().
   const first = lesions[0];
   const terms = termsOf(r.terms);
   const rawTitle = str(r.title, 80);
+  const rawCategory = str(r.category);
   let hospital = str(r.hospital, 60);
   if (!hospital) hospital = hospitalInTitle(rawTitle).slice(0, 60);
-  return {
+  return finalizeReport({
     category,
     title: examTitle(rawTitle, category, modality, site, items),
     date,
@@ -232,75 +379,58 @@ export function validateReport(input: unknown, today = new Date().toISOString().
     change_words: str(r.change_words ?? r.changeWords, 80) || first?.note || '',
     terms: terms.length ? terms : (first?.terms ?? []),
     lesions,
-  };
+  }, rawCategory, rawTitle);
 }
 
 export type Report = ReturnType<typeof validateReport>;
 
-function mergeLesions(parts: Report[]): Lesion[] {
-  const out: Lesion[] = [];
-  const seen = new Set<string>();
-  for (const part of parts) {
-    for (const lesion of part.lesions) {
-      const key = `${lesion.location}|${lesion.size1}|${lesion.size2}|${lesion.terms.join(',')}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(lesion);
-      if (out.length >= 12) return out;
-    }
-  }
-  return out;
-}
-
-function joinUnique(values: string[], max: number, sep = '\n') {
-  const out: string[] = [];
-  for (const value of values) {
-    const text = value.trim();
-    if (!text || out.includes(text)) continue;
-    out.push(text);
-  }
-  return out.join(sep).slice(0, max);
-}
-
-/** 多页认出来的内容并成一份。类型优先用不是“其他”的那一页，同一项不重复。后面几页的所见、病灶和复查建议都留下。 */
+/** 多页并成一份。化验单保留每一页的项目；没有化验单时不留下所见和病灶。 */
 export function mergeReports(parts: Report[]): Report {
   if (!parts.length) throw Error('no pages');
-  const category = parts.map((p) => p.category).find((c) => c !== '其他') ?? '其他';
-  const title = parts.map((p) => p.title).find((t) => t && t !== '其他') ?? category;
-  const date = parts.map((p) => p.date).find((d) => d) ?? '';
-  const hospital = parts.map((p) => p.hospital).find((h) => h) ?? '';
-  const items: Report['items'] = [];
-  const seen = new Set<string>();
-  for (const part of parts) {
-    for (const it of part.items) {
-      const key = `${it.name}|${it.value}|${it.unit}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      items.push(it);
+  const withItems = parts.filter((p) => p.support === 'item_list' && p.items.length > 0);
+  if (withItems.length) {
+    const category = withItems.map((p) => p.category).find((c) => c !== '其他') ?? '其他';
+    const title = withItems.map((p) => p.title).find((t) => t && t !== '其他' && t !== '报告') ?? category;
+    const date = withItems.map((p) => p.date).find((d) => d) ?? '';
+    const hospital = withItems.map((p) => p.hospital).find((h) => h) ?? '';
+    const items: Report['items'] = [];
+    const seen = new Set<string>();
+    for (const part of withItems) {
+      for (const it of part.items) {
+        const key = `${it.name}|${it.value}|${it.unit}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        items.push(it);
+        if (items.length >= 150) break;
+      }
       if (items.length >= 150) break;
     }
-    if (items.length >= 150) break;
+    return {
+      support: 'item_list',
+      category,
+      title,
+      date,
+      hospital,
+      items,
+      findings: '',
+      lesion: '',
+      size1: '',
+      size2: '',
+      birads: '',
+      modality: '',
+      site: '',
+      follow_up: '',
+      change_words: '',
+      terms: [],
+      lesions: [],
+    };
   }
-  const findings = joinUnique(parts.map((p) => p.findings), 4000);
-  const lesions = mergeLesions(parts);
-  const first = lesions[0];
-  const terms = [...new Set(parts.flatMap((p) => p.terms))].slice(0, 8);
-  return {
-    category,
-    title,
-    date,
-    hospital,
-    items,
-    findings,
-    lesion: first?.location ?? parts.map((p) => p.lesion).find(Boolean) ?? '',
-    size1: first?.size1 ?? parts.map((p) => p.size1).find(Boolean) ?? '',
-    size2: first?.size2 ?? parts.map((p) => p.size2).find(Boolean) ?? '',
-    birads: parts.map((p) => p.birads).find(Boolean) ?? '',
-    modality: parts.map((p) => p.modality).find(Boolean) ?? '',
-    site: parts.map((p) => p.site).find(Boolean) ?? '',
-    follow_up: joinUnique(parts.map((p) => p.follow_up), 80, '；'),
-    change_words: joinUnique(parts.map((p) => p.change_words), 120, '；'),
-    terms,
-    lesions,
-  };
+  if (parts.some((p) => p.support === 'unsupported')) {
+    return unsupportedReport(
+      parts.map((p) => p.date).find((d) => d) ?? '',
+      parts.map((p) => p.hospital).find((h) => h) ?? '',
+    );
+  }
+  const emptyLab = parts.find((p) => p.support === 'item_list');
+  return emptyLab ?? parts[0];
 }

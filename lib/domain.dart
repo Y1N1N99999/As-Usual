@@ -741,12 +741,14 @@ String? recognizedDateText(Json data) {
 }
 
 String? recognizedTypeText(Json data) {
+  if (data['support'] == 'unsupported') return null;
   final raw = '${data['category'] ?? ''}'.trim();
   return raw.isEmpty ? null : raw;
 }
 
 /// 「11月30日，血常规」。缺日期或缺类型时只留有的那一半。
 String? recognizedHeadline(Json data) {
+  if (data['support'] == 'unsupported') return null;
   final date = recognizedDateText(data);
   final type = recognizedTypeText(data);
   if (date != null && type != null) return '$date，$type';
@@ -761,6 +763,7 @@ int? recognizedItemCount(Json data) {
 }
 
 String shootEarlierTitle(Json data) {
+  if (data['support'] == 'unsupported') return '再拍一份以前的化验单';
   final type = recognizedTypeText(data);
   return type == null ? '再拍一份以前的报告' : '再拍一份以前的$type';
 }
@@ -805,8 +808,9 @@ double? numeric(dynamic v) => double.tryParse('$v'.trim());
       .replaceAll('至', '-')
       .replaceAll('到', '-');
   if (RegExp(r'阴性|阳性|正常|未见').hasMatch(s)) return (null, null);
-  final between = RegExp(r'^(\d+(?:\.\d+)?|\.\d+)-(\d+(?:\.\d+)?|\.\d+)$')
-      .firstMatch(s);
+  final between = RegExp(
+    r'^(\d+(?:\.\d+)?|\.\d+)-(\d+(?:\.\d+)?|\.\d+)$',
+  ).firstMatch(s);
   if (between != null) {
     final a = double.parse(between.group(1)!);
     final b = double.parse(between.group(2)!);
@@ -841,12 +845,49 @@ String abnormal(Json m) {
   return '';
 }
 
-/// 要留意的项目：超出报告写的参考范围，或者定性结果不是阴性。
+/// 报告上印的高低标记。数字上下限能判断时不用它，避免和参考范围打架。
+String printedFlag(dynamic raw) {
+  final s = '$raw'.trim().toLowerCase();
+  if (s.isEmpty || s == '正常' || s == 'n') return '';
+  if (s.contains('↓') || s == 'l' || s.contains('偏低') || s.contains('降低')) {
+    return '↓';
+  }
+  if (s.contains('↑') ||
+      s == 'h' ||
+      s.contains('偏高') ||
+      s.contains('增高') ||
+      s.contains('升高')) {
+    return '↑';
+  }
+  if (s == '+' || s == '±' || s.contains('阳性') || s == '异常') return '+';
+  return '';
+}
+
+/// 结果末尾的箭头。数值本身仍由 [numeric] 决定，这里只认标记。
+String _valueMark(dynamic raw) {
+  final s = '$raw'.trim();
+  if (s.endsWith('↓') || s.endsWith('偏低')) return '↓';
+  if (s.endsWith('↑') || s.endsWith('偏高')) return '↑';
+  if (RegExp(r'\d(?:H|h)$').hasMatch(s)) return '↑';
+  if (RegExp(r'\d(?:L|l)$').hasMatch(s)) return '↓';
+  return '';
+}
+
+/// 要留意的项目：超出报告写的参考范围，定性不是阴性，或报告自己标了高低。
 String itemFlag(Json m) {
   final a = abnormal(m);
   if (a.isNotEmpty) return a;
-  return isPositiveText(m['value']) ? '+' : '';
+  if (isPositiveText(m['value'])) return '+';
+  final v = numeric(m['value']);
+  final (lo, hi) = boundsOf(m);
+  if (v != null && (lo != null || hi != null)) return '';
+  final printed = printedFlag(m['flag']);
+  if (printed.isNotEmpty) return printed;
+  return _valueMark(m['value']);
 }
+
+/// 只有超出参考范围（或定性不是阴性）的项才打开对比。正常项点开没有可看的变化。
+bool itemOpensComparison(Json m) => itemFlag(m).isNotEmpty;
 
 List<Json> docFlags(Record r) =>
     itemsOf(r).where((m) => itemFlag(m).isNotEmpty).toList();
@@ -1153,10 +1194,6 @@ List<TrendPoint> trendPoints(List<MapEntry<Record, Json>> entries) => [
       ),
 ];
 
-/// 能画变化的指标：有统一名称、结果是数字。
-bool trendable(Json m) =>
-    canonicalId('${m['name'] ?? ''}') != null && numeric(m['value']) != null;
-
 // ───────────────────────── 记点什么 ─────────────────────────
 
 List<Record> notesBetween(List<Record> notes, String from, String to) =>
@@ -1411,11 +1448,176 @@ String reportTitle(Json data) {
   return '报告';
 }
 
+/// 一份一项一项带结果的化验单没被逐项识别时，给用户看的说明。
+const unsupportedReportTitle = '这份先不逐项识别';
+const unsupportedReportBody =
+    '这份不是一项一项带结果的化验单，所以没有逐项识别，也不会把猜到的内容写进来。原件留着，随时可以打开看。';
+const unsupportedReportKinds = '能逐项识别的是血常规、尿常规、大便常规，还有肝肾功能、血糖血脂、甲状腺功能和肿瘤标志物。';
+
+const nonLabCategories = ['影像', '病理', '病历', '出院小结', '药单医嘱', '费用票据'];
+
+const _labHints = <String, List<String>>{
+  '血常规': [
+    '白细胞',
+    '红细胞',
+    '血红蛋白',
+    '血小板',
+    '中性粒',
+    '淋巴',
+    'wbc',
+    'rbc',
+    'hgb',
+    'plt',
+    'hct',
+    'mcv',
+  ],
+  '肝肾功能': ['转氨酶', '胆红素', '白蛋白', '肌酐', '尿素', '尿酸', 'alt', 'ast'],
+  '血糖血脂': ['血糖', '葡萄糖', '胆固醇', '甘油三酯', '脂蛋白', '糖化'],
+  '甲状腺功能': ['促甲状腺', '甲状腺素', 'tsh', 'ft3', 'ft4'],
+  '肿瘤标志物': ['癌胚抗原', '糖类抗原', 'cea', 'afp', 'ca125', 'ca199', 'ca15'],
+  '尿常规': ['尿蛋白', '尿糖', '亚硝酸', '尿胆原', '白细胞酯酶', '酮体', '比重'],
+  '大便常规': ['虫卵', '粪便', '大便'],
+};
+
+int _namedItemCount(Json data) {
+  final items = data['items'];
+  if (items is! List) return 0;
+  var n = 0;
+  for (final raw in items) {
+    if (raw is! Map) continue;
+    if ('${raw['name'] ?? ''}'.trim().isEmpty) continue;
+    if ('${raw['value'] ?? ''}'.trim().isEmpty) continue;
+    n++;
+  }
+  return n;
+}
+
+/// 至少两项名称像同一类化验时，才从项目反推类型。一项不够，避免把影像里的一个词当成化验单。
+String? _labHintCategory(Json data) {
+  final items = data['items'];
+  if (items is! List) return null;
+  final scores = <String, int>{};
+  for (final raw in items) {
+    if (raw is! Map) continue;
+    final name = '${raw['name'] ?? ''}'.toLowerCase();
+    if (name.isEmpty) continue;
+    for (final e in _labHints.entries) {
+      if (e.value.any((word) => name.contains(word))) {
+        scores[e.key] = (scores[e.key] ?? 0) + 1;
+        break;
+      }
+    }
+  }
+  String? best;
+  var n = 0;
+  for (final e in scores.entries) {
+    if (e.value > n) {
+      n = e.value;
+      best = e.key;
+    }
+  }
+  return n >= 2 ? best : null;
+}
+
+bool _narrativeShape(Json data) {
+  if ('${data['modality'] ?? ''}'.trim().isNotEmpty) return true;
+  if ('${data['findings'] ?? ''}'.trim().isNotEmpty) return true;
+  if ('${data['lesion'] ?? ''}'.trim().isNotEmpty) return true;
+  final lesions = data['lesions'];
+  return lesions is List && lesions.isNotEmpty;
+}
+
+/// 化验单上偶尔会附一句说明。有项目时，只有影像结构才否定化验类型。
+bool _imagingShape(Json data) {
+  if ('${data['modality'] ?? ''}'.trim().isNotEmpty) return true;
+  if ('${data['lesion'] ?? ''}'.trim().isNotEmpty) return true;
+  final lesions = data['lesions'];
+  return lesions is List && lesions.isNotEmpty;
+}
+
+bool _namesNonLab(String raw) {
+  if (_modalityWord(raw) != null) return true;
+  if (RegExp(r'心电图|心电|内镜|胃镜|肠镜|脑电|彩超|超声|钼靶').hasMatch(raw)) {
+    return true;
+  }
+  final word = _examFromWords(raw);
+  return word != null && !labCategories.contains(word);
+}
+
+/// 能留下项目列表的化验类型。认不出时返回 null，调用方不要猜项目。
+String? resolvedLabCategory(Json data) {
+  final guessed = _examFromItems(data) ?? _labHintCategory(data);
+  if (guessed != null && labCategories.contains(guessed)) return guessed;
+  final category = '${data['category'] ?? ''}'.trim();
+  final fromWords = _examFromWords('${data['title'] ?? ''}');
+  final stated = labCategories.contains(category)
+      ? category
+      : (fromWords != null && labCategories.contains(fromWords)
+            ? fromWords
+            : null);
+  if (stated == null) return null;
+  if (_namedItemCount(data) == 0) {
+    final blob = '$stated ${data['title'] ?? ''} ${data['modality'] ?? ''}';
+    if (_narrativeShape(data) || _namesNonLab(blob)) return null;
+    return stated;
+  }
+  if (_imagingShape(data)) return null;
+  return stated;
+}
+
+/// 影像、病历、费用单，以及任何带了项目但不是化验单的结果，都不保留结构化识别。
+bool shouldDeclineRecognition(Json data) {
+  if (resolvedLabCategory(data) != null) return false;
+  final category = '${data['category'] ?? ''}'.trim();
+  if (nonLabCategories.contains(category)) return true;
+  final blob = '$category ${data['title'] ?? ''} ${data['modality'] ?? ''}';
+  if (_namesNonLab(blob)) return true;
+  if (_narrativeShape(data)) return true;
+  if (_namedItemCount(data) > 0) return true;
+  return false;
+}
+
+void _clearNarrative(Json data) {
+  data['findings'] = '';
+  data['lesion'] = '';
+  data['size1'] = '';
+  data['size2'] = '';
+  data['birads'] = '';
+  data['modality'] = '';
+  data['site'] = '';
+  data['follow_up'] = '';
+  data['change_words'] = '';
+  data['terms'] = <String>[];
+  data['lesions'] = <Json>[];
+}
+
+void _markUnsupported(Json data) {
+  data['support'] = 'unsupported';
+  data['items'] = <Json>[];
+  _clearNarrative(data);
+  data['category'] = '其他';
+  data['title'] = '报告';
+}
+
 /// 识别结果写入前调用。不改用户后来手填并保存的标题。
+/// 不是化验单时丢掉项目、所见和病灶，避免把没注意到的猜测留下来。
 void normalizeRecognizedReport(Json data) {
   if ('${data['hospital'] ?? ''}'.trim().isEmpty) {
     final found = hospitalInTitle('${data['title'] ?? ''}');
     if (found.isNotEmpty) data['hospital'] = found;
+  }
+  final lab = resolvedLabCategory(data);
+  if (lab != null) {
+    data['support'] = 'item_list';
+    data['category'] = lab;
+    _clearNarrative(data);
+    if (_namesNonLab('${data['title'] ?? ''}')) data['title'] = '';
+    data['title'] = reportTitle(data);
+    return;
+  }
+  if (shouldDeclineRecognition(data) || data['support'] == 'unsupported') {
+    _markUnsupported(data);
+    return;
   }
   data['title'] = reportTitle(data);
 }

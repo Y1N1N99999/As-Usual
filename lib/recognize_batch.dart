@@ -72,14 +72,18 @@ String _joinUnique(Iterable<String> parts, int max, {String separator = '\n'}) {
   return joined.substring(0, max);
 }
 
-/// 同一份文件的多页并成一份。后面几页的项目、所见、病灶和复查建议都留下。
+/// 同一份文件的多页并成一份。化验单留下每一页的项目；其他报告不保留猜测的所见和病灶。
 Json mergeRecognizedPages(List<Json> pages) {
   final usable = [
     for (final page in pages)
       if (page.isNotEmpty) Map<String, dynamic>.from(page),
   ];
   if (usable.isEmpty) return {};
-  if (usable.length == 1) return usable.first;
+  if (usable.length == 1) {
+    final copy = Map<String, dynamic>.from(usable.first);
+    normalizeRecognizedReport(copy);
+    return copy;
+  }
 
   String firstOf(String key, {bool skipOther = false}) {
     for (final page in usable) {
@@ -139,13 +143,16 @@ Json mergeRecognizedPages(List<Json> pages) {
   final category = firstOf('category', skipOther: true);
   final title = firstOf('title', skipOther: true);
   final firstLesion = lesions.isEmpty ? null : lesions.first;
-  return {
+  final merged = <String, dynamic>{
     'category': category.isEmpty ? '其他' : category,
     'title': title.isEmpty ? (category.isEmpty ? '其他' : category) : title,
     'date': firstOf('date'),
     'hospital': firstOf('hospital'),
     'items': items,
-    'findings': _joinUnique(usable.map((page) => '${page['findings'] ?? ''}'), 4000),
+    'findings': _joinUnique(
+      usable.map((page) => '${page['findings'] ?? ''}'),
+      4000,
+    ),
     'lesion': firstLesion == null
         ? firstOf('lesion')
         : '${firstLesion['location'] ?? ''}'.trim().isEmpty
@@ -173,10 +180,13 @@ Json mergeRecognizedPages(List<Json> pages) {
     'terms': terms,
     'lesions': lesions,
   };
+  normalizeRecognizedReport(merged);
+  return merged;
 }
 
-/// 确认和报告详情里要能看到每一页留下的要点。
+/// 确认和报告详情里要能看到每一页留下的要点。不是化验单时不展示猜测的所见。
 List<String> recognizedDetailLines(Json data) {
+  if (data['support'] == 'unsupported') return const [];
   final lines = <String>[];
   final head = [
     data['site'],

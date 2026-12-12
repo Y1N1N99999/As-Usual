@@ -850,6 +850,7 @@ bool hasPriorAbnormalLabs(List<Record> docs) => docs.any(
 
 /// 识别成功后可以顺手打开的对比。没有以前的记录时，影像仍可以打开这次记下的基线。
 String? compareOffer(List<Record> docs, Json draft) {
+  if (draft['support'] == 'unsupported') return null;
   if (draft['category'] == '影像') {
     return hasPriorImaging(docs, draft) ? 'imaging' : 'imaging_new';
   }

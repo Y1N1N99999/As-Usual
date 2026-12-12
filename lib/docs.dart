@@ -296,7 +296,8 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
   if (source == null || !context.mounted) return;
   if (!await _originalsConsent(context) || !context.mounted) return;
 
-  final chosen = <({Uint8List bytes, String label, bool pdf, String groupId})>[];
+  final chosen =
+      <({Uint8List bytes, String label, bool pdf, String groupId})>[];
   try {
     if (source == 'pdf') {
       final picked = await FilePicker.platform.pickFiles(
@@ -314,7 +315,8 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
           throw StateError('第 ${i + 1} 份 PDF 读不出来，请重新选择或从医院 App 重新下载。');
         if (bytes.length > 20 * 1024 * 1024)
           throw StateError('第 ${i + 1} 份 PDF 太大了，请控制在 20 MB 以内。');
-        if (bytes.length < 5 || String.fromCharCodes(bytes.take(5)) != '%PDF-') {
+        if (bytes.length < 5 ||
+            String.fromCharCodes(bytes.take(5)) != '%PDF-') {
           throw StateError('第 ${i + 1} 份文件不是有效的 PDF。请重新下载报告，或使用截图上传。');
         }
         final name = file.name.trim();
@@ -342,8 +344,7 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
         final x = files[i];
         // 立刻读出每一张，再压成 JPEG，并去掉照片里的定位等隐藏信息。
         final raw = await x.readAsBytes();
-        if (raw.isEmpty)
-          throw StateError('第 ${i + 1} 张照片读不出来，请重新选择或拍摄。');
+        if (raw.isEmpty) throw StateError('第 ${i + 1} 张照片读不出来，请重新选择或拍摄。');
         final b = await FlutterImageCompress.compressWithList(
           raw,
           minWidth: 2000,
@@ -352,8 +353,7 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
           format: CompressFormat.jpeg,
           keepExif: false,
         );
-        if (b.isEmpty)
-          throw StateError('第 ${i + 1} 张照片处理失败，请重新选择或拍摄。');
+        if (b.isEmpty) throw StateError('第 ${i + 1} 张照片处理失败，请重新选择或拍摄。');
         if (b.length > 20 * 1024 * 1024)
           throw StateError('第 ${i + 1} 张照片处理后仍超过 20 MB，请重新拍摄或选择较小的图片。');
         chosen.add((
@@ -500,8 +500,9 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
     if (data['category'] == '影像') {
       await openDoc(context, store, recordId);
     } else {
-      await Navigator.of(context)
-          .push(MaterialPageRoute(builder: (_) => ComparePage(store: store)));
+      await Navigator.of(
+        context,
+      ).push(MaterialPageRoute(builder: (_) => ComparePage(store: store)));
     }
     if (!context.mounted) return;
   }
@@ -564,10 +565,7 @@ Future<void> _saveRecognizedBatch(
   List<CaptureReady> items,
   int duplicates,
 ) async {
-  final choice = await showSheet<String>(
-    context,
-    _BatchConfirm(items: items),
-  );
+  final choice = await showSheet<String>(context, _BatchConfirm(items: items));
   final paths = [
     for (final item in items)
       for (final file in item.files) '${file['path']}',
@@ -619,8 +617,17 @@ class _BatchConfirm extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final recognized = items.where((item) => item.recognized).length;
-    final title = recognized == 0
+    final declined = items
+        .where((item) => item.draft['support'] == 'unsupported')
+        .length;
+    final recognized = items
+        .where(
+          (item) => item.recognized && item.draft['support'] != 'unsupported',
+        )
+        .length;
+    final title = declined == items.length
+        ? unsupportedReportTitle
+        : recognized == 0
         ? '原件可以留下'
         : recognized == items.length
         ? '认出来 $recognized 份'
@@ -629,21 +636,35 @@ class _BatchConfirm extends StatelessWidget {
       title: title,
       children: [
         for (final item in items) ...[
-          Text(
-            item.recognized
-                ? '${monthDay(item.draft['date'])}，${reportTitle(item.draft)}'
-                : '这份没能自动认出来，原件会留下',
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, height: 1.4),
-          ),
-          for (final line in recognizedDetailLines(item.draft))
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(line, style: const TextStyle(fontSize: 15, height: 1.5)),
+          if (item.draft['support'] == 'unsupported')
+            const UnsupportedReportNotice()
+          else ...[
+            Text(
+              item.recognized
+                  ? '${monthDay(item.draft['date'])}，${reportTitle(item.draft)}'
+                  : '这份没能自动认出来，原件会留下',
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                height: 1.4,
+              ),
             ),
+            for (final line in recognizedDetailLines(item.draft))
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  line,
+                  style: const TextStyle(fontSize: 15, height: 1.5),
+                ),
+              ),
+          ],
           if (item.warning != null && item.warning!.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: Text(item.warning!, style: const TextStyle(color: amber, height: 1.45)),
+              child: Text(
+                item.warning!,
+                style: const TextStyle(color: amber, height: 1.45),
+              ),
             ),
           const SizedBox(height: 14),
         ],
@@ -676,6 +697,13 @@ class _ShootConfirm extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (data['support'] == 'unsupported') {
+      return ReportDeclineSheet(
+        previews: previews,
+        onKeep: () => Navigator.pop(context, 'save'),
+        onSkip: () => Navigator.pop(context),
+      );
+    }
     final items = (data['items'] as List?) ?? const [];
     final flags = items
         .whereType<Map>()
@@ -1320,6 +1348,228 @@ class _MetricPickerState extends State<MetricPicker> {
   }
 }
 
+/// 不是化验单时的说明。原件仍可打开，不展示猜出来的项目。
+class UnsupportedReportNotice extends StatelessWidget {
+  const UnsupportedReportNotice({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: remindSoft,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            unsupportedReportBody,
+            style: TextStyle(fontSize: 16, height: 1.5, color: paperInk),
+          ),
+          SizedBox(height: 8),
+          Text(
+            unsupportedReportKinds,
+            style: TextStyle(fontSize: 14, height: 1.45, color: paperMuted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 识别后确认：这份不逐项识别，只问要不要留下原件。
+class ReportDeclineSheet extends StatelessWidget {
+  const ReportDeclineSheet({
+    super.key,
+    this.previews = const [],
+    required this.onKeep,
+    required this.onSkip,
+  });
+
+  final List<Uint8List> previews;
+  final VoidCallback onKeep;
+  final VoidCallback onSkip;
+
+  @override
+  Widget build(BuildContext context) {
+    return SheetFrame(
+      title: unsupportedReportTitle,
+      children: [
+        if (previews.isNotEmpty)
+          SizedBox(
+            height: 220,
+            child: PageView(
+              children: [
+                for (final page in previews)
+                  InteractiveViewer(
+                    minScale: 0.8,
+                    maxScale: 4,
+                    child: Image.memory(page, fit: BoxFit.contain),
+                  ),
+              ],
+            ),
+          ),
+        if (previews.isEmpty)
+          Container(
+            height: 120,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: const Color(0xFFF3EFE6),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Text(
+              '原件可以打开看',
+              style: TextStyle(color: paperMuted, fontSize: 15),
+            ),
+          ),
+        const SizedBox(height: 12),
+        const UnsupportedReportNotice(),
+        BigButton('留下原件', onPressed: onKeep),
+        TextButton(
+          onPressed: onSkip,
+          child: const Text('先不存了', style: TextStyle(color: muted)),
+        ),
+      ],
+    );
+  }
+}
+
+/// 化验单上的每一项。超出参考范围的可以点开看对比，正常项不能点。
+class ReportItemTiles extends StatelessWidget {
+  const ReportItemTiles({super.key, required this.items, required this.onOpen});
+
+  final List<Json> items;
+  final ValueChanged<Json> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final abnormal = items.where(itemOpensComparison).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (abnormal > 0)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
+            child: Text(
+              '超出参考范围的项可以点开看对比。',
+              style: TextStyle(color: paperMuted, fontSize: 13, height: 1.4),
+            ),
+          ),
+        Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (var i = 0; i < items.length; i++)
+                _ReportItemTile(
+                  item: items[i],
+                  onOpen: itemOpensComparison(items[i])
+                      ? () => onOpen(items[i])
+                      : null,
+                  showDivider: i < items.length - 1,
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ReportItemTile extends StatelessWidget {
+  const _ReportItemTile({
+    required this.item,
+    required this.onOpen,
+    required this.showDivider,
+  });
+
+  final Json item;
+  final VoidCallback? onOpen;
+  final bool showDivider;
+
+  @override
+  Widget build(BuildContext context) {
+    final flag = itemFlag(item);
+    final opens = onOpen != null;
+    final name = '${item['name']}';
+    final row = Container(
+      decoration: BoxDecoration(
+        color: flag == '↑' || flag == '+'
+            ? highSoft
+            : flag == '↓'
+            ? lowSoft
+            : Colors.white,
+        border: showDivider
+            ? const Border(bottom: BorderSide(color: paperLine))
+            : null,
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              name,
+              style: const TextStyle(fontSize: 16, color: paperInk),
+            ),
+          ),
+          Text(
+            '${item['value']}',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              color: flag == '↑' || flag == '+'
+                  ? high
+                  : flag == '↓'
+                  ? lowBlue
+                  : paperInk,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              rangeText(item),
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: paperMuted, fontSize: 13),
+            ),
+          ),
+          if (flag.isNotEmpty) ...[
+            const SizedBox(width: 6),
+            Text(
+              flag == '↓'
+                  ? '↓'
+                  : flag == '+'
+                  ? '+'
+                  : '↑',
+              style: TextStyle(
+                color: flag == '↓' ? lowBlue : high,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+          if (opens) ...[
+            const SizedBox(width: 2),
+            const Icon(Icons.chevron_right, color: paperMuted, size: 20),
+          ],
+        ],
+      ),
+    );
+    if (!opens) {
+      return Semantics(label: name, child: row);
+    }
+    return Semantics(
+      button: true,
+      label: '看$name的对比',
+      child: InkWell(onTap: onOpen, child: row),
+    );
+  }
+}
+
 // ───────────────────────── 看一份报告 ─────────────────────────
 
 Future<void> openDoc(BuildContext context, RecordStore store, String id) =>
@@ -1437,7 +1687,9 @@ class DocPage extends StatelessWidget {
               const SizedBox(height: 12),
               if (filesOf(d).isNotEmpty)
                 OriginalEntry(store: store, files: filesOf(d)),
-              if (_nothingRecognized(d) && filesOf(d).isNotEmpty)
+              if (d.data['support'] == 'unsupported')
+                const UnsupportedReportNotice()
+              else if (_nothingRecognized(d) && filesOf(d).isNotEmpty)
                 const Padding(
                   padding: EdgeInsets.only(bottom: 8),
                   child: Text(
@@ -1476,150 +1728,84 @@ class DocPage extends StatelessWidget {
                     ],
                   ),
                 ),
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    children: [
-                      for (final m in items)
-                        InkWell(
-                          onTap: trendable(m)
-                              ? () => Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => TrendPage(
-                                      store: store,
-                                      metricKey: metricKey(m),
-                                      title: metricName(m),
-                                    ),
-                                  ),
-                                )
-                              : null,
-                          child: Container(
-                            color: itemFlag(m) == '↑' || itemFlag(m) == '+'
-                                ? highSoft
-                                : itemFlag(m) == '↓'
-                                ? lowSoft
-                                : Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${m['name']}',
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      color: paperInk,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  '${m['value']}',
-                                  style: TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w700,
-                                    color:
-                                        itemFlag(m) == '↑' || itemFlag(m) == '+'
-                                        ? high
-                                        : itemFlag(m) == '↓'
-                                        ? lowBlue
-                                        : paperInk,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  rangeText(m),
-                                  style: const TextStyle(
-                                    color: paperMuted,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                                if (itemFlag(m).isNotEmpty) ...[
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    itemFlag(m) == '↓' ? '↓' : '↑',
-                                    style: TextStyle(
-                                      color: itemFlag(m) == '↓'
-                                          ? lowBlue
-                                          : high,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: 12),
-              Material(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () => Navigator.of(context).push(
+                ReportItemTiles(
+                  items: items,
+                  onOpen: (m) => Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) => ComparePage(
+                      builder: (_) => TrendPage(
                         store: store,
-                        initialSegment: d.data['category'] == '影像' ? 2 : 0,
+                        metricKey: metricKey(m),
+                        title: metricName(m),
                       ),
                     ),
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: const BoxDecoration(
-                            color: goodSoft,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.north_east,
-                            color: good,
-                            size: 18,
-                          ),
+                ),
+              ],
+              if (d.data['support'] == 'unsupported')
+                const SizedBox(height: 12)
+              else ...[
+                const SizedBox(height: 12),
+                Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ComparePage(
+                          store: store,
+                          initialSegment: d.data['category'] == '影像' ? 2 : 0,
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                '和上次比',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 16,
-                                  color: paperInk,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                follow,
-                                style: const TextStyle(
-                                  color: paperMuted,
-                                  height: 1.35,
-                                ),
-                              ),
-                            ],
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            decoration: const BoxDecoration(
+                              color: goodSoft,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.north_east,
+                              color: good,
+                              size: 18,
+                            ),
                           ),
-                        ),
-                        const Icon(Icons.chevron_right, color: paperMuted),
-                      ],
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  '和上次比',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 16,
+                                    color: paperInk,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  follow,
+                                  style: const TextStyle(
+                                    color: paperMuted,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right, color: paperMuted),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
+              ],
               if ('${d.data['follow_up'] ?? ''}'.trim().isNotEmpty &&
                   store.canEdit(d.memberId))
                 TextButton(
@@ -1920,7 +2106,11 @@ Future<void> rerecognizeDoc(
       Navigator.of(context).pop();
       message(
         context,
-        result.notes.isEmpty ? '重新识别好了' : result.notes.join('\n'),
+        data['support'] == 'unsupported'
+            ? unsupportedReportBody
+            : result.notes.isEmpty
+            ? '重新识别好了'
+            : result.notes.join('\n'),
       );
     }
   } catch (e) {

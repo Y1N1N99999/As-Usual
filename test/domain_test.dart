@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:as_usual/domain.dart';
+import 'package:as_usual/recognize_batch.dart';
 
 Record rec(String kind, Map<String, dynamic> data, [String id = 'x']) =>
     Record(id, kind, data, 1);
@@ -29,21 +30,39 @@ void main() {
     expect(parseReference('阴性'), (null, null));
     expect(itemFlag({'value': '±'}), '+');
     expect(itemFlag({'value': '阴性'}), '');
+    expect(itemFlag({'value': '12.2', 'flag': '↑'}), '↑');
+    expect(itemFlag({'value': '5', 'low': '3', 'high': '10', 'flag': '↑'}), '');
+    expect(itemFlag({'value': '12.5↑'}), '↑');
+    expect(
+      itemOpensComparison({'value': '108', 'low': '115', 'high': '150'}),
+      isTrue,
+    );
+    expect(
+      itemOpensComparison({'value': '4.4', 'low': '3.5', 'high': '9.5'}),
+      isFalse,
+    );
+    expect(
+      itemOpensComparison({'name': '红细胞压积', 'value': '32', 'flag': '↓'}),
+      isTrue,
+    );
   });
 
-  test('different names for the same indicator are matched, units are not converted', () {
-    expect(canonicalId('白细胞计数（WBC）'), 'wbc');
-    expect(canonicalId('CA 15-3'), 'ca153');
-    expect(canonicalId('某个新指标'), isNull);
-    expect(
-      metricKey({'name': 'WBC', 'unit': '10^9/L'}),
-      metricKey({'name': '白细胞计数', 'unit': '×10⁹/L'}),
-    );
-    expect(
-      metricKey({'name': 'HGB', 'unit': 'g/L'}),
-      isNot(metricKey({'name': 'HGB', 'unit': 'g/dL'})),
-    );
-  });
+  test(
+    'different names for the same indicator are matched, units are not converted',
+    () {
+      expect(canonicalId('白细胞计数（WBC）'), 'wbc');
+      expect(canonicalId('CA 15-3'), 'ca153');
+      expect(canonicalId('某个新指标'), isNull);
+      expect(
+        metricKey({'name': 'WBC', 'unit': '10^9/L'}),
+        metricKey({'name': '白细胞计数', 'unit': '×10⁹/L'}),
+      );
+      expect(
+        metricKey({'name': 'HGB', 'unit': 'g/L'}),
+        isNot(metricKey({'name': 'HGB', 'unit': 'g/dL'})),
+      );
+    },
+  );
 
   test('plain summary restates results without interpreting them', () {
     final ok = rec('doc', {
@@ -144,36 +163,39 @@ void main() {
     },
   );
 
-  test('first report copy follows the selected person and omits unknown recognition', () {
-    expect(firstReportTitle(self: true, name: '我'), '先拍一张报告');
-    expect(firstReportButton(self: true, name: '我'), '拍第一份报告');
-    expect(firstReportTitle(self: false, name: '妈妈'), '给妈妈拍一张报告');
-    expect(firstReportButton(self: false, name: '妈妈'), '给妈妈拍第一份报告');
-    expect(firstReportTitle(self: false, name: '爸爸'), '给爸爸拍一张报告');
-    expect(firstReportButton(self: false, name: '  '), '给家人拍第一份报告');
+  test(
+    'first report copy follows the selected person and omits unknown recognition',
+    () {
+      expect(firstReportTitle(self: true, name: '我'), '先拍一张报告');
+      expect(firstReportButton(self: true, name: '我'), '拍第一份报告');
+      expect(firstReportTitle(self: false, name: '妈妈'), '给妈妈拍一张报告');
+      expect(firstReportButton(self: false, name: '妈妈'), '给妈妈拍第一份报告');
+      expect(firstReportTitle(self: false, name: '爸爸'), '给爸爸拍一张报告');
+      expect(firstReportButton(self: false, name: '  '), '给家人拍第一份报告');
 
-    final full = {
-      'date': '2026-11-30',
-      'category': '血常规',
-      'items': List.generate(22, (_) => {'name': '白细胞'}),
-    };
-    expect(recognizedHeadline(full), '11月30日，血常规');
-    expect(recognizedItemCount(full), 22);
-    expect(shootEarlierTitle(full), '再拍一份以前的血常规');
-    expect(latestReportTitle(full), '11月30日 血常规');
-    expect(latestReportBody(full), '已存好。下次再拍一份血常规，就能和这次比。');
+      final full = {
+        'date': '2026-11-30',
+        'category': '血常规',
+        'items': List.generate(22, (_) => {'name': '白细胞'}),
+      };
+      expect(recognizedHeadline(full), '11月30日，血常规');
+      expect(recognizedItemCount(full), 22);
+      expect(shootEarlierTitle(full), '再拍一份以前的血常规');
+      expect(latestReportTitle(full), '11月30日 血常规');
+      expect(latestReportBody(full), '已存好。下次再拍一份血常规，就能和这次比。');
 
-    expect(recognizedHeadline({'category': '出院小结'}), '出院小结');
-    expect(recognizedHeadline({'date': '2026-11-30'}), '11月30日');
-    expect(recognizedHeadline({}), isNull);
-    expect(recognizedHeadline({'date': '不是日期', 'category': ''}), isNull);
-    expect(recognizedItemCount({}), isNull);
-    expect(recognizedItemCount({'items': []}), isNull);
-    expect(shootEarlierTitle({}), '再拍一份以前的报告');
-    expect(latestReportTitle({}), '报告');
-    expect(latestReportBody({}), '已存好。下次再拍一份报告，就能和这次比。');
-    expect(latestReportBody({'category': '肝肾功能'}), '已存好。下次再拍一份肝肾功能，就能和这次比。');
-  });
+      expect(recognizedHeadline({'category': '出院小结'}), '出院小结');
+      expect(recognizedHeadline({'date': '2026-11-30'}), '11月30日');
+      expect(recognizedHeadline({}), isNull);
+      expect(recognizedHeadline({'date': '不是日期', 'category': ''}), isNull);
+      expect(recognizedItemCount({}), isNull);
+      expect(recognizedItemCount({'items': []}), isNull);
+      expect(shootEarlierTitle({}), '再拍一份以前的报告');
+      expect(latestReportTitle({}), '报告');
+      expect(latestReportBody({}), '已存好。下次再拍一份报告，就能和这次比。');
+      expect(latestReportBody({'category': '肝肾功能'}), '已存好。下次再拍一份肝肾功能，就能和这次比。');
+    },
+  );
 
   test('clinic visits get a prep reminder 3 days and 1 day before', () {
     final now = DateTime(2026, 12, 10, 15);
@@ -393,11 +415,88 @@ void main() {
       }),
       '血常规',
     );
-    final draft = {'title': slip, 'category': '血常规', 'hospital': ''};
+    final draft = <String, dynamic>{
+      'title': slip,
+      'category': '血常规',
+      'hospital': '',
+    };
     normalizeRecognizedReport(draft);
     expect(draft['title'], '血常规');
     expect(draft['hospital'], '四川大学华西医院');
+    expect(draft['support'], 'item_list');
   });
+
+  test(
+    'only item-list labs keep rows; other reports drop guessed structure',
+    () {
+      final blood = {
+        'category': '血常规',
+        'title': '血常规',
+        'findings': '不该留下的所见',
+        'modality': 'CT',
+        'items': [
+          {'name': '白细胞', 'value': '4.4', 'low': '3.5', 'high': '9.5'},
+          {'name': '血红蛋白', 'value': '108', 'reference': '115-150'},
+          {'name': '红细胞压积', 'value': '32.1', 'flag': '↓'},
+        ],
+      };
+      normalizeRecognizedReport(blood);
+      expect(blood['support'], 'item_list');
+      expect(blood['category'], '血常规');
+      expect((blood['items'] as List).length, 3);
+      expect(blood['findings'], '');
+      expect(blood['modality'], '');
+
+    final urine = {
+      'category': '尿常规',
+      'findings': '未见异常',
+      'items': [
+        {'name': '尿蛋白', 'value': '阴性'},
+        {'name': '酮体', 'value': '+'},
+      ],
+    };
+      normalizeRecognizedReport(urine);
+    expect(urine['support'], 'item_list');
+    expect((urine['items'] as List).length, 2);
+    expect(urine['findings'], '');
+
+      final imaging = {
+        'category': '影像',
+        'title': '四川大学华西医院放射科CT检查报告单',
+        'modality': 'CT',
+        'site': '胸部',
+        'findings': '右肺上叶结节',
+        'follow_up': '3个月后',
+        'items': [
+          {'name': '备注', 'value': '无'},
+        ],
+        'lesions': [
+          {'location': '右肺上叶', 'size1': '8'},
+        ],
+      };
+      normalizeRecognizedReport(imaging);
+      expect(imaging['support'], 'unsupported');
+      expect(imaging['items'], isEmpty);
+      expect(imaging['findings'], '');
+      expect(imaging['lesions'], isEmpty);
+      expect(imaging['modality'], '');
+      expect(imaging['title'], '报告');
+      expect(imaging['hospital'], '四川大学华西医院');
+      expect(imaging['category'], '其他');
+      expect(recognizedDetailLines(imaging), isEmpty);
+      expect(recognizedHeadline(imaging), isNull);
+
+      final bill = {
+        'category': '费用票据',
+        'items': [
+          {'name': '合计', 'value': '320'},
+        ],
+      };
+      normalizeRecognizedReport(bill);
+      expect(bill['support'], 'unsupported');
+      expect(bill['items'], isEmpty);
+    },
+  );
 
   test('compare title stays natural when every result is in range', () {
     expect(comparePageTitle(segment: 1, abnormalCount: 0), '检查对比');

@@ -6,32 +6,50 @@ Deno.test('keeps qualified results and drops non-numeric bounds', () => {
   assert(r.items[0].value === '<0.1'); assert(r.items[0].low === ''); assert(r.items[0].high === '5'); assert(r.category === '肿瘤标志物');
 });
 Deno.test('unknown category becomes 其他 and future dates are dropped', () => {
-  const r = validateReport({ category: '心电图', date: '2030-01-01', items: [] }, '2026-10-20');
-  assert(r.category === '其他'); assert(r.date === ''); assert(r.title === '其他');
+  const r = validateReport({ category: '随便写的', date: '2030-01-01', items: [] }, '2026-10-20');
+  assert(r.category === '其他'); assert(r.date === ''); assert(r.title === '其他'); assert(r.support === 'empty');
+});
+Deno.test('electrocardiogram is not an item list and keeps no guessed rows', () => {
+  const r = validateReport({
+    category: '心电图',
+    date: '2026-10-01',
+    findings: '窦性心律',
+    items: [{ name: '心率', value: '72' }],
+  }, '2026-10-20');
+  assert(r.support === 'unsupported');
+  assert(r.items.length === 0);
+  assert(r.findings === '');
+  assert(r.title === '报告');
+  assert(r.category === '其他');
 });
 Deno.test('skips items without a result', () => {
   const r = validateReport({ category: '血常规', items: [{ name: 'WBC' }, { name: 'HGB', value: '114' }] }, '2026-10-20');
   assert(r.items.length === 1 && r.items[0].name === 'HGB');
 });
-Deno.test('merge keeps later pages instead of only the first', () => {
+Deno.test('merge keeps later lab pages and drops imaging guesses', () => {
   const a = validateReport({
-    category: '影像', title: '胸部CT', site: '胸部', modality: 'CT',
-    findings: '第一页所见', follow_up: '3个月后',
-    lesions: [{ location: '右肺上叶', size1: '8' }],
+    category: '血常规', title: '血常规', date: '2026-12-01',
+    items: [{ name: '白细胞', value: '4.4', reference: '3.5-9.5' }],
   }, '2026-12-11');
   const b = validateReport({
-    category: '影像', title: '胸部CT', findings: '第二页诊断意见', change_words: '较前缩小',
-    lesions: [{ location: '左肺下叶', size1: '12' }],
+    category: '血常规', title: '血常规',
+    items: [{ name: '血红蛋白', value: '108', reference: '115-150' }],
   }, '2026-12-11');
-  const c = validateReport({
-    category: '影像', findings: '第三页补充',
+  const imaging = validateReport({
+    category: '影像', title: '胸部CT', site: '胸部', modality: 'CT',
+    findings: '右肺结节', follow_up: '3个月后',
+    lesions: [{ location: '右肺上叶', size1: '8' }],
     items: [{ name: '备注', value: '无' }],
   }, '2026-12-11');
-  const m = mergeReports([a, b, c]);
-  assert(m.findings.includes('第一页所见') && m.findings.includes('第二页诊断意见') && m.findings.includes('第三页补充'));
-  assert(m.lesions.length === 2 && m.lesions[1].location === '左肺下叶');
-  assert(m.follow_up.includes('3个月后') && m.change_words.includes('较前缩小'));
-  assert(m.items.length === 1 && m.items[0].name === '备注');
+  const labs = mergeReports([a, b]);
+  assert(labs.support === 'item_list');
+  assert(labs.items.length === 2 && labs.items[1].name === '血红蛋白');
+  assert(labs.findings === '' && labs.lesions.length === 0);
+  assert(imaging.support === 'unsupported');
+  assert(imaging.items.length === 0 && imaging.findings === '' && imaging.lesions.length === 0);
+  assert(imaging.modality === '' && imaging.follow_up === '');
+  const declined = mergeReports([imaging, imaging]);
+  assert(declined.support === 'unsupported' && declined.items.length === 0 && declined.findings === '');
 });
 Deno.test('merges pages and keeps the first real category', () => {
   const a = validateReport({ category: '其他', title: '其他', items: [] }, '2026-10-20');
@@ -43,9 +61,11 @@ Deno.test('merges pages and keeps the first real category', () => {
   assert(m.items.length === 2);
   assert(m.items[1].name === 'HGB');
 });
-Deno.test('imaging sizes must be positive numbers', () => {
+Deno.test('imaging narrative is not kept as structured recognition', () => {
   const r = validateReport({ category: '影像', size1: '12', size2: '-3', findings: '左乳病灶较前缩小' }, '2026-10-20');
-  assert(r.size1 === '12'); assert(r.size2 === ''); assert(r.findings.length > 0);
+  assert(r.support === 'unsupported');
+  assert(r.size1 === '' && r.size2 === '' && r.findings === '');
+  assert(r.items.length === 0);
 });
 Deno.test('reference text fills bounds without turning qualified results into numbers', () => {
   const r = validateReport({
@@ -58,7 +78,7 @@ Deno.test('reference text fills bounds without turning qualified results into nu
   assert(r.items[0].low === '115' && r.items[0].high === '150' && r.items[0].value === '108');
   assert(r.items[1].value === '<0.1' && r.items[1].low === '' && r.items[1].high === '5');
 });
-Deno.test('imaging lesions stay apart and centimeters become millimeters', () => {
+Deno.test('imaging lesions are not extracted', () => {
   const r = validateReport({
     category: '影像',
     modality: '胸部CT',
@@ -70,15 +90,14 @@ Deno.test('imaging lesions stay apart and centimeters become millimeters', () =>
       { location: '左肺下叶', size1: '1.2cm', terms: ['钙化'] },
     ],
   }, '2026-12-10');
-  assert(r.category === '影像');
-  assert(r.modality === 'CT');
-  assert(r.site === '胸部');
-  assert(r.follow_up === '3个月后');
-  assert(r.change_words === '较前缩小');
-  assert(r.lesions.length === 2);
-  assert(r.lesions[0].location === '右肺上叶' && r.lesions[0].terms[0] === '磨玻璃结节');
-  assert(r.lesions[1].location === '左肺下叶' && r.lesions[1].size1 === '12');
-  assert(r.lesion === '右肺上叶' && r.size1 === '8');
+  assert(r.support === 'unsupported');
+  assert(r.category === '其他');
+  assert(r.modality === '');
+  assert(r.site === '');
+  assert(r.follow_up === '');
+  assert(r.lesions.length === 0);
+  assert(r.items.length === 0);
+  assert(r.title === '报告');
 });
 Deno.test('hospital lab-form titles become a short exam name', () => {
   const slip = '四川大学华西医院实验医学科临检与血液检验报告单';
@@ -100,9 +119,13 @@ Deno.test('hospital lab-form titles become a short exam name', () => {
     title: '四川大学华西医院放射科CT检查报告单',
     modality: 'CT',
     site: '胸部',
+    findings: '右肺上叶结节',
   }, '2026-12-11');
-  assert(imaging.title === '胸部CT');
+  assert(imaging.support === 'unsupported');
+  assert(imaging.title === '报告');
   assert(imaging.hospital === '四川大学华西医院');
+  assert(imaging.findings === '');
+  assert(imaging.items.length === 0);
   const kept = examTitle('妈妈的血常规', '血常规', '', '', []);
   assert(kept === '妈妈的血常规');
   const inferred = validateReport({
@@ -115,4 +138,26 @@ Deno.test('hospital lab-form titles become a short exam name', () => {
   }, '2026-12-11');
   assert(inferred.title === '血常规');
   assert(inferred.hospital === '四川大学华西医院');
+  assert(inferred.support === 'item_list');
+});
+Deno.test('urine and stool lists are kept, bills and stray rows are not', () => {
+  const urine = validateReport({
+    category: '尿常规',
+    items: [
+      { name: '尿蛋白', value: '阴性' },
+      { name: '酮体', value: '+' },
+    ],
+  }, '2026-12-11');
+  assert(urine.support === 'item_list' && urine.category === '尿常规' && urine.items.length === 2);
+  const stool = validateReport({
+    category: '大便常规',
+    items: [{ name: '隐血', value: '阴性' }, { name: '颜色', value: '黄色' }],
+  }, '2026-12-11');
+  assert(stool.support === 'item_list' && stool.items.length === 2);
+  const bill = validateReport({
+    category: '费用票据',
+    items: [{ name: '合计', value: '320' }],
+    findings: '门诊发票',
+  }, '2026-12-11');
+  assert(bill.support === 'unsupported' && bill.items.length === 0 && bill.findings === '');
 });
