@@ -328,7 +328,8 @@ void main() {
       tester.widget<EditableText>(find.byType(EditableText).at(0)).controller.text,
       '沐宝',
     );
-    expect(find.text('沐宝，这份心意送给你'), findsOneWidget);
+    expect(find.text('这份心意送给你'), findsOneWidget);
+    expect(find.text('沐宝，这份心意送给你'), findsNothing);
     expect(find.text('如鱼得水'), findsWidgets);
     expect(find.text('如常家庭版，一年'), findsOneWidget);
     expect(find.text('送给谁'), findsOneWidget);

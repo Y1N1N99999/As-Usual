@@ -1057,9 +1057,8 @@ function giftCard(){
  <button class="btn" onclick="makeGift()">生成礼品卡（¥98 一年）</button><div id="gOut"></div>`);
 }
 function makeGift(){
- const who=$('#gTo').value.trim();const msg=$('#gMsg').value.trim();
- const line=who?`${esc(who)}，这份心意送给你`:'这份心意送给你';
- $('#gOut').innerHTML=`<div class="gift">${rainbow()}<p class="gt">${line}</p><p class="gm">${esc(msg)}</p><p class="gs">如常家庭版，一年</p></div><button class="btn sec" onclick="toast('原型演示：正式版会发到微信，Ta 点开就能领取')">发微信给 Ta</button>`;
+ const msg=$('#gMsg').value.trim();
+ $('#gOut').innerHTML=`<div class="gift">${rainbow()}<p class="gt">这份心意送给你</p><p class="gm">${esc(msg)}</p><p class="gs">如常家庭版，一年</p></div><button class="btn sec" onclick="toast('原型演示：正式版会发到微信，Ta 点开就能领取')">发微信给 Ta</button>`;
 }
 
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet();if(!ui.rec)closeLayer()}});
