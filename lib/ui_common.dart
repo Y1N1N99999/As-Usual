@@ -207,16 +207,22 @@ class BigButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final inherited = DefaultTextStyle.of(context).style;
     final style = ButtonStyle(
       minimumSize: const WidgetStatePropertyAll(Size.fromHeight(54)),
       shape: WidgetStatePropertyAll(
         RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
-      textStyle: const WidgetStatePropertyAll(
+      textStyle: WidgetStatePropertyAll(
         TextStyle(
           fontSize: 17,
           fontWeight: FontWeight.w600,
-          fontFamilyFallback: ['Noto Sans SC', 'PingFang SC'],
+          fontFamily: inherited.fontFamily,
+          fontFamilyFallback: [
+            ...?inherited.fontFamilyFallback,
+            'Noto Sans SC',
+            'PingFang SC',
+          ],
         ),
       ),
     );

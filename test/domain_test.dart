@@ -1,12 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:as_usual/domain.dart';
 
-Record rec(String kind, Map<String, dynamic> data, [String id = 'x']) => Record(id, kind, data, 1);
+Record rec(String kind, Map<String, dynamic> data, [String id = 'x']) =>
+    Record(id, kind, data, 1);
 String rel(int days) => day(DateTime.now().add(Duration(days: days)));
 
 void main() {
   test('batch dates cross month safely', () {
-    expect(batchDates(DateTime(2026, 1, 31), 21, 3).map(day).toList(), ['2026-01-31', '2026-02-21', '2026-03-14']);
+    expect(batchDates(DateTime(2026, 1, 31), 21, 3).map(day).toList(), [
+      '2026-01-31',
+      '2026-02-21',
+      '2026-03-14',
+    ]);
     expect(() => batchDates(DateTime.now(), 0, 3), throwsArgumentError);
   });
 
@@ -30,14 +35,30 @@ void main() {
     expect(canonicalId('白细胞计数（WBC）'), 'wbc');
     expect(canonicalId('CA 15-3'), 'ca153');
     expect(canonicalId('某个新指标'), isNull);
-    expect(metricKey({'name': 'WBC', 'unit': '10^9/L'}), metricKey({'name': '白细胞计数', 'unit': '×10⁹/L'}));
-    expect(metricKey({'name': 'HGB', 'unit': 'g/L'}), isNot(metricKey({'name': 'HGB', 'unit': 'g/dL'})));
+    expect(
+      metricKey({'name': 'WBC', 'unit': '10^9/L'}),
+      metricKey({'name': '白细胞计数', 'unit': '×10⁹/L'}),
+    );
+    expect(
+      metricKey({'name': 'HGB', 'unit': 'g/L'}),
+      isNot(metricKey({'name': 'HGB', 'unit': 'g/dL'})),
+    );
   });
 
   test('plain summary restates results without interpreting them', () {
-    final ok = rec('doc', {'category': '血常规', 'items': [{'name': '白细胞', 'value': '4.4', 'low': '3.5', 'high': '9.5'}]});
+    final ok = rec('doc', {
+      'category': '血常规',
+      'items': [
+        {'name': '白细胞', 'value': '4.4', 'low': '3.5', 'high': '9.5'},
+      ],
+    });
     expect(plainSummary(ok).first, contains('都在报告写的参考范围内'));
-    final low = rec('doc', {'category': '血常规', 'items': [{'name': '血红蛋白', 'value': '114', 'low': '115', 'high': '150'}]});
+    final low = rec('doc', {
+      'category': '血常规',
+      'items': [
+        {'name': '血红蛋白', 'value': '114', 'low': '115', 'high': '150'},
+      ],
+    });
     expect(plainSummary(low).first, contains('低于参考范围'));
     expect(plainSummary(low).last, contains('请问医生'));
   });
@@ -50,31 +71,78 @@ void main() {
     expect(daysText(5), '5 天后');
   });
 
-  test('today card prefers a visit within 48 hours, then an empty report shelf', () {
-    final now = DateTime.now();
-    final soon = rec('reminder', {'date': rel(0), 'time': '09:00', 'title': '复查'});
-    final far = rec('reminder', {'date': rel(5), 'time': '09:00', 'title': '复查'});
-    final past = rec('reminder', {'date': rel(-2), 'time': '09:00', 'title': '复查'});
-    final done = rec('reminder', {'date': rel(0), 'time': '09:00', 'done': true});
-    final doc = rec('doc', {'category': '血常规', 'date': '2026-11-30'});
-    final outside = now.add(const Duration(hours: 49));
-    final hh = outside.hour.toString().padLeft(2, '0');
-    final mm = outside.minute.toString().padLeft(2, '0');
-    final beyond = rec('reminder', {'date': day(outside), 'time': '$hh:$mm', 'title': '复查'});
+  test(
+    'today card prefers a visit within 48 hours, then an empty report shelf',
+    () {
+      final now = DateTime.now();
+      final soon = rec('reminder', {
+        'date': rel(0),
+        'time': '09:00',
+        'title': '复查',
+      });
+      final far = rec('reminder', {
+        'date': rel(5),
+        'time': '09:00',
+        'title': '复查',
+      });
+      final past = rec('reminder', {
+        'date': rel(-2),
+        'time': '09:00',
+        'title': '复查',
+      });
+      final done = rec('reminder', {
+        'date': rel(0),
+        'time': '09:00',
+        'done': true,
+      });
+      final doc = rec('doc', {'category': '血常规', 'date': '2026-11-30'});
+      final outside = now.add(const Duration(hours: 49));
+      final hh = outside.hour.toString().padLeft(2, '0');
+      final mm = outside.minute.toString().padLeft(2, '0');
+      final beyond = rec('reminder', {
+        'date': day(outside),
+        'time': '$hh:$mm',
+        'title': '复查',
+      });
 
-    expect(reminderWithin48Hours(soon, now), isTrue);
-    expect(reminderWithin48Hours(beyond, now), isFalse);
-    expect(reminderWithin48Hours(past, now), isFalse);
-    expect(reminderWithin48Hours(done, now), isFalse);
-    expect(todayCardFor(reminders: [soon], docs: const [], now: now), TodayCard.nextUp);
-    expect(todayCardFor(reminders: [soon], docs: [doc], now: now), TodayCard.nextUp);
-    expect(todayCardFor(reminders: [far], docs: const [], now: now), TodayCard.firstReport);
-    expect(todayCardFor(reminders: const [], docs: const [], now: now), TodayCard.firstReport);
-    expect(todayCardFor(reminders: [done, past], docs: const [], now: now), TodayCard.firstReport);
-    expect(todayCardFor(reminders: const [], docs: [doc], now: now), TodayCard.latestReport);
-    expect(todayCardFor(reminders: [far], docs: [doc], now: now), TodayCard.unchanged);
-    expect(todayCardFor(reminders: [past], docs: [doc], now: now), TodayCard.unchanged);
-  });
+      expect(reminderWithin48Hours(soon, now), isTrue);
+      expect(reminderWithin48Hours(beyond, now), isFalse);
+      expect(reminderWithin48Hours(past, now), isFalse);
+      expect(reminderWithin48Hours(done, now), isFalse);
+      expect(
+        todayCardFor(reminders: [soon], docs: const [], now: now),
+        TodayCard.nextUp,
+      );
+      expect(
+        todayCardFor(reminders: [soon], docs: [doc], now: now),
+        TodayCard.nextUp,
+      );
+      expect(
+        todayCardFor(reminders: [far], docs: const [], now: now),
+        TodayCard.firstReport,
+      );
+      expect(
+        todayCardFor(reminders: const [], docs: const [], now: now),
+        TodayCard.firstReport,
+      );
+      expect(
+        todayCardFor(reminders: [done, past], docs: const [], now: now),
+        TodayCard.firstReport,
+      );
+      expect(
+        todayCardFor(reminders: const [], docs: [doc], now: now),
+        TodayCard.latestReport,
+      );
+      expect(
+        todayCardFor(reminders: [far], docs: [doc], now: now),
+        TodayCard.unchanged,
+      );
+      expect(
+        todayCardFor(reminders: [past], docs: [doc], now: now),
+        TodayCard.unchanged,
+      );
+    },
+  );
 
   test('first report copy follows the selected person and omits unknown recognition', () {
     expect(firstReportTitle(self: true, name: '我'), '先拍一张报告');
@@ -84,7 +152,11 @@ void main() {
     expect(firstReportTitle(self: false, name: '爸爸'), '给爸爸拍一张报告');
     expect(firstReportButton(self: false, name: '  '), '给家人拍第一份报告');
 
-    final full = {'date': '2026-11-30', 'category': '血常规', 'items': List.generate(22, (_) => {'name': '白细胞'})};
+    final full = {
+      'date': '2026-11-30',
+      'category': '血常规',
+      'items': List.generate(22, (_) => {'name': '白细胞'}),
+    };
     expect(recognizedHeadline(full), '11月30日，血常规');
     expect(recognizedItemCount(full), 22);
     expect(shootEarlierTitle(full), '再拍一份以前的血常规');
@@ -105,20 +177,56 @@ void main() {
 
   test('clinic visits get a prep reminder 3 days and 1 day before', () {
     final now = DateTime(2026, 12, 10, 15);
-    final visit = rec('reminder', {'date': '2026-12-20', 'time': '09:30', 'type': '复查', 'title': '血常规复查'}, 'v');
-    final meds = rec('reminder', {'date': '2026-12-12', 'time': '08:00', 'type': '吃药', 'title': '吃药'}, 'm');
-    final soon = rec('reminder', {'date': '2026-12-11', 'time': '10:00', 'type': '复查', 'title': '门诊'}, 's');
+    final visit = rec('reminder', {
+      'date': '2026-12-20',
+      'time': '09:30',
+      'type': '复查',
+      'title': '血常规复查',
+    }, 'v');
+    final meds = rec('reminder', {
+      'date': '2026-12-12',
+      'time': '08:00',
+      'type': '吃药',
+      'title': '吃药',
+    }, 'm');
+    final soon = rec('reminder', {
+      'date': '2026-12-11',
+      'time': '10:00',
+      'type': '复查',
+      'title': '门诊',
+    }, 's');
     final notices = localNotices([visit, meds, soon], now);
     final prep = notices.where((n) => n.payload.startsWith('prep:')).toList();
-    expect(prep.map((n) => '${n.payload}@${n.when.month}-${n.when.day}'), ['prep:s@12-11', 'prep:v@12-17', 'prep:v@12-19', 'prep:v@12-20']);
+    expect(prep.map((n) => '${n.payload}@${n.when.month}-${n.when.day}'), [
+      'prep:s@12-11',
+      'prep:v@12-17',
+      'prep:v@12-19',
+      'prep:v@12-20',
+    ]);
     expect(prep.every((n) => n.title == '如常 · 就诊准备'), isTrue);
     expect(prep.every((n) => n.body.contains('就诊包')), isTrue);
-    expect(prep.every((n) => !n.body.contains('准备清单') && !n.body.contains('血常规') && !n.body.contains('门诊')), isTrue);
+    expect(
+      prep.every(
+        (n) =>
+            !n.body.contains('准备清单') &&
+            !n.body.contains('血常规') &&
+            !n.body.contains('门诊'),
+      ),
+      isTrue,
+    );
     expect(notices.where((n) => n.payload == 'm').length, 1);
     expect(notices.where((n) => n.payload == 'v'), isEmpty);
-    expect(prep.where((n) => n.payload == 'prep:v').last.when, DateTime(2026, 12, 20, 9, 30));
     expect(
-      uploadSpaceBlock(incomingBytes: 100, usedBytes: 0, limitBytes: 1000, phoneFreeBytes: 5000),
+      prep.where((n) => n.payload == 'prep:v').last.when,
+      DateTime(2026, 12, 20, 9, 30),
+    );
+    expect(
+      uploadSpaceBlock(
+        incomingBytes: 100,
+        usedBytes: 0,
+        limitBytes: 1000,
+        phoneFreeBytes: 5000,
+      ),
       isNull,
     );
     final cloud = uploadSpaceBlock(
@@ -148,21 +256,31 @@ void main() {
       giftCardShareText(to: '王阿姨', message: '早日康复，有我在。', code: 'AB12'),
       '送给王阿姨\n早日康复，有我在。\n如常家庭版，一年。下载 App 后，在“设置 → 家庭版 → 我有兑换码”里输入：AB12',
     );
-    expect(giftCardShareText(to: '  ', message: '', code: 'X'), contains('送给你\n如常家庭版'));
+    expect(
+      giftCardShareText(to: '  ', message: '', code: 'X'),
+      contains('送给你\n如常家庭版'),
+    );
   });
 
   test('upcoming and overdue split by today', () {
     final rs = [
       rec('reminder', {'date': rel(3), 'time': '09:00', 'title': 'A'}, 'a'),
       rec('reminder', {'date': rel(-2), 'time': '09:00', 'title': 'B'}, 'b'),
-      rec('reminder', {'date': rel(1), 'time': '09:00', 'title': 'C', 'done': true}, 'c'),
+      rec('reminder', {
+        'date': rel(1),
+        'time': '09:00',
+        'title': 'C',
+        'done': true,
+      }, 'c'),
     ];
     expect(upcoming(rs).map((r) => r.id), ['a']);
     expect(overdue(rs).map((r) => r.id), ['b']);
   });
 
   test('visit todos match existing reminders by date and keyword', () {
-    final rs = [rec('reminder', {'date': rel(7), 'title': '复查血常规'}, 'r1')];
+    final rs = [
+      rec('reminder', {'date': rel(7), 'title': '复查血常规'}, 'r1'),
+    ];
     expect(findReminder({'date': rel(7), 'key': '血常规'}, rs)?.id, 'r1');
     expect(findReminder({'date': rel(8), 'key': '血常规'}, rs), isNull);
     expect(findReminder({'reminder_id': 'r1'}, rs)?.id, 'r1');
@@ -179,17 +297,54 @@ void main() {
   });
 
   test('invoice summary shows the total', () {
-    final r = rec('doc', {'category': '费用票据', 'items': [{'name': '西药费', 'value': '100.00'}, {'name': '合计', 'value': '100.00'}]});
+    final r = rec('doc', {
+      'category': '费用票据',
+      'items': [
+        {'name': '西药费', 'value': '100.00'},
+        {'name': '合计', 'value': '100.00'},
+      ],
+    });
     expect(plainSummary(r).first, contains('合计 100.00 元'));
   });
 
   test('doctor summary lists what the patient wrote, newest first', () {
     final lines = doctorSummary(
-      reminders: [rec('reminder', {'type': '治疗', 'course': '康复理疗', 'date': rel(-10)}, 'c1'), rec('reminder', {'type': '治疗', 'course': '康复理疗', 'date': rel(11)}, 'c2')],
-      docs: [rec('doc', {'category': '血常规', 'date': rel(-2), 'items': [{'name': '血红蛋白', 'value': '114', 'low': '115', 'high': '150'}]})],
-      notes: [rec('note', {'date': rel(-3), 'time': '10:00', 'text': '早一点', 'temp': 36.8}, 'n1'), rec('note', {'date': rel(-1), 'time': '10:00', 'text': '晚一点'}, 'n2')],
-      meds: [rec('med', {'text': '止吐药'})],
-      questions: [rec('question', {'text': '能洗头吗', 'done': false})],
+      reminders: [
+        rec('reminder', {
+          'type': '治疗',
+          'course': '康复理疗',
+          'date': rel(-10),
+        }, 'c1'),
+        rec('reminder', {
+          'type': '治疗',
+          'course': '康复理疗',
+          'date': rel(11),
+        }, 'c2'),
+      ],
+      docs: [
+        rec('doc', {
+          'category': '血常规',
+          'date': rel(-2),
+          'items': [
+            {'name': '血红蛋白', 'value': '114', 'low': '115', 'high': '150'},
+          ],
+        }),
+      ],
+      notes: [
+        rec('note', {
+          'date': rel(-3),
+          'time': '10:00',
+          'text': '早一点',
+          'temp': 36.8,
+        }, 'n1'),
+        rec('note', {'date': rel(-1), 'time': '10:00', 'text': '晚一点'}, 'n2'),
+      ],
+      meds: [
+        rec('med', {'text': '止吐药'}),
+      ],
+      questions: [
+        rec('question', {'text': '能洗头吗', 'done': false}),
+      ],
     );
     final m = Map.fromEntries(lines);
     expect(m['康复理疗'], startsWith('已做 1 次，共 2 次'));
@@ -218,8 +373,26 @@ void main() {
     expect(reportTitle(saved), '血常规');
     expect(reportHospital(saved), '四川大学华西医院');
     expect(reportTitle({'title': '妈妈的血常规', 'category': '血常规'}), '妈妈的血常规');
-    expect(reportTitle({'title': '四川大学华西医院放射科CT检查报告单', 'category': '影像', 'modality': 'CT', 'site': '胸部'}), '胸部CT');
-    expect(reportTitle({'title': slip, 'category': '其他', 'items': [{'name': '白细胞计数', 'value': '4.84'}, {'name': '血红蛋白', 'value': '141'}]}), '血常规');
+    expect(
+      reportTitle({
+        'title': '四川大学华西医院放射科CT检查报告单',
+        'category': '影像',
+        'modality': 'CT',
+        'site': '胸部',
+      }),
+      '胸部CT',
+    );
+    expect(
+      reportTitle({
+        'title': slip,
+        'category': '其他',
+        'items': [
+          {'name': '白细胞计数', 'value': '4.84'},
+          {'name': '血红蛋白', 'value': '141'},
+        ],
+      }),
+      '血常规',
+    );
     final draft = {'title': slip, 'category': '血常规', 'hospital': ''};
     normalizeRecognizedReport(draft);
     expect(draft['title'], '血常规');
@@ -265,7 +438,11 @@ void main() {
         {'speaker': '1', 'start': 8, 'who': '自己', 'text': '那药还吃吗？'},
         {'speaker': '0', 'start': 12, 'who': '医生', 'text': '这个药继续吃，两周后来复查。'},
       ],
-      sum: {'judge': ['血常规比上次好'], 'meds': ['这个药继续吃'], 'care': []},
+      sum: {
+        'judge': ['血常规比上次好'],
+        'meds': ['这个药继续吃'],
+        'care': [],
+      },
       hasTodos: true,
     );
     expect(doctor.title, '呼吸内科复诊');
@@ -276,12 +453,223 @@ void main() {
 
     final quotes = briefVisit(
       title: '呼吸内科复诊',
-      lines: [{'speaker': '0', 'start': 4, 'who': '医生', 'text': '血常规比上次好。'}],
+      lines: [
+        {'speaker': '0', 'start': 4, 'who': '医生', 'text': '血常规比上次好。'},
+      ],
       sum: const {},
       hasTodos: false,
     );
     expect(quotes.doctorQuotes.single.text, '血常规比上次好。');
     expect(quotes.gap, contains('医生的原话'));
     expect(quotes.title, '呼吸内科复诊');
+  });
+
+  test('schedule types fold follow-up and blood draw into 检查', () {
+    expect(scheduleTypes, ['检查', '用药', '复健', '其他']);
+    expect(scheduleTypeOf('复查'), '检查');
+    expect(scheduleTypeOf('抽血'), '检查');
+    expect(scheduleTypeOf('吃药'), '用药');
+    expect(scheduleTypeOf('治疗'), '其他');
+    expect(scheduleTypeOf('入院'), '其他');
+    expect(reminderTypes, contains('复查'));
+    expect(durationLabel(45), '45分钟');
+    expect(durationLabel(60), '1小时');
+    expect(durationLabel(90), '1小时30分钟');
+  });
+
+  test(
+    '检查 keeps the 3-day and 1-day 9:00 reminders, old blood draws do not',
+    () {
+      final now = DateTime(2026, 12, 10, 8);
+      final check = rec('reminder', {
+        'date': '2026-12-20',
+        'time': '09:30',
+        'type': '检查',
+        'title': '血常规',
+      }, 'c');
+      final draw = rec('reminder', {
+        'date': '2026-12-20',
+        'time': '08:00',
+        'type': '抽血',
+        'title': '抽血',
+      }, 'b');
+      final notices = localNotices([check, draw], now);
+      expect(notices.where((n) => n.payload == 'prep:c').map((n) => n.when), [
+        DateTime(2026, 12, 17, 9),
+        DateTime(2026, 12, 19, 9),
+        DateTime(2026, 12, 20, 9, 30),
+      ]);
+      expect(notices.where((n) => n.payload.startsWith('prep:b')), isEmpty);
+      expect(
+        notices.where((n) => n.payload == 'b').single.when,
+        DateTime(2026, 12, 20, 8),
+      );
+      expect(
+        notices
+            .where((n) => n.payload == 'prep:c')
+            .every((n) => n.when.hour == 9 || n.payload == 'prep:c'),
+        isTrue,
+      );
+      expect(
+        notices.where((n) => n.when == DateTime(2026, 12, 17, 9)).single.body,
+        contains('3 天'),
+      );
+    },
+  );
+
+  test(
+    'medication slots ring at each time and stay off the clinic reminder',
+    () {
+      final meds = rec('reminder', {
+        'date': '2026-12-12',
+        'time': '07:30',
+        'type': '用药',
+        'title': '氨氯地平、二甲双胍等',
+        'slots': [
+          {
+            'time': '20:00',
+            'meds': ['阿托伐他汀', '二甲双胍'],
+          },
+          {
+            'time': '07:30',
+            'meds': ['氨氯地平', ' 二甲双胍 ', ''],
+          },
+        ],
+      }, 'm');
+      final morning = localNotices([meds], DateTime(2026, 12, 10, 8));
+      expect(morning.map((n) => n.when), [
+        DateTime(2026, 12, 12, 7, 30),
+        DateTime(2026, 12, 12, 20),
+      ]);
+      expect(
+        morning.every((n) => n.payload == 'm' && !n.body.contains('氨氯地平')),
+        isTrue,
+      );
+      final afternoon = localNotices([meds], DateTime(2026, 12, 12, 12));
+      expect(afternoon.map((n) => n.when), [DateTime(2026, 12, 12, 20)]);
+      expect(
+        nextVisit([
+          meds,
+          rec('reminder', {
+            'date': rel(4),
+            'time': '09:00',
+            'type': '检查',
+            'title': '血常规',
+          }, 'c'),
+        ])?.id,
+        'c',
+      );
+    },
+  );
+
+  test(
+    'schedule payload follows the type and repeat copies share a course',
+    () {
+      final meds = schedulePayload(
+        const ScheduleInput(
+          type: '用药',
+          date: '2026-12-13',
+          remark: '晚饭后',
+          slots: [
+            MedSlot('20:00', ['阿托伐他汀', '二甲双胍']),
+            MedSlot('07:30', ['氨氯地平', '二甲双胍', '阿司匹林']),
+          ],
+        ),
+      );
+      expect(meds['type'], '用药');
+      expect(meds['time'], '07:30');
+      expect(meds['title'], '氨氯地平、二甲双胍等');
+      expect(meds['note'], '晚饭后');
+      expect((meds['slots'] as List).first['meds'], ['氨氯地平', '二甲双胍', '阿司匹林']);
+      expect(
+        scheduleError(const ScheduleInput(type: '用药', date: '2026-12-13')),
+        '请写上药名',
+      );
+
+      final check = schedulePayload(
+        const ScheduleInput(type: '检查', date: '2026-12-20', time: '9:05'),
+      );
+      expect(check['title'], '检查');
+      expect(check['note'], '');
+      expect(check['time'], '09:05');
+      expect(check.containsKey('slots'), isFalse);
+      expect(
+        schedulePayload(
+          const ScheduleInput(type: '检查', date: '2026-12-20', remark: '血常规'),
+        )['title'],
+        '血常规',
+      );
+
+      final rehab = schedulePayload(
+        const ScheduleInput(
+          type: '复健',
+          date: '2026-12-13',
+          time: '15:00',
+          place: '社区卫生服务中心',
+          minutes: 45,
+          observation: '右腿有些沉',
+        ),
+      );
+      expect(rehab['title'], '复健');
+      expect(rehab['place'], '社区卫生服务中心');
+      expect(rehab['minutes'], 45);
+      expect(rehab['note'], '右腿有些沉');
+
+      expect(
+        scheduleError(const ScheduleInput(type: '其他', date: '2026-12-13')),
+        '请写上名称',
+      );
+      expect(
+        scheduleError(const ScheduleInput(type: '检查', date: '2026-12-13')),
+        isNull,
+      );
+
+      final copies = scheduleCopies(
+        const ScheduleInput(
+          type: '复健',
+          date: '2026-01-31',
+          place: '康复科',
+          repeat: true,
+          everyDays: 1,
+          count: 3,
+          minutes: 30,
+        ),
+      );
+      expect(copies.map((item) => item['date']), [
+        '2026-01-31',
+        '2026-02-01',
+        '2026-02-02',
+      ]);
+      expect(copies.first['course'], '康复科');
+      expect(copies.first['title'], '复健（第1次）');
+      expect(copies.last['minutes'], 30);
+    },
+  );
+
+  test('custom schedule templates round-trip and ignore broken text', () {
+    const items = [
+      ScheduleTemplate(
+        id: '1',
+        name: '透析',
+        title: '血液透析',
+        place: '肾内科',
+        note: '称体重',
+        time: '7:00',
+        repeat: true,
+        everyDays: 2,
+        count: 12,
+      ),
+    ];
+    final again = decodeScheduleTemplates(encodeScheduleTemplates(items));
+    expect(again.single.name, '透析');
+    expect(again.single.title, '血液透析');
+    expect(again.single.place, '肾内科');
+    expect(again.single.note, '称体重');
+    expect(again.single.time, '07:00');
+    expect(again.single.repeat, isTrue);
+    expect(again.single.everyDays, 2);
+    expect(again.single.count, 12);
+    expect(decodeScheduleTemplates('nope'), isEmpty);
+    expect(decodeScheduleTemplates('[{"id":"","name":"空"}]'), isEmpty);
   });
 }

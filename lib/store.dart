@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
+
 import 'domain.dart';
 
 /// 报告原件路径：所有者/家人/文件；录音路径：录音人/文件。两个桶都是私有的。
@@ -83,6 +85,7 @@ class Activity {
     final s = '$v';
     return s.isEmpty || s == 'null' ? null : s;
   }
+
   DateTime get at =>
       DateTime.tryParse('${json['created_at']}')?.toLocal() ?? DateTime.now();
 }
@@ -192,8 +195,9 @@ class RecordStore extends ChangeNotifier {
     return !silenced;
   }
 
-  int get unseenActivity =>
-      activity.where((a) => a.id > lastSeenActivity && activityVisible(a)).length;
+  int get unseenActivity => activity
+      .where((a) => a.id > lastSeenActivity && activityVisible(a))
+      .length;
 
   Future<void> start() async {
     try {
@@ -295,6 +299,33 @@ class RecordStore extends ChangeNotifier {
     currentId = id;
     notifyListeners();
     await _secure.write(key: 'current_member_$uid', value: id);
+  }
+
+  String _scheduleTemplateKey(String memberId) =>
+      'schedule_templates_${uid}_$memberId';
+
+  /// 其他类日程的自存模板，跟当前家人走，只留在这台手机上。
+  Future<List<ScheduleTemplate>> loadScheduleTemplates([
+    String? memberId,
+  ]) async {
+    try {
+      final raw = await _secure.read(
+        key: _scheduleTemplateKey(memberId ?? current.id),
+      );
+      return decodeScheduleTemplates(raw);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveScheduleTemplates(
+    List<ScheduleTemplate> items, [
+    String? memberId,
+  ]) async {
+    await _secure.write(
+      key: _scheduleTemplateKey(memberId ?? current.id),
+      value: encodeScheduleTemplates(items),
+    );
   }
 
   /// 新建或修改，返回记录 id。新建时默认属于当前家人。
@@ -412,9 +443,10 @@ class RecordStore extends ChangeNotifier {
   }
 
   Future<void> delete(Record r) async {
-    final paths = filesOf(
-      r,
-    ).map((f) => '${f['path'] ?? ''}').where((p) => p.isNotEmpty).toList();
+    final paths = filesOf(r)
+        .map((f) => '${f['path'] ?? ''}')
+        .where((p) => p.isNotEmpty)
+        .toList();
     final rows = await client
         .from('records')
         .delete()
@@ -544,7 +576,10 @@ class RecordStore extends ChangeNotifier {
   /// 上传前问云端：这位家人的原件空间还够不够。失败时返回 null，调用方再用本机缓存的额度。
   Future<Map<String, dynamic>?> originalSpace(int bytes) async {
     try {
-      final result = await client.rpc('check_original_upload', params: {'p_member_id': current.id, 'p_size': bytes});
+      final result = await client.rpc(
+        'check_original_upload',
+        params: {'p_member_id': current.id, 'p_size': bytes},
+      );
       return Map<String, dynamic>.from(result as Map);
     } catch (_) {
       return null;
