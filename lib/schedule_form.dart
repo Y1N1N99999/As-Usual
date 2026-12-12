@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart'
         CupertinoPicker,
         FixedExtentScrollController;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'domain.dart';
 import 'ui_common.dart';
@@ -27,17 +28,19 @@ int nearestRehabMinutes(int minutes) {
 String _stripSession(String title) =>
     title.replaceFirst(RegExp(r'（第\d+次）$'), '').trim();
 
-List<String> _medsFromTitle(String title) {
-  if (title.isEmpty || title == '吃药' || title == '用药') return const [''];
+List<MedDose> _medsFromTitle(String title) {
+  if (title.isEmpty || title == '吃药' || title == '用药') {
+    return const [MedDose('')];
+  }
   final body = title.endsWith('等')
       ? title.substring(0, title.length - 1)
       : title;
-  if (!body.contains('、')) return [title];
+  if (!body.contains('、')) return [MedDose(title)];
   final parts = [
     for (final part in body.split('、'))
-      if (part.trim().isNotEmpty) part.trim(),
+      if (part.trim().isNotEmpty) MedDose(part.trim()),
   ];
-  return parts.isEmpty ? const [''] : parts;
+  return parts.isEmpty ? const [MedDose('')] : parts;
 }
 
 /// 点选某一天就用，不再放确认和取消。只改年份时先留在日历上，方便接着选日子。
@@ -220,18 +223,36 @@ class _PickerSheet extends StatelessWidget {
   }
 }
 
-class _SlotEditor {
-  _SlotEditor(this.time, List<String> meds)
-    : meds = [
-        for (final med in (meds.isEmpty ? const [''] : meds))
-          TextEditingController(text: med),
-      ];
-  String time;
-  final List<TextEditingController> meds;
+class _MedField {
+  _MedField(MedDose med)
+    : name = TextEditingController(text: med.name),
+      dose = TextEditingController(text: med.dose),
+      count = TextEditingController(
+        text: med.count == null ? '' : '${med.count}',
+      );
+  final TextEditingController name;
+  final TextEditingController dose;
+  final TextEditingController count;
 
   void dispose() {
-    for (final controller in meds) {
-      controller.dispose();
+    name.dispose();
+    dose.dispose();
+    count.dispose();
+  }
+}
+
+class _SlotEditor {
+  _SlotEditor(this.time, List<MedDose> meds)
+    : meds = [
+        for (final med in (meds.isEmpty ? const [MedDose('')] : meds))
+          _MedField(med),
+      ];
+  String time;
+  final List<_MedField> meds;
+
+  void dispose() {
+    for (final med in meds) {
+      med.dispose();
     }
   }
 }
@@ -329,7 +350,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
       slotEditors = [_SlotEditor(time, _medsFromTitle(title))];
     } else {
       slotEditors = [
-        _SlotEditor('08:00', const ['']),
+        _SlotEditor('08:00', const [MedDose('')]),
       ];
     }
   }
@@ -353,7 +374,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
       if (next == '复健') minutes = nearestRehabMinutes(minutes);
       if (next == '用药' && slotEditors.isEmpty) {
         slotEditors = [
-          _SlotEditor('08:00', const ['']),
+          _SlotEditor('08:00', const [MedDose('')]),
         ];
       }
     });
@@ -408,7 +429,12 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
     slots: [
       for (final slot in slotEditors)
         MedSlot(slot.time, [
-          for (final controller in slot.meds) controller.text,
+          for (final med in slot.meds)
+            MedDose(
+              med.name.text,
+              dose: med.dose.text,
+              count: tabletCountOf(med.count.text),
+            ),
         ]),
     ],
     repeat: !widget.editing && repeat,
@@ -473,7 +499,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
         break;
       }
     }
-    setState(() => slotEditors.add(_SlotEditor(next, const [''])));
+    setState(() => slotEditors.add(_SlotEditor(next, const [MedDose('')])));
   }
 
   void _removeSlot(int index) {
@@ -484,18 +510,37 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
   }
 
   void _addMed(int index) {
-    setState(() => slotEditors[index].meds.add(TextEditingController()));
+    setState(() => slotEditors[index].meds.add(_MedField(const MedDose(''))));
   }
 
   void _removeMed(int slotIndex, int medIndex) {
     final meds = slotEditors[slotIndex].meds;
     if (meds.length <= 1) {
-      meds.first.clear();
+      meds.first.name.clear();
+      meds.first.dose.clear();
+      meds.first.count.clear();
       setState(() {});
       return;
     }
     meds.removeAt(medIndex).dispose();
     setState(() {});
+  }
+
+  /// 同一种药换到另一个时间时，剂量跟过去，片数仍按这一次填。
+  void _shareDose(int slotIndex, int medIndex) {
+    final field = slotEditors[slotIndex].meds[medIndex];
+    final name = field.name.text.trim();
+    if (name.isEmpty || field.dose.text.trim().isNotEmpty) return;
+    for (final slot in slotEditors) {
+      for (final other in slot.meds) {
+        if (identical(other, field)) continue;
+        if (other.name.text.trim() == name &&
+            other.dose.text.trim().isNotEmpty) {
+          field.dose.text = other.dose.text.trim();
+          return;
+        }
+      }
+    }
   }
 
   void _applyTemplate(ScheduleTemplate template) {
@@ -787,25 +832,73 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
                 ),
             ],
           ),
-          for (var medIndex = 0; medIndex < slot.meds.length; medIndex++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: TextField(
-                key: Key('schedule_med_${index}_$medIndex'),
-                controller: slot.meds[medIndex],
-                textInputAction: TextInputAction.next,
-                decoration: InputDecoration(
-                  labelText: medIndex == 0 ? '药名' : null,
-                  suffixIcon: slot.meds.length > 1
-                      ? IconButton(
-                          tooltip: '去掉',
-                          onPressed: () => _removeMed(index, medIndex),
-                          icon: const Icon(Icons.close, size: 18),
-                        )
-                      : null,
-                ),
+          for (var medIndex = 0; medIndex < slot.meds.length; medIndex++) ...[
+            TextField(
+              key: Key('schedule_med_${index}_$medIndex'),
+              controller: slot.meds[medIndex].name,
+              textInputAction: TextInputAction.next,
+              onChanged: (_) => _shareDose(index, medIndex),
+              decoration: InputDecoration(
+                labelText: medIndex == 0 ? '药名' : null,
+                suffixIcon: slot.meds.length > 1
+                    ? IconButton(
+                        tooltip: '去掉',
+                        onPressed: () => _removeMed(index, medIndex),
+                        icon: const Icon(Icons.close, size: 18),
+                      )
+                    : null,
               ),
             ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                const Text('每片', style: TextStyle(color: muted, fontSize: 15)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    key: Key('schedule_dose_${index}_$medIndex'),
+                    controller: slot.meds[medIndex].dose,
+                    textInputAction: TextInputAction.next,
+                    style: const TextStyle(fontSize: 15),
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      hintText: '剂量',
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 64,
+                  child: TextField(
+                    key: Key('schedule_count_${index}_$medIndex'),
+                    controller: slot.meds[medIndex].count,
+                    keyboardType: TextInputType.number,
+                    textAlign: TextAlign.center,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(2),
+                    ],
+                    style: const TextStyle(fontSize: 15),
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      hintText: '几片',
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 10,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                const Text('片', style: TextStyle(color: muted, fontSize: 15)),
+              ],
+            ),
+            const SizedBox(height: 10),
+          ],
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(

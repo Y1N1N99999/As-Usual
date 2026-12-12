@@ -447,18 +447,18 @@ void main() {
       expect(blood['findings'], '');
       expect(blood['modality'], '');
 
-    final urine = {
-      'category': '尿常规',
-      'findings': '未见异常',
-      'items': [
-        {'name': '尿蛋白', 'value': '阴性'},
-        {'name': '酮体', 'value': '+'},
-      ],
-    };
+      final urine = {
+        'category': '尿常规',
+        'findings': '未见异常',
+        'items': [
+          {'name': '尿蛋白', 'value': '阴性'},
+          {'name': '酮体', 'value': '+'},
+        ],
+      };
       normalizeRecognizedReport(urine);
-    expect(urine['support'], 'item_list');
-    expect((urine['items'] as List).length, 2);
-    expect(urine['findings'], '');
+      expect(urine['support'], 'item_list');
+      expect((urine['items'] as List).length, 2);
+      expect(urine['findings'], '');
 
       final imaging = {
         'category': '影像',
@@ -489,10 +489,7 @@ void main() {
         unsupportedReportExplanation(imaging),
         '胸部CT报告我们本着可靠的原则不识别内容，整体作为文档保存，需要时可随时调阅',
       );
-      expect(
-        unsupportedReportKinds,
-        '能逐项识别的是便于对比且有确切指标的检测项',
-      );
+      expect(unsupportedReportKinds, '能逐项识别的是便于对比且有确切指标的检测项');
 
       final named = {
         'category': '影像',
@@ -521,10 +518,7 @@ void main() {
       normalizeRecognizedReport(already);
       expect(already['title'], '胸部CT报告');
       expect(already['findings'], '');
-      expect(
-        unsupportedReportLead('胸部CT报告'),
-        '胸部CT报告',
-      );
+      expect(unsupportedReportLead('胸部CT报告'), '胸部CT报告');
       expect(unsupportedReportExplanation(already), contains('胸部CT报告我们本着'));
       expect(unsupportedReportExplanation(already), isNot(contains('报告报告')));
 
@@ -727,8 +721,12 @@ void main() {
           date: '2026-12-13',
           remark: '晚饭后',
           slots: [
-            MedSlot('20:00', ['阿托伐他汀', '二甲双胍']),
-            MedSlot('07:30', ['氨氯地平', '二甲双胍', '阿司匹林']),
+            MedSlot('20:00', [MedDose('阿托伐他汀'), MedDose('二甲双胍')]),
+            MedSlot('07:30', [
+              MedDose('氨氯地平'),
+              MedDose('二甲双胍'),
+              MedDose('阿司匹林'),
+            ]),
           ],
         ),
       );
@@ -827,5 +825,275 @@ void main() {
     expect(again.single.count, 12);
     expect(decodeScheduleTemplates('nope'), isEmpty);
     expect(decodeScheduleTemplates('[{"id":"","name":"空"}]'), isEmpty);
+  });
+
+  test('rainbow lines speak to an ordinary day', () {
+    expect(quotes, isNotEmpty);
+    const banned = ['治疗', '吃不下', '医生', '不舒服', '症状', '生病', '修复', '患者'];
+    for (final line in quotes) {
+      expect(line.trim(), isNotEmpty);
+      for (final word in banned) {
+        expect(line.contains(word), isFalse, reason: line);
+      }
+    }
+    final index = quoteIndex(DateTime.utc(2026, 12, 12), 0);
+    expect(quotes[index], isNot(quotes[(index + 1) % quotes.length]));
+  });
+
+  test('old medication slots still open and dose stays per tablet', () {
+    final slots = medSlotsOf([
+      {
+        'time': '20:00',
+        'meds': ['阿托伐他汀'],
+      },
+      {
+        'time': '8:00',
+        'meds': [
+          {'name': '氨氯地平', 'dose': '5 mg', 'count': 1},
+          {'name': ' 氨氯地平 ', 'dose': '5 mg', 'count': 1},
+          {'name': '二甲双胍', 'dose': '0.5g', 'count': '2'},
+        ],
+      },
+    ]);
+    expect(slots.map((slot) => slot.time), ['08:00', '20:00']);
+    expect(slots.first.meds.map((med) => med.name), ['氨氯地平', '二甲双胍']);
+    expect(slots.first.meds.first.count, 2);
+    expect(slots.first.meds.first.dose, '5 mg');
+    expect(slots.last.meds.single.hasDetail, isFalse);
+
+    final saved = schedulePayload(
+      ScheduleInput(
+        type: '用药',
+        date: '2026-12-13',
+        slots: [
+          MedSlot('08:00', [
+            MedDose('氨氯地平', dose: '5 mg', count: 1),
+            MedDose('二甲双胍'),
+          ]),
+          MedSlot('20:00', [MedDose('氨氯地平', dose: '5 mg', count: 1)]),
+        ],
+      ),
+    );
+    final morning = (saved['slots'] as List).first['meds'] as List;
+    expect(morning.first, {'name': '氨氯地平', 'dose': '5 mg', 'count': 1});
+    expect(morning.last, '二甲双胍');
+    expect(tabletCountOf(''), isNull);
+    expect(tabletCountOf(0), isNull);
+    expect(tabletCountOf('两片'), isNull);
+  });
+
+  test(
+    'visit medicines follow the schedule and do not invent a daily total',
+    () {
+      const today = '2026-12-12';
+      final schedule = rec('reminder', {
+        'type': '用药',
+        'title': '氨氯地平、阿托伐他汀',
+        'date': '2026-12-12',
+        'time': '08:00',
+        'slots': [
+          {
+            'time': '08:00',
+            'meds': [
+              {'name': '氨氯地平', 'dose': '5mg', 'count': 1},
+            ],
+          },
+          {
+            'time': '20:00',
+            'meds': [
+              {'name': '氨氯地平', 'dose': '5mg', 'count': 1},
+              {'name': '阿托伐他汀', 'count': 1},
+            ],
+          },
+        ],
+      }, 'sched');
+      final tomorrow = rec('reminder', {
+        ...schedule.data,
+        'date': '2026-12-13',
+      }, 'sched2');
+      final lines = visitMedicines(
+        reminders: [schedule, tomorrow],
+        meds: [
+          rec('med', {'text': '氨氯地平，每天早上一次'}, 'hand'),
+          rec('med', {'text': '维生素C'}, 'other'),
+        ],
+        today: today,
+      );
+      expect(lines.map((line) => line.text), [
+        '氨氯地平，每片 5mg，每天 2 片',
+        '阿托伐他汀，每天 1 片',
+        '维生素C',
+      ]);
+      expect(lines.first.reminder?.id, 'sched');
+      expect(lines.last.manual?.id, 'other');
+
+      final edited = rec('reminder', {
+        'type': '用药',
+        'date': '2026-12-12',
+        'slots': [
+          {
+            'time': '08:00',
+            'meds': [
+              {'name': '氨氯地平', 'dose': '10mg', 'count': 1},
+            ],
+          },
+        ],
+      }, 'sched');
+      expect(
+        visitMedicines(
+          reminders: [edited],
+          meds: const [],
+          today: today,
+        ).single.text,
+        '氨氯地平，每片 10mg，每天 1 片',
+      );
+      expect(
+        visitMedicines(
+          reminders: const [],
+          meds: [
+            rec('med', {'text': '氨氯地平，每天早上一次'}),
+          ],
+          today: today,
+        ).single.text,
+        '氨氯地平，每天早上一次',
+      );
+
+      final mixed = rec('reminder', {
+        'type': '用药',
+        'date': '2026-12-12',
+        'slots': [
+          {
+            'time': '08:00',
+            'meds': [
+              {'name': '氨氯地平', 'dose': '5mg', 'count': 1},
+            ],
+          },
+          {
+            'time': '20:00',
+            'meds': [
+              {'name': '氨氯地平', 'dose': '10mg'},
+            ],
+          },
+        ],
+      });
+      expect(
+        visitMedicines(
+          reminders: [mixed],
+          meds: const [],
+          today: today,
+        ).single.text,
+        '氨氯地平',
+      );
+
+      final blank = rec('reminder', {
+        'type': '用药',
+        'date': '2026-12-11',
+        'done': true,
+        'slots': [
+          {
+            'time': '08:00',
+            'meds': [
+              {'name': '维生素C', 'dose': '100mg', 'count': 1},
+            ],
+          },
+        ],
+      });
+      final past = rec('reminder', {
+        'type': '用药',
+        'date': '2026-12-11',
+        'slots': [
+          {
+            'time': '08:00',
+            'meds': ['叶酸'],
+          },
+        ],
+      });
+      expect(
+        visitMedicines(reminders: [blank, past], meds: const [], today: today),
+        isEmpty,
+      );
+    },
+  );
+
+  test('report folder matches names and metadata without reading findings', () {
+    final ct = {
+      'category': '影像',
+      'title': '胸部CT',
+      'hospital': '华西医院',
+      'date': '2026-12-08',
+      'modality': 'CT',
+      'site': '胸部',
+      'findings': '右肺上叶见磨玻璃结节',
+      'items': [
+        {'name': '备注', 'value': '无'},
+      ],
+    };
+    expect(reportFolderMatch(ct, 'CT'), isTrue);
+    expect(reportFolderMatch(ct, '胸部'), isTrue);
+    expect(reportFolderMatch(ct, '华西'), isTrue);
+    expect(reportFolderMatch(ct, '12月8'), isTrue);
+    expect(reportFolderMatch(ct, '磨玻璃'), isFalse);
+    expect(reportFolderMatch(ct, '备注'), isFalse);
+    expect(reportFolderMatch(ct, '头颅CT'), isFalse);
+
+    expect(
+      reportFolderMatch({'category': '影像', 'title': '头颅磁共振'}, '核磁'),
+      isTrue,
+    );
+    expect(
+      reportFolderMatch({'category': '影像', 'title': '头颅磁共振'}, 'MRI'),
+      isTrue,
+    );
+    expect(
+      reportFolderMatch({'category': '血常规', 'title': '血常规'}, '血常'),
+      isTrue,
+    );
+    expect(
+      reportFolderMatch({'category': '血常规', 'title': '血常规'}, 'cbc'),
+      isTrue,
+    );
+    expect(
+      reportFolderMatch({'title': '胸部计算机断层扫描', 'category': '影像'}, 'CT'),
+      isTrue,
+    );
+    expect(
+      reportFolderMatch({
+        'title': '病理',
+        'category': '病理',
+        'findings': '鳞状细胞',
+      }, '鳞状'),
+      isFalse,
+    );
+    expect(reportFolderMatch({'title': '病理', 'category': '病理'}, '病理'), isTrue);
+
+    final accepted = acceptReportSearchExpansion(
+      {
+        'related': ['胸部CT', '并不存在的报告'],
+        'aliases': ['计算机断层', '报告', '建议手术'],
+      },
+      ['胸部CT', '血常规'],
+    );
+    expect(accepted.titles, ['胸部CT']);
+    expect(accepted.aliases, ['计算机断层']);
+    expect(
+      reportFolderMatch(
+        {'title': '胸部CT', 'category': '影像'},
+        '片子',
+        relatedTitles: accepted.titles,
+      ),
+      isTrue,
+    );
+    expect(
+      reportFolderMatch(
+        {'title': '血常规', 'category': '血常规'},
+        '片子',
+        relatedTitles: accepted.titles,
+      ),
+      isFalse,
+    );
+    expect(
+      acceptReportSearchExpansion({'error': 'expand_failed'}, ['胸部CT']).titles,
+      isEmpty,
+    );
   });
 }

@@ -1,0 +1,266 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:as_usual/docs.dart';
+import 'package:as_usual/domain.dart';
+import 'package:as_usual/schedule_form.dart';
+import 'package:as_usual/store.dart';
+import 'package:as_usual/today.dart';
+import 'package:as_usual/ui_common.dart';
+import 'package:as_usual/visit.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase/supabase.dart';
+
+Future<void> _loadFonts() async {
+  Future<void> load(String family, String path) async {
+    final file = File(path);
+    if (!file.existsSync()) return;
+    final bytes = file.readAsBytesSync();
+    final loader = FontLoader(family)
+      ..addFont(Future.value(ByteData.sublistView(bytes)));
+    await loader.load();
+  }
+
+  const cjkCandidates = [
+    '/usr/share/fonts/truetype/wqy/wqy-microhei.ttc',
+    '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf',
+  ];
+  final cjk = cjkCandidates.cast<String?>().firstWhere(
+    (path) => File(path!).existsSync(),
+    orElse: () => null,
+  );
+  await load('ShotLatin', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
+  if (cjk != null) {
+    await load('ShotCJK', cjk);
+    await load('Noto Sans SC', cjk);
+    await load('PingFang SC', cjk);
+  }
+  final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+  const iconCandidates = [
+    '/tmp/flutter-sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+    '/home/ubuntu/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+  ];
+  for (final path in [
+    if (flutterRoot != null)
+      '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+    ...iconCandidates,
+  ]) {
+    if (!File(path).existsSync()) continue;
+    await load('MaterialIcons', path);
+    break;
+  }
+}
+
+Future<void> _shoot(WidgetTester tester, String path) async {
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pump();
+  final boundary = tester.renderObject<RenderRepaintBoundary>(
+    find.byKey(const Key('shot')),
+  );
+  final image = await tester.runAsync(() => boundary.toImage(pixelRatio: 2));
+  final bytes = await tester.runAsync(
+    () => image!.toByteData(format: ui.ImageByteFormat.png),
+  );
+  final png = bytes!.buffer.asUint8List();
+  final targets = [path, '${Directory.systemTemp.path}/${path.split('/').last}'];
+  for (final target in targets) {
+    try {
+      final file = File(target);
+      file.parent.createSync(recursive: true);
+      file.writeAsBytesSync(png);
+      return;
+    } catch (_) {}
+  }
+  fail('screenshot $path');
+}
+
+class _ShotStore extends RecordStore {
+  _ShotStore(super.client);
+
+  @override
+  String get uid => 'user-1';
+}
+
+Future<_ShotStore> _store(WidgetTester tester, List<Record> records) async {
+  final client = SupabaseClient(
+    'https://example.supabase.co',
+    'public-anon-key',
+  );
+  client.auth.stopAutoRefresh();
+  final store = _ShotStore(client);
+  store.members = [Member('m1', 'user-1', '我', '本人', memberColors.first, true)];
+  store.currentId = 'm1';
+  store.selfId = 'm1';
+  store.loading = false;
+  store.records = records;
+  // 登录客户端会排一个 0 时长的刷新定时器。先把它走完，测试结束时才不会剩下。
+  await tester.pump(Duration.zero);
+  client.auth.stopAutoRefresh();
+  return store;
+}
+
+Widget _app(Widget home) {
+  return MaterialApp(
+    debugShowCheckedModeBanner: false,
+    locale: const Locale('zh', 'CN'),
+    theme: ThemeData(
+      useMaterial3: true,
+      fontFamily: 'ShotLatin',
+      fontFamilyFallback: const ['ShotCJK'],
+      scaffoldBackgroundColor: pageBg,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: teal,
+        primary: teal,
+        surface: pageBg,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: line, width: 1.5),
+        ),
+      ),
+    ),
+    home: RepaintBoundary(
+      key: const Key('shot'),
+      child: Scaffold(backgroundColor: pageBg, body: home),
+    ),
+  );
+}
+
+void main() {
+  setUpAll(_loadFonts);
+
+  testWidgets('rainbow card uses an ordinary line', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1180));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = await _store(tester, const []);
+    await tester.pumpWidget(
+      _app(TodayTab(store: store, onReschedule: () async {})),
+    );
+    await tester.pump();
+    final line = quotes[quoteIndex(DateTime.now(), 0)];
+    expect(find.text(line), findsOneWidget);
+    expect(find.textContaining('吃不下'), findsNothing);
+    expect(find.textContaining('告诉医生'), findsNothing);
+    await tester.ensureVisible(find.text(line));
+    await tester.pump();
+    await _shoot(tester, '/opt/cursor/artifacts/rainbow-card.png');
+  });
+
+  testWidgets('medication schedule shows dose and tablet count', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 980));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_app(ScheduleEditorBody(onSave: (_) async {})));
+    await tester.pump();
+    await tester.tap(find.text('用药'));
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('schedule_med_0_0')), '氨氯地平');
+    await tester.enterText(find.byKey(const Key('schedule_dose_0_0')), '5mg');
+    await tester.enterText(find.byKey(const Key('schedule_count_0_0')), '1');
+    await tester.pump();
+    expect(find.text('每片'), findsOneWidget);
+    expect(find.text('片'), findsWidgets);
+    await _shoot(tester, '/opt/cursor/artifacts/medication-dose.png');
+  });
+
+  testWidgets('report folder finds a report from a short keyword', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 820));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = await _store(tester, [
+      Record(
+        'ct',
+        'doc',
+        {
+          'category': '影像',
+          'title': '胸部CT',
+          'hospital': '华西医院',
+          'date': '2026-12-08',
+          'modality': 'CT',
+          'site': '胸部',
+          'findings': '右肺上叶见磨玻璃结节',
+        },
+        1,
+        'm1',
+      ),
+      Record(
+        'lab',
+        'doc',
+        {
+          'category': '血常规',
+          'title': '血常规',
+          'hospital': '华西医院',
+          'date': '2026-11-02',
+        },
+        1,
+        'm1',
+      ),
+    ]);
+    await tester.pumpWidget(_app(DocsTab(store: store)));
+    await tester.pump();
+    expect(find.text('报告夹'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'CT');
+    await tester.pump();
+    expect(find.text('胸部CT'), findsOneWidget);
+    expect(find.text('血常规'), findsNothing);
+    expect(find.textContaining('磨玻璃'), findsNothing);
+    await _shoot(tester, '/opt/cursor/artifacts/report-folder-search.png');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('visit page shows the medicine from the schedule', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 860));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = await _store(tester, [
+      Record(
+        'sched',
+        'reminder',
+        {
+          'type': '用药',
+          'title': '氨氯地平',
+          'date': newDay(),
+          'time': '08:00',
+          'slots': [
+            {
+              'time': '08:00',
+              'meds': [
+                {'name': '氨氯地平', 'dose': '5mg', 'count': 1},
+              ],
+            },
+            {
+              'time': '20:00',
+              'meds': [
+                {'name': '氨氯地平', 'dose': '5mg', 'count': 1},
+              ],
+            },
+          ],
+        },
+        1,
+        'm1',
+      ),
+      Record('hand', 'med', {'text': '维生素C'}, 1, 'm1'),
+    ]);
+    await tester.pumpWidget(_app(VisitTab(store: store)));
+    await tester.pump();
+    expect(find.text('现在吃的药'), findsOneWidget);
+    expect(find.text('氨氯地平，每片 5mg，每天 2 片'), findsOneWidget);
+    expect(find.text('维生素C'), findsOneWidget);
+    await tester.ensureVisible(find.text('现在吃的药'));
+    await tester.pump();
+    await _shoot(tester, '/opt/cursor/artifacts/visit-current-meds.png');
+  });
+}

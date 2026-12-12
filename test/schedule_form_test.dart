@@ -196,6 +196,76 @@ void main() {
     },
   );
 
+  testWidgets('medication dose and tablet count stay optional', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    ScheduleInput? saved;
+    await tester.pumpWidget(
+      wrap(
+        ScheduleEditorBody(
+          initial: const {
+            'type': '用药',
+            'date': '2026-12-13',
+            'time': '08:00',
+            'title': '氨氯地平',
+            'slots': [
+              {
+                'time': '08:00',
+                'meds': ['氨氯地平'],
+              },
+            ],
+          },
+          editing: true,
+          onSave: (input) async => saved = input,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('每片'), findsOneWidget);
+    expect(find.text('片'), findsWidgets);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('schedule_dose_0_0')))
+          .controller!
+          .text,
+      isEmpty,
+    );
+    await tester.enterText(find.byKey(const Key('schedule_dose_0_0')), '5mg');
+    await tester.enterText(find.byKey(const Key('schedule_count_0_0')), '1');
+    await tester.ensureVisible(find.text('再加一个时间'));
+    await tester.tap(find.text('再加一个时间'));
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('schedule_med_1_0')), '氨氯地平');
+    await tester.pump();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('schedule_dose_1_0')))
+          .controller!
+          .text,
+      '5mg',
+    );
+    await tester.enterText(find.byKey(const Key('schedule_count_1_0')), '1');
+    await tester.ensureVisible(find.text('保存'));
+    await tester.tap(find.text('保存'));
+    await tester.pump();
+    final data = schedulePayload(saved!);
+    final slots = data['slots'] as List;
+    expect(slots.first['meds'], [
+      {'name': '氨氯地平', 'dose': '5mg', 'count': 1},
+    ]);
+    expect(slots.last['meds'], [
+      {'name': '氨氯地平', 'dose': '5mg', 'count': 1},
+    ]);
+    expect(
+      visitMedicines(
+        reminders: [Record('s', 'reminder', data, 1)],
+        meds: const [],
+        today: '2026-12-13',
+      ).single.text,
+      '氨氯地平，每片 5mg，每天 2 片',
+    );
+  });
+
   testWidgets('add-schedule screenshots', (tester) async {
     Future<void> shoot(String name, Finder finder) async {
       FocusManager.instance.primaryFocus?.unfocus();
