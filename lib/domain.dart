@@ -878,16 +878,21 @@ int get yearlySavingsYuan => monthlyYuan * 12 - yearlyYuan;
 
 String yearlySavingsLine() => '比按月付一年省 ¥$yearlySavingsYuan';
 
+/// 礼品卡上写给收礼人的一行。称呼空着时用「你」。
+String giftCardDedication(String to) {
+  final who = to.trim().isEmpty ? '你' : to.trim();
+  return '谨以此，敬赠$who';
+}
+
 /// 礼品卡分享文案。称呼空着时用「你」。
 String giftCardShareText({
   required String to,
   required String message,
   required String code,
 }) {
-  final who = to.trim().isEmpty ? '你' : to.trim();
   final note = message.trim();
   final hello = note.isEmpty ? '' : '$note\n';
-  return '送给$who\n$hello如常家庭版，一年。下载 App 后，在“设置 → 家庭版 → 我有兑换码”里输入：$code';
+  return '${giftCardDedication(to)}\n$hello如常家庭版，一年。下载 App 后，在“设置 → 家庭版 → 兑换码”里输入：$code';
 }
 
 /// 当前家人的主卡片，按这个顺序决定：
