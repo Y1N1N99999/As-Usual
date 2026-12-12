@@ -331,7 +331,7 @@ class _FamilyPlanPageState extends State<FamilyPlanPage> {
   }
 }
 
-/// 礼品卡正面：一句敬赠、一句短话、一年家庭版。
+/// 礼品卡正面：一句心意、一句短话、一年家庭版。
 class GiftCardPreview extends StatelessWidget {
   const GiftCardPreview({super.key, required this.to, required this.messageText});
   final String to, messageText;

@@ -306,7 +306,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('gift card preview addresses the recipient formally', (
+  testWidgets('gift card preview uses a warm line for the recipient', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 640));
@@ -328,11 +328,13 @@ void main() {
       tester.widget<EditableText>(find.byType(EditableText).at(0)).controller.text,
       '沐宝',
     );
-    expect(find.text('谨以此，敬赠沐宝'), findsOneWidget);
+    expect(find.text('沐宝，这份心意送给你'), findsOneWidget);
     expect(find.text('如鱼得水'), findsWidgets);
     expect(find.text('如常家庭版，一年'), findsOneWidget);
+    expect(find.text('送给谁'), findsOneWidget);
     expect(find.text('送给沐宝'), findsNothing);
-    expect(find.textContaining('送给'), findsOneWidget);
+    expect(find.textContaining('敬赠'), findsNothing);
+    expect(find.textContaining('谨以此'), findsNothing);
     await _shoot(tester, '/opt/cursor/artifacts/gift-card-preview.png');
   });
 }
