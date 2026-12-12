@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:intl/intl.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -127,7 +129,335 @@ int byDateTime(Record a, Record b) => _dt(a).compareTo(_dt(b));
 
 // ───────────────────────── 日程 ─────────────────────────
 
-const reminderTypes = ['复查', '治疗', '入院', '抽血', '吃药', '其他'];
+/// 加日程时可选的四类。抽血和复查都归在检查里，吃药称为用药。
+const scheduleTypes = ['检查', '用药', '复健', '其他'];
+
+/// 新类型加上仍可能出现在旧记录、看病笔记里的类型。
+const reminderTypes = ['检查', '用药', '复健', '其他', '复查', '治疗', '入院', '抽血', '吃药'];
+
+/// 打开旧日程时，把原来的类型归到现在的四类。
+String scheduleTypeOf(Object? raw) {
+  switch ('$raw') {
+    case '复查':
+    case '抽血':
+    case '检查':
+      return '检查';
+    case '吃药':
+    case '用药':
+      return '用药';
+    case '复健':
+      return '复健';
+    case '治疗':
+    case '入院':
+    case '其他':
+      return '其他';
+    default:
+      return '检查';
+  }
+}
+
+/// 把 “9:05” 收成 “09:05”。认不出就用早上 9 点。
+String normalizeClock(String raw) {
+  final match = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(raw.trim());
+  if (match == null) return '09:00';
+  final hour = int.parse(match.group(1)!);
+  final minute = int.parse(match.group(2)!);
+  if (hour > 23 || minute > 59) return '09:00';
+  return '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
+}
+
+String durationLabel(int minutes) {
+  if (minutes <= 0) return '';
+  final hours = minutes ~/ 60;
+  final rest = minutes % 60;
+  if (hours == 0) return '$minutes分钟';
+  if (rest == 0) return '$hours小时';
+  return '$hours小时$rest分钟';
+}
+
+/// 一个时间点上一起吃的药。
+class MedSlot {
+  const MedSlot(this.time, [this.meds = const []]);
+  final String time;
+  final List<String> meds;
+
+  int get hour => int.tryParse(normalizeClock(time).split(':').first) ?? 9;
+  int get minute {
+    final parts = normalizeClock(time).split(':');
+    return parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
+  }
+}
+
+/// 同一时间并到一组，按时间从早到晚。空药名丢掉。
+List<MedSlot> normalizedMedSlots(List<MedSlot> slots) {
+  final grouped = <String, List<String>>{};
+  for (final slot in slots) {
+    final time = normalizeClock(slot.time);
+    final names = [
+      for (final med in slot.meds)
+        if (med.trim().isNotEmpty) med.trim(),
+    ];
+    if (names.isEmpty) continue;
+    final list = grouped.putIfAbsent(time, () => []);
+    for (final name in names) {
+      if (!list.contains(name)) list.add(name);
+    }
+  }
+  final times = grouped.keys.toList()..sort();
+  return [for (final time in times) MedSlot(time, grouped[time]!)];
+}
+
+List<MedSlot> medSlotsOf(Object? raw) {
+  if (raw is! List) return const [];
+  final slots = <MedSlot>[];
+  for (final item in raw) {
+    if (item is! Map) continue;
+    final medsRaw = item['meds'];
+    final meds = <String>[];
+    if (medsRaw is List) {
+      for (final med in medsRaw) {
+        final name = '$med'.trim();
+        if (name.isNotEmpty) meds.add(name);
+      }
+    }
+    if (meds.isEmpty) continue;
+    slots.add(MedSlot('${item['time'] ?? ''}', meds));
+  }
+  return normalizedMedSlots(slots);
+}
+
+/// 药名不超过三种时都写上，再多就写下前两种。
+String medicationTitle(List<MedSlot> slots) {
+  final names = <String>[];
+  for (final slot in normalizedMedSlots(slots)) {
+    for (final name in slot.meds) {
+      if (!names.contains(name)) names.add(name);
+    }
+  }
+  if (names.isEmpty) return '用药';
+  if (names.length <= 3) return names.join('、');
+  return '${names[0]}、${names[1]}等';
+}
+
+/// 一条日程在这一天要响的时刻。用药有多组时间时，每一组各响一次。
+List<DateTime> scheduleMoments(Record reminder) {
+  final date = DateTime.tryParse('${reminder.data['date']}');
+  if (date == null) return const [];
+  final slots = medSlotsOf(reminder.data['slots']);
+  if (slots.isNotEmpty) {
+    return [
+      for (final slot in slots)
+        DateTime(date.year, date.month, date.day, slot.hour, slot.minute),
+    ];
+  }
+  final at = reminderDate(reminder);
+  return at == null ? const [] : [at];
+}
+
+DateTime? _nextMoment(Record reminder, DateTime now) {
+  DateTime? next;
+  for (final moment in scheduleMoments(reminder)) {
+    if (!moment.isAfter(now)) continue;
+    if (next == null || moment.isBefore(next)) next = moment;
+  }
+  return next;
+}
+
+/// 其他类日程可以存下来的样子。日期不存，下次用的时候另选。
+class ScheduleTemplate {
+  const ScheduleTemplate({
+    required this.id,
+    required this.name,
+    this.title = '',
+    this.place = '',
+    this.note = '',
+    this.time = '09:00',
+    this.repeat = false,
+    this.everyDays = 7,
+    this.count = 8,
+  });
+
+  final String id, name, title, place, note, time;
+  final bool repeat;
+  final int everyDays, count;
+
+  Json toJson() => {
+    'id': id,
+    'name': name,
+    'title': title,
+    'place': place,
+    'note': note,
+    'time': time,
+    'repeat': repeat,
+    'everyDays': everyDays,
+    'count': count,
+  };
+
+  factory ScheduleTemplate.fromJson(Json json) => ScheduleTemplate(
+    id: '${json['id'] ?? ''}'.trim(),
+    name: '${json['name'] ?? ''}'.trim(),
+    title: '${json['title'] ?? ''}'.trim(),
+    place: '${json['place'] ?? ''}'.trim(),
+    note: '${json['note'] ?? ''}'.trim(),
+    time: normalizeClock('${json['time'] ?? ''}'),
+    repeat: json['repeat'] == true,
+    everyDays: _boundedInt(json['everyDays'], 1, 60, 7),
+    count: _boundedInt(json['count'], 1, 24, 8),
+  );
+}
+
+int _boundedInt(Object? raw, int min, int max, int fallback) {
+  final value = raw is num ? raw.toInt() : int.tryParse('$raw');
+  if (value == null) return fallback;
+  if (value < min) return min;
+  if (value > max) return max;
+  return value;
+}
+
+List<ScheduleTemplate> decodeScheduleTemplates(String? raw) {
+  if (raw == null || raw.trim().isEmpty) return const [];
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) return const [];
+    final items = <ScheduleTemplate>[];
+    for (final item in decoded) {
+      if (item is! Map) continue;
+      final template = ScheduleTemplate.fromJson(
+        Map<String, dynamic>.from(item),
+      );
+      if (template.id.isEmpty || template.name.isEmpty) continue;
+      items.add(template);
+    }
+    return items;
+  } catch (_) {
+    return const [];
+  }
+}
+
+String encodeScheduleTemplates(List<ScheduleTemplate> items) =>
+    jsonEncode([for (final item in items.take(30)) item.toJson()]);
+
+/// 加日程表单收成一条记录之前的内容。
+class ScheduleInput {
+  const ScheduleInput({
+    required this.type,
+    required this.date,
+    this.time = '09:00',
+    this.remark = '',
+    this.name = '',
+    this.place = '',
+    this.observation = '',
+    this.minutes = 0,
+    this.slots = const [],
+    this.repeat = false,
+    this.everyDays = 7,
+    this.count = 8,
+  });
+
+  final String type, date, time, remark, name, place, observation;
+  final int minutes, everyDays, count;
+  final bool repeat;
+  final List<MedSlot> slots;
+}
+
+String? scheduleError(ScheduleInput input) {
+  final type = scheduleTypes.contains(input.type)
+      ? input.type
+      : scheduleTypeOf(input.type);
+  if (type == '用药' && normalizedMedSlots(input.slots).isEmpty) return '请写上药名';
+  if (type == '其他' && input.name.trim().isEmpty) return '请写上名称';
+  if (input.repeat &&
+      (input.everyDays < 1 || input.count < 1 || input.count > 24)) {
+    return '请填好间隔天数（大于 0）和次数（1 到 24）';
+  }
+  return null;
+}
+
+/// 单条日程的数据。重复时的每一次由 [scheduleCopies] 再排开。
+Json schedulePayload(ScheduleInput input, [Json previous = const {}]) {
+  final type = scheduleTypes.contains(input.type)
+      ? input.type
+      : scheduleTypeOf(input.type);
+  final slots = type == '用药'
+      ? normalizedMedSlots(input.slots)
+      : const <MedSlot>[];
+  final remark = input.remark.trim();
+  final name = input.name.trim();
+  final place = input.place.trim();
+  final observation = input.observation.trim();
+  final title = switch (type) {
+    '用药' => medicationTitle(slots),
+    '复健' => '复健',
+    '检查' => remark.isEmpty ? '检查' : remark,
+    _ => name.isEmpty ? '其他' : name,
+  };
+  final note = switch (type) {
+    '复健' => observation,
+    '检查' => '',
+    _ => remark,
+  };
+  final data =
+      <String, dynamic>{
+          ...previous,
+          'type': type,
+          'title': title,
+          'date': input.date,
+          'time': slots.isNotEmpty
+              ? slots.first.time
+              : normalizeClock(input.time),
+          'note': note,
+          'done': previous['done'] == true,
+        }
+        ..remove('slots')
+        ..remove('place')
+        ..remove('minutes');
+  if (slots.isNotEmpty) {
+    data['slots'] = [
+      for (final slot in slots)
+        {
+          'time': slot.time,
+          'meds': [...slot.meds],
+        },
+    ];
+  }
+  if (place.isNotEmpty && (type == '复健' || type == '其他')) data['place'] = place;
+  if (type == '复健' && input.minutes > 0) data['minutes'] = input.minutes;
+  return data;
+}
+
+String scheduleCourseName(Json data) {
+  if (data['type'] == '复健') {
+    final place = '${data['place'] ?? ''}'.trim();
+    return place.isEmpty ? '复健' : place;
+  }
+  final title = '${data['title'] ?? ''}'.trim();
+  if (title.isNotEmpty) return title;
+  final type = '${data['type'] ?? ''}'.trim();
+  return type.isEmpty ? '日程' : type;
+}
+
+/// 不重复时只有一条。重复时按间隔排出每一次，并记上同一个疗程名。
+List<Json> scheduleCopies(ScheduleInput input, [Json previous = const {}]) {
+  final data = schedulePayload(input, previous);
+  if (!input.repeat) return [data];
+  final dates = batchDates(
+    DateTime.parse(input.date),
+    input.everyDays,
+    input.count,
+  );
+  final course = scheduleCourseName(data);
+  return [
+    for (var i = 0; i < dates.length; i++)
+      {
+        ...data,
+        'course': course,
+        'date': day(dates[i]),
+        'title': dates.length > 1
+            ? '${data['title']}（第${i + 1}次）'
+            : data['title'],
+      },
+  ];
+}
 
 DateTime? reminderDate(Record r) {
   final t = '${r.data['time'] ?? ''}'.isEmpty ? '09:00' : '${r.data['time']}';
@@ -166,10 +496,12 @@ bool reminderWithin48Hours(Record reminder, DateTime now) {
   return !at.isBefore(startOfToday) && !at.isAfter(until);
 }
 
-/// 复查、门诊、复诊才提前提醒准备就诊包。吃药、治疗等仍只在到点提醒。
+/// 检查、复查，以及标题里写了门诊、复诊的，才提前提醒准备就诊包。
+/// 用药、复健、旧的抽血记录仍只在到点提醒。
 bool isClinicVisit(Record reminder) {
   if (reminder.kind != 'reminder' || isDone(reminder)) return false;
-  if (reminder.data['type'] == '复查') return true;
+  final type = '${reminder.data['type'] ?? ''}';
+  if (type == '复查' || type == '检查') return true;
   return RegExp('门诊|复诊').hasMatch('${reminder.data['title'] ?? ''}');
 }
 
@@ -235,14 +567,12 @@ List<LocalNotice> localNotices(
   int limit = 60,
 }) {
   final upcoming =
-      reminders
-          .where((r) => !isDone(r) && (reminderDate(r)?.isAfter(now) ?? false))
-          .toList()
-        ..sort((a, b) => reminderDate(a)!.compareTo(reminderDate(b)!));
+      reminders.where((r) => !isDone(r) && _nextMoment(r, now) != null).toList()
+        ..sort((a, b) => _nextMoment(a, now)!.compareTo(_nextMoment(b, now)!));
   final all = <LocalNotice>[];
   for (final r in upcoming) {
-    final at = reminderDate(r)!;
-    if (!isClinicVisit(r)) continue;
+    final at = reminderDate(r);
+    if (at == null || !isClinicVisit(r)) continue;
     final title = '如常 · 就诊准备';
     all.add(
       LocalNotice(
@@ -262,16 +592,18 @@ List<LocalNotice> localNotices(
     );
   }
   for (final r in upcoming) {
-    final at = reminderDate(r)!;
     final clinic = isClinicVisit(r);
-    all.add(
-      LocalNotice(
-        when: at,
-        title: clinic ? '如常 · 就诊准备' : '如常 · 日程提醒',
-        body: clinic ? '到了看病的时间。打开就诊包，给医生看。' : '你有一项安排，请打开 App 查看',
-        payload: clinic ? 'prep:${r.id}' : r.id,
-      ),
-    );
+    for (final at in scheduleMoments(r)) {
+      if (!at.isAfter(now)) continue;
+      all.add(
+        LocalNotice(
+          when: at,
+          title: clinic ? '如常 · 就诊准备' : '如常 · 日程提醒',
+          body: clinic ? '到了看病的时间。打开就诊包，给医生看。' : '你有一项安排，请打开 App 查看',
+          payload: clinic ? 'prep:${r.id}' : r.id,
+        ),
+      );
+    }
   }
   final future = all.where((n) => n.when.isAfter(now)).toList()
     ..sort((a, b) => a.when.compareTo(b.when));
@@ -344,6 +676,7 @@ Record? nextVisit(List<Record> reminders) => upcoming(reminders)
     .where(
       (r) =>
           r.data['type'] == '复查' ||
+          r.data['type'] == '检查' ||
           RegExp('门诊|复诊').hasMatch('${r.data['title'] ?? ''}'),
     )
     .firstOrNull;
@@ -472,9 +805,8 @@ double? numeric(dynamic v) => double.tryParse('$v'.trim());
       .replaceAll('至', '-')
       .replaceAll('到', '-');
   if (RegExp(r'阴性|阳性|正常|未见').hasMatch(s)) return (null, null);
-  final between = RegExp(
-    r'^(\d+(?:\.\d+)?|\.\d+)-(\d+(?:\.\d+)?|\.\d+)$',
-  ).firstMatch(s);
+  final between = RegExp(r'^(\d+(?:\.\d+)?|\.\d+)-(\d+(?:\.\d+)?|\.\d+)$')
+      .firstMatch(s);
   if (between != null) {
     final a = double.parse(between.group(1)!);
     final b = double.parse(between.group(2)!);

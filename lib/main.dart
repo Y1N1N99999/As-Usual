@@ -1,9 +1,11 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import 'docs.dart';
 import 'family.dart';
 import 'journal.dart';
@@ -276,9 +278,8 @@ class _LoginState extends State<Login> {
 
   void openDoc(String url) {
     if (url.isEmpty) {
-      Navigator.of(
-        context,
-      ).push(MaterialPageRoute(builder: (_) => const PromisePage()));
+      Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => const PromisePage()));
     } else {
       launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
     }
@@ -565,7 +566,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           BigChoice(
             icon: Icons.event_outlined,
             title: '加日程',
-            subtitle: '复查、治疗、抽血、吃药',
+            subtitle: '检查、用药、复健或其他',
             onTap: () {
               Navigator.pop(context);
               openPlanEditor(context, store);
