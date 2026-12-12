@@ -1,4 +1,4 @@
-import { chat, dashscopeKey, extractJson, headers, reply, userClient } from '../_shared/common.ts';
+import { chat, dashscopeKey, extractJson, headers, reply, str, userClient } from '../_shared/common.ts';
 import { currentModel } from '../_shared/model.ts';
 import { formatForModel, prompt, toLines, validateSummary, type Line } from './parse.ts';
 import { acceptExpansion, expandPrompt } from './expand.ts';
