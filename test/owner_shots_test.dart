@@ -65,7 +65,10 @@ Future<void> _shoot(WidgetTester tester, String path) async {
     () => image!.toByteData(format: ui.ImageByteFormat.png),
   );
   final png = bytes!.buffer.asUint8List();
-  final targets = [path, '${Directory.systemTemp.path}/${path.split('/').last}'];
+  final targets = [
+    path,
+    '${Directory.systemTemp.path}/${path.split('/').last}',
+  ];
   for (final target in targets) {
     try {
       final file = File(target);
@@ -220,7 +223,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('visit page shows the medicine from the schedule', (
+  testWidgets('visit page keeps a medication after its start date', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 860));
@@ -232,7 +235,7 @@ void main() {
         {
           'type': '用药',
           'title': '氨氯地平',
-          'date': newDay(),
+          'date': day(DateTime.now().subtract(const Duration(days: 3))),
           'time': '08:00',
           'slots': [
             {

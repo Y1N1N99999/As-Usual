@@ -260,7 +260,6 @@ void main() {
       visitMedicines(
         reminders: [Record('s', 'reminder', data, 1)],
         meds: const [],
-        today: '2026-12-13',
       ).single.text,
       '氨氯地平，每片 5mg，每天 2 片',
     );

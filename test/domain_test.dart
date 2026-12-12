@@ -885,7 +885,6 @@ void main() {
   test(
     'visit medicines follow the schedule and do not invent a daily total',
     () {
-      const today = '2026-12-12';
       final schedule = rec('reminder', {
         'type': '用药',
         'title': '氨氯地平、阿托伐他汀',
@@ -917,7 +916,6 @@ void main() {
           rec('med', {'text': '氨氯地平，每天早上一次'}, 'hand'),
           rec('med', {'text': '维生素C'}, 'other'),
         ],
-        today: today,
       );
       expect(lines.map((line) => line.text), [
         '氨氯地平，每片 5mg，每天 2 片',
@@ -940,11 +938,7 @@ void main() {
         ],
       }, 'sched');
       expect(
-        visitMedicines(
-          reminders: [edited],
-          meds: const [],
-          today: today,
-        ).single.text,
+        visitMedicines(reminders: [edited], meds: const []).single.text,
         '氨氯地平，每片 10mg，每天 1 片',
       );
       expect(
@@ -953,7 +947,6 @@ void main() {
           meds: [
             rec('med', {'text': '氨氯地平，每天早上一次'}),
           ],
-          today: today,
         ).single.text,
         '氨氯地平，每天早上一次',
       );
@@ -977,11 +970,7 @@ void main() {
         ],
       });
       expect(
-        visitMedicines(
-          reminders: [mixed],
-          meds: const [],
-          today: today,
-        ).single.text,
+        visitMedicines(reminders: [mixed], meds: const []).single.text,
         '氨氯地平',
       );
 
@@ -1009,9 +998,42 @@ void main() {
         ],
       });
       expect(
-        visitMedicines(reminders: [blank, past], meds: const [], today: today),
-        isEmpty,
+        visitMedicines(
+          reminders: [blank, past],
+          meds: [
+            rec('med', {'text': '钙片'}),
+          ],
+        ).map((line) => line.text),
+        ['叶酸', '钙片'],
       );
+
+      final started = rec('reminder', {
+        'type': '用药',
+        'date': '2026-12-01',
+        'slots': [
+          {
+            'time': '08:00',
+            'meds': [
+              {'name': '氨氯地平', 'dose': '5mg', 'count': 1},
+            ],
+          },
+        ],
+      }, 'old');
+      final again = rec('reminder', {
+        'type': '用药',
+        'date': '2026-12-20',
+        'slots': [
+          {
+            'time': '08:00',
+            'meds': [
+              {'name': '氨氯地平', 'dose': '5mg', 'count': 1},
+            ],
+          },
+        ],
+      }, 'later');
+      final kept = visitMedicines(reminders: [started, again], meds: const []);
+      expect(kept, hasLength(1));
+      expect(kept.single.text, '氨氯地平，每片 5mg，每天 1 片');
     },
   );
 
