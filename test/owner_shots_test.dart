@@ -283,6 +283,17 @@ void main() {
     expect(find.text('保险公司的客户'), findsNothing);
     expect(find.textContaining('如果你的保险公司'), findsNothing);
     expect(find.text('我有兑换码'), findsNothing);
+    expect(find.textContaining('家人或朋友生病了'), findsNothing);
+    expect(find.textContaining('生病'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('送一份礼品卡（¥98 一年）'),
+      300,
+    );
+    expect(find.text('送给家人一份'), findsOneWidget);
+    expect(find.text('送一份礼品卡（¥98 一年）'), findsOneWidget);
+    await tester.ensureVisible(find.text('送给家人一份'));
+    await tester.pump();
+    await _shoot(tester, '/opt/cursor/artifacts/family-plan-gift.png');
     await tester.scrollUntilVisible(find.text('兑换码'), 200);
     expect(find.text('兑换码'), findsOneWidget);
     await tester.ensureVisible(find.text('兑换码'));
