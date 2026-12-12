@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'docs.dart';
+import 'local_audio.dart';
 import 'journal.dart';
 import 'notifications.dart';
 import 'plan.dart';
@@ -150,8 +151,15 @@ class App extends StatelessWidget {
   }
 }
 
-class AuthGate extends StatelessWidget {
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  String? _seen;
 
   @override
   Widget build(BuildContext context) {
@@ -159,6 +167,15 @@ class AuthGate extends StatelessWidget {
       stream: Supabase.instance.client.auth.onAuthStateChange,
       builder: (context, snapshot) {
         final user = Supabase.instance.client.auth.currentUser;
+        final next = user?.id;
+        final previous = _seen;
+        if (previous != null && previous != next) {
+          final leaving = previous;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            wipeLocalAccount(leaving);
+          });
+        }
+        _seen = next;
         return user == null ? const Login() : Home(key: ValueKey(user.id));
       },
     );
@@ -452,6 +469,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     store = RecordStore(Supabase.instance.client)..addListener(changed);
+    deleteUnscopedRecordings();
     store
         .start()
         .then((_) => Purchases.instance.init(store))

@@ -10,6 +10,13 @@ const ASR_MODEL = () => Deno.env.get('ASR_MODEL') ?? 'qwen-audio-3.1-asr-flash-f
 const NOTE_BASE = () => Deno.env.get('NOTE_BASE_URL') ?? 'https://dashscope.aliyuncs.com/compatible-mode/v1';
 const NOTE_MODEL = () => currentModel(Deno.env.get('NOTE_MODEL'), 'qwen3.7-plus');
 
+async function claimModel(client: { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }> }, kind: string) {
+  const { data: allowed, error: limitError } = await client.rpc('claim_ai', { p_kind: kind, p_units: 1 });
+  if (limitError) return reply({ error: 'rate_limit_unavailable' }, 503);
+  if (!allowed) return reply({ error: 'quota' }, 429);
+  return null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers });
   if (req.method !== 'POST') return reply({ error: 'method' }, 405);
@@ -79,6 +86,8 @@ Deno.serve(async (req) => {
         text: String(l?.text ?? '').slice(0, 2000),
       })).filter((l: Line) => l.text);
       if (!lines.length) return reply({ error: 'empty' }, 400);
+      const blocked = await claimModel(client, 'summarize');
+      if (blocked) return blocked;
       // 录音时的「这句重要」已从产品里去掉。旧客户端若仍传来 marks，这里不使用。
       const content = await chat({
         base: NOTE_BASE(), key, model: NOTE_MODEL(), timeoutMs: 120000,
@@ -92,9 +101,11 @@ Deno.serve(async (req) => {
     }
 
     if (body.action === 'prepare') {
-      // 起草问题不占用看病录音的每月次数。材料只来自客户端已经整理好的条目。
+      // 起草问题不占用看病录音的每月 20 次，但有单独的次数上限。材料只来自客户端已经整理好的条目。
       const materials = normalizeMaterials(body.materials);
       if (!materials.some((m) => m.kind !== 'visit')) return reply({ questions: [], prompts: [] });
+      const blocked = await claimModel(client, 'prepare');
+      if (blocked) return blocked;
       const key = dashscopeKey('NOTE_API_KEY');
       if (!key) return reply({ error: 'note_not_configured', questions: [], prompts: [] }, 503);
       try {
@@ -112,13 +123,15 @@ Deno.serve(async (req) => {
     }
 
     if (body.action === 'expand') {
-      // 报告夹把搜索词扩展成已有名称的近义叫法。不读报告正文，也不占用看病录音次数。
+      // 报告夹把搜索词扩展成已有名称的近义叫法。不读报告正文，不占用看病录音次数，但有单独上限。
       const query = str(body.query, 40);
       const titles = (Array.isArray(body.titles) ? body.titles : [])
         .map((item: unknown) => str(item, 40))
         .filter((item: string) => item)
         .slice(0, 40);
       if ([...query].length < 2 || !titles.length) return reply({ related: [], aliases: [] });
+      const blocked = await claimModel(client, 'expand');
+      if (blocked) return blocked;
       const key = dashscopeKey('NOTE_API_KEY');
       if (!key) return reply({ related: [], aliases: [] });
       try {

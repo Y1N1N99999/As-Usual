@@ -80,6 +80,8 @@ String humanError(Object e) {
     final m = e.message.toLowerCase();
     if (m.contains('family_required')) return '这是家庭版的功能。';
     if (m.contains('member_limit')) return '最多可以管 6 位家人。';
+    if (m.contains('too_many_attempts')) return '试得太多次了，请过 15 分钟再试。';
+    if (m.contains('share_revoked')) return '这份共享已经撤销，需要重新邀请。';
     if (m.contains('invalid_code')) return '这个码不对、过期了，或者已经用过了。';
     if (m.contains('own_invite')) return '这是你自己发出的邀请码，要发给家人用。';
     if (m.contains('check_original_upload') &&

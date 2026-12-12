@@ -130,7 +130,7 @@ Future<void> showUpsell(BuildContext context, RecordStore store, String reason) 
               Text(yearlySavingsLine(), style: const TextStyle(color: teal, fontWeight: FontWeight.w700)),
               const Text('也可以 ¥12 / 月。一人开通，全家共用。', style: TextStyle(color: muted)),
               const SizedBox(height: 10),
-              const Text('· 替最多 6 位家人管资料\n· 家人一起看、一起帮忙管\n· 一键整理理赔材料\n· 报告识别不限次数，原件空间更大', style: TextStyle(fontSize: 16, height: 1.8)),
+              const Text('· 替最多 6 位家人管资料\n· 家人一起看、一起帮忙管\n· 一键整理理赔材料\n· 报告识别每月 600 页，原件空间更大', style: TextStyle(fontSize: 16, height: 1.8)),
             ]),
           ),
           BigButton('开通家庭版', onPressed: () {
@@ -236,7 +236,7 @@ class _FamilyPlanPageState extends State<FamilyPlanPage> {
   Widget build(BuildContext context) {
     final rows = const [
       ['管谁的资料', '只管自己', '最多 6 位家人'],
-      ['拍报告、自动识别', '每月 30 份', '不限'],
+      ['拍报告、自动识别', '每月 30 页', '每月 600 页'],
       ['记点什么、日程提醒', '✓', '✓'],
       ['化验对比、给医生看、就诊包', '✓', '✓'],
       ['导出和删除资料', '✓', '✓'],
@@ -263,7 +263,7 @@ class _FamilyPlanPageState extends State<FamilyPlanPage> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '本月已识别 ${st.ocrUsed} 份${st.ocrLimit == null ? '' : '（每月 ${st.ocrLimit} 份）'}；原件已用 ${_size(st.storageUsed)}，共 ${_size(st.storageLimit)}；本月看病录音已整理 ${st.visitUsed} 次（每月 ${st.visitLimit} 次）',
+                  '本月已识别 ${st.ocrUsed} 页${st.ocrLimit == null ? '' : '（每月 ${st.ocrLimit} 页）'}；原件已用 ${_size(st.storageUsed)}，共 ${_size(st.storageLimit)}；本月看病录音已整理 ${st.visitUsed} 次（每月 ${st.visitLimit} 次）',
                   style: const TextStyle(color: muted, fontSize: 13, height: 1.6),
                 ),
               ]),

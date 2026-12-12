@@ -139,7 +139,9 @@ class MembersPage extends StatelessWidget {
       body: ListenableBuilder(
         listenable: store,
         builder: (context, _) {
-          final mine = store.members.where((m) => m.owner == store.uid).toList()
+          final mine = store.members
+              .where((m) => m.owner == store.uid && (m.isSelf || store.isFamily))
+              .toList()
             ..sort((a, b) => a.isSelf ? -1 : (b.isSelf ? 1 : 0));
           final shared = store.members
               .where((m) => m.owner != store.uid)
@@ -151,11 +153,11 @@ class MembersPage extends StatelessWidget {
                 '一个账号可以替好几位家人管资料。每个人的报告、日程、笔记分开放，不会混在一起。',
                 style: TextStyle(color: muted, height: 1.6),
               ),
-              if (!store.isFamily && mine.length > 1)
+              if (!store.isFamily)
                 const Padding(
                   padding: EdgeInsets.only(top: 10),
                   child: Text(
-                    '家庭版已到期，家人的资料仍然保留，续费后可以继续查看和管理。',
+                    '家庭版未开通或已到期时，这里只显示你自己。已经添加过的家人资料仍留在账号里，续费后才能再查看和管理。',
                     style: TextStyle(color: amber),
                   ),
                 ),

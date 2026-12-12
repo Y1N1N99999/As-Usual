@@ -466,6 +466,9 @@ void main() {
       ),
     );
     expect(find.text(recordingBeforeStart), findsOneWidget);
+    expect(find.text(recordingProcessingNote), findsOneWidget);
+    expect(find.textContaining('阿里云百炼'), findsOneWidget);
+    expect(find.textContaining('美国东部'), findsOneWidget);
     expect(find.text('这段录音是给你自己回去回忆的。'), findsNothing);
     expect(find.textContaining('未经允许'), findsNothing);
     expect(find.textContaining('除非对方允许'), findsNothing);

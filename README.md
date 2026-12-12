@@ -12,7 +12,7 @@
 - **家庭版与价格**：苹果手机用苹果内购（¥12/月、¥98/年，自动续订）；安卓用支付宝、微信支付（一次买一个月或一年）；礼品卡（安卓）；兑换码。
 - **登录**：手机号验证码（阿里云短信）或邮箱。
 - **我们的承诺**、大字模式、日程提醒、删除全部原件。
-- 免费版：只管自己；报告识别每月 30 份；看病录音每月 20 次；原件空间 1 GB（家庭版 20 GB）。额度都在云端计数。
+- 免费版：只管自己；报告识别每月 30 页、每小时 30 页；看病录音每月 20 次；原件空间 1 GB（家庭版 20 GB，识别每月 600 页）。额度都在云端按实际页数计数。
 
 理赔帮手（材料清单进度、保单夹）留到下一版。
 
@@ -50,7 +50,7 @@ supabase functions deploy sms-hook --no-verify-jwt
 ## 三、手机号登录（阿里云短信）
 
 1. 阿里云短信服务：申请签名和验证码模板（模板变量名为 `code`），创建 AccessKey（建议用只授权短信的子账号）。
-2. Supabase → Authentication → Providers 打开 Phone；→ Hooks 添加 **Send SMS** 钩子，类型 HTTPS，地址为 `https://你的项目.supabase.co/functions/v1/sms-hook`，生成密钥。
+2. Supabase → Authentication → Providers 打开 Phone；→ Hooks 添加 **Send SMS** 钩子，类型 HTTPS，地址为 `https://你的项目.supabase.co/functions/v1/sms-hook`，生成密钥。短信的全局条数在 Authentication → Rate Limits 里设置；人机验证在 Bot and Abuse Protection 里打开（需要你自己的 hCaptcha 或 Turnstile 密钥，仓库里没有，也不能代开）。App 未勾选协议不会发验证码。`sms-hook` 另外把每个手机号限制为每小时 5 条、两条至少间隔 60 秒，这要在应用迁移并部署 `sms-hook` 之后才生效。
 3. 设置密钥：
 
 ```text

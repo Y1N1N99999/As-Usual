@@ -9,6 +9,7 @@ import 'package:record/record.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException;
 import 'package:uuid/uuid.dart';
 import 'docs.dart';
+import 'local_audio.dart';
 import 'family.dart';
 import 'domain.dart';
 import 'paper.dart';
@@ -43,7 +44,7 @@ class _VisitTabState extends State<VisitTab> {
   @override
   void initState() {
     super.initState();
-    loadPendingAudio().then((p) {
+    loadPendingAudio(widget.store.uid).then((p) {
       if (!mounted || p == null) return;
       if (p.visitId != null && widget.store.byId(p.visitId!) != null) return;
       setState(() => pending = p);
@@ -104,6 +105,14 @@ class _VisitTabState extends State<VisitTab> {
         questionDrafts = batch.questions;
         modelPrompts = batch.prompts;
         draftMessage = batch.questions.isEmpty ? prepDraftEmpty : null;
+      });
+    } on FunctionException catch (e) {
+      if (!mounted || signature != _prepSignature) return;
+      setState(() {
+        drafting = false;
+        draftMessage = e.status == 429
+            ? '这次起草的次数用完了。上面仍是已经记下的内容。'
+            : prepDraftFailed;
       });
     } catch (_) {
       if (!mounted || signature != _prepSignature) return;
@@ -1028,9 +1037,7 @@ class _RecordingPageState extends State<RecordingPage> {
         });
         return;
       }
-      final root = await getApplicationDocumentsDirectory();
-      final folder = Directory('${root.path}/recordings');
-      if (!folder.existsSync()) await folder.create(recursive: true);
+      final folder = await accountRecordingsDir(widget.store.uid);
       localPath =
           '${folder.path}/visit_${DateTime.now().millisecondsSinceEpoch}.m4a';
       await RecordingForeground.start();
@@ -1121,7 +1128,7 @@ class _RecordingPageState extends State<RecordingPage> {
     } else {
       await store.save('visit', {...old.data, ...data}, old: old);
     }
-    await clearPendingAudio();
+    await clearPendingAudio(widget.store.uid);
   }
 
   Future<void> _keepLocal() async {
@@ -1129,6 +1136,7 @@ class _RecordingPageState extends State<RecordingPage> {
       return;
     await savePendingAudio(
       PendingAudio(
+        owner: widget.store.uid,
         localPath: localPath!,
         memberId: memberId,
         duration: duration,
@@ -1147,12 +1155,20 @@ class _RecordingPageState extends State<RecordingPage> {
     final store = widget.store;
     try {
       if (remotePath == null || remotePath!.isEmpty) {
+        if (localPath != null &&
+            !localPath!.endsWith('.enc') &&
+            File(localPath!).existsSync()) {
+          localPath = await sealRecordingFile(localPath!, store.uid);
+        }
         final file = localPath == null ? null : File(localPath!);
         if (file == null || !file.existsSync()) throw StateError('找不到这段录音了。');
         setState(() => step = 0);
+        final bytes = localPath!.endsWith('.enc')
+            ? await readRecording(localPath!, store.uid)
+            : await file.readAsBytes();
         remotePath = await store.upload(
           recordingsBucket,
-          await file.readAsBytes(),
+          bytes,
           contentType: 'audio/mp4',
           ext: 'm4a',
         );
@@ -1271,7 +1287,7 @@ class _RecordingPageState extends State<RecordingPage> {
         } catch (_) {}
       }
     }
-    await clearPendingAudio();
+    await clearPendingAudio(widget.store.uid);
     if (mounted) Navigator.pop(context);
   }
 
@@ -1552,6 +1568,7 @@ class NotePage extends StatelessWidget {
                         builder: (_) => RecordingPage(
                           store: store,
                           resume: PendingAudio(
+                            owner: store.uid,
                             localPath: '${v.data['audio_local'] ?? ''}',
                             memberId: v.memberId,
                             duration: (numeric(v.data['dur']) ?? 0).round(),
@@ -1611,6 +1628,7 @@ class NotePage extends StatelessWidget {
 
 class PendingAudio {
   PendingAudio({
+    required this.owner,
     required this.localPath,
     required this.memberId,
     required this.duration,
@@ -1621,6 +1639,7 @@ class PendingAudio {
     this.lines,
   });
 
+  final String owner;
   final String localPath;
   final String memberId;
   final int duration;
@@ -1631,6 +1650,7 @@ class PendingAudio {
   final List<Json>? lines;
 
   Map<String, dynamic> toJson() => {
+    'owner': owner,
     'local': localPath,
     'member': memberId,
     'duration': duration,
@@ -1644,6 +1664,7 @@ class PendingAudio {
   static PendingAudio fromJson(Map<String, dynamic> j) {
     final local = '${j['local'] ?? ''}';
     return PendingAudio(
+      owner: '${j['owner'] ?? ''}',
       localPath: local,
       memberId: '${j['member'] ?? ''}',
       duration: (j['duration'] as num?)?.toInt() ?? 0,
@@ -1669,18 +1690,19 @@ class PendingAudio {
   }
 }
 
-Future<File> _pendingFile() async {
+Future<File> _pendingFile(String userId) async {
   final dir = await getApplicationDocumentsDirectory();
-  return File('${dir.path}/pending_visit_audio.json');
+  return File('${dir.path}/${pendingFileName(userId)}');
 }
 
 Future<void> savePendingAudio(PendingAudio audio) async {
-  final file = await _pendingFile();
+  if (!pendingOwnedBy(audio.toJson(), audio.owner)) return;
+  final file = await _pendingFile(audio.owner);
   await file.writeAsString(jsonEncode(audio.toJson()));
 }
 
-Future<void> clearPendingAudio() async {
-  final file = await _pendingFile();
+Future<void> clearPendingAudio(String userId) async {
+  final file = await _pendingFile(userId);
   if (file.existsSync()) {
     try {
       await file.delete();
@@ -1688,16 +1710,22 @@ Future<void> clearPendingAudio() async {
   }
 }
 
-Future<PendingAudio?> loadPendingAudio() async {
+Future<PendingAudio?> loadPendingAudio(String userId) async {
   try {
-    final file = await _pendingFile();
+    final file = await _pendingFile(userId);
     if (!file.existsSync()) return null;
-    final audio = PendingAudio.fromJson(
-      jsonDecode(await file.readAsString()) as Map<String, dynamic>,
-    );
-    final localOk =
-        audio.localPath.isNotEmpty && File(audio.localPath).existsSync();
-    final remoteOk = audio.remotePath != null && audio.remotePath!.isNotEmpty;
+    final decoded = jsonDecode(await file.readAsString());
+    if (decoded is! Map || !pendingOwnedBy(Map<String, dynamic>.from(decoded), userId)) {
+      await clearPendingAudio(userId);
+      return null;
+    }
+    final audio = PendingAudio.fromJson(Map<String, dynamic>.from(decoded));
+    final localOk = audio.localPath.isNotEmpty &&
+        localRecordingOwnedBy(audio.localPath, userId) &&
+        File(audio.localPath).existsSync();
+    final remoteOk = audio.remotePath != null &&
+        audio.remotePath!.isNotEmpty &&
+        audio.remotePath!.startsWith('$userId/');
     if (!localOk && !remoteOk) return null;
     return audio;
   } catch (_) {
@@ -1726,7 +1754,9 @@ class RecordingForeground {
 bool _canPlayVisitAudio(RecordStore store, Record v) {
   if (v.data['audio_deleted'] == true) return false;
   final local = '${v.data['audio_local'] ?? ''}';
-  if (local.isNotEmpty && File(local).existsSync()) return true;
+  if (localRecordingOwnedBy(local, store.uid) && File(local).existsSync()) {
+    return true;
+  }
   final path = '${v.data['audio_path'] ?? ''}';
   return path.startsWith('${store.uid}/');
 }
@@ -1781,6 +1811,7 @@ class _VisitPlayerState extends State<_VisitPlayer> {
   bool ready = false;
   bool playing = false;
   String? problem;
+  String? tempPlay;
 
   @override
   void initState() {
@@ -1793,8 +1824,12 @@ class _VisitPlayerState extends State<_VisitPlayer> {
 
   Future<void> _open() async {
     try {
-      if (widget.localPath.isNotEmpty && File(widget.localPath).existsSync()) {
-        await player.setFilePath(widget.localPath);
+      if (widget.localPath.isNotEmpty &&
+          localRecordingOwnedBy(widget.localPath, widget.store.uid) &&
+          File(widget.localPath).existsSync()) {
+        final play = await playableRecording(widget.localPath, widget.store.uid);
+        if (play != widget.localPath) tempPlay = play;
+        await player.setFilePath(play);
       } else {
         final url = await widget.store.signedUrl(
           recordingsBucket,
@@ -1813,6 +1848,12 @@ class _VisitPlayerState extends State<_VisitPlayer> {
   void dispose() {
     sub.cancel();
     player.dispose();
+    final temp = tempPlay;
+    if (temp != null) {
+      try {
+        File(temp).deleteSync();
+      } catch (_) {}
+    }
     super.dispose();
   }
 

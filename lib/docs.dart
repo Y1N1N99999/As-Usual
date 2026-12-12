@@ -282,8 +282,8 @@ Future<bool> _originalsConsent(BuildContext context) async {
     builder: (c) => AlertDialog(
       title: const Text('保存报告原件'),
       content: const Text(
-        '报告的照片或 PDF 会加密保存在云端，只有你登录后才能看到，方便换手机、看病时随时拿出来。\n\n'
-        '识别报告时，图片会发给阿里云的识别服务，只用于识别。\n\n'
+        '报告的照片或 PDF 会保存在本项目使用的 Supabase 官方云（美国东部，AWS us-east-1），官方云对存储做静态加密。你登录后可以查看；你授权、并且权限仍有效的家人也能查看。\n\n'
+        '识别报告时，图片会发给阿里云百炼，只用于识别。\n\n'
         '你可以随时在“设置”里删除全部原件。',
         style: TextStyle(height: 1.6),
       ),
@@ -310,9 +310,9 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
     return;
   }
   final st = store.status;
-  final quota = st.family || st.ocrLimit == null
-      ? '家庭版：识别不限次数'
-      : '免费版：本月还可识别 ${(st.ocrLimit! - st.ocrUsed).clamp(0, st.ocrLimit!)} 份';
+  final quota = st.ocrLimit == null
+      ? '识别额度暂时读不到'
+      : '${st.family ? '家庭版' : '免费版'}：本月还可识别 ${(st.ocrLimit! - st.ocrUsed).clamp(0, st.ocrLimit!)} 页';
   final source = await showSheet<String>(
     context,
     Builder(

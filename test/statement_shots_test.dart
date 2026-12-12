@@ -228,7 +228,10 @@ void main() {
       scrollable: find.byType(Scrollable),
     );
     expect(find.text('1. 资料只属于你'), findsOneWidget);
-    expect(find.textContaining('不卖，也不给任何第三方'), findsOneWidget);
+    expect(find.textContaining('我们不卖'), findsWidgets);
+    expect(find.textContaining('阿里云百炼'), findsWidgets);
+    expect(find.textContaining('不给任何第三方'), findsNothing);
+    expect(find.textContaining('境内的服务器'), findsNothing);
 
     await _pump(tester, const PrivacyPage());
     expect(find.text('隐私政策'), findsOneWidget);
@@ -244,6 +247,7 @@ void main() {
       scrollable: find.byType(Scrollable),
     );
     expect(find.text('6. 保护得很严'), findsOneWidget);
-    expect(find.textContaining('看病录音也只私下留给你'), findsOneWidget);
+    expect(find.textContaining('美国东部'), findsWidgets);
+    expect(find.textContaining('阿里云百炼'), findsWidgets);
   });
 }

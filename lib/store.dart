@@ -139,7 +139,7 @@ class RecordStore extends ChangeNotifier {
   bool canEdit([String? memberId]) {
     final m = memberById(memberId ?? current.id);
     if (m == null) return false;
-    if (m.owner == uid) return true;
+    if (m.owner == uid) return m.isSelf || isFamily;
     return shares.any(
       (s) =>
           s.memberId == m.id &&
@@ -808,18 +808,40 @@ class RecordStore extends ChangeNotifier {
 
   /// 输入家人发来的邀请码，返回能看的家人称呼。
   Future<String> acceptInvite(String code) async {
-    final name =
-        '${await client.rpc('accept_invite', params: {'p_code': code.trim()})}';
+    final raw = await client.rpc(
+      'accept_invite',
+      params: {'p_code': code.trim()},
+    );
+    final map = raw is Map
+        ? Map<String, dynamic>.from(raw)
+        : const <String, dynamic>{};
+    if (map['ok'] != true) {
+      final error = '${map['error'] ?? 'invalid_code'}';
+      throw StateError(
+        error == 'own_invite'
+            ? '这是你自己发出的邀请码，要发给家人用。'
+            : '这个码不对、过期了，或者已经用过了。',
+      );
+    }
     await refresh();
-    return name;
+    return '${map['name'] ?? ''}';
   }
 
   // ───────── 家庭版 ─────────
 
   Future<DateTime?> redeem(String code) async {
-    final t = await client.rpc('redeem_code', params: {'p_code': code.trim()});
+    final raw = await client.rpc(
+      'redeem_code',
+      params: {'p_code': code.trim()},
+    );
+    final map = raw is Map
+        ? Map<String, dynamic>.from(raw)
+        : const <String, dynamic>{};
+    if (map['ok'] != true) {
+      throw StateError('这个码不对、过期了，或者已经用过了。');
+    }
     await refreshStatus();
-    return DateTime.tryParse('$t')?.toLocal();
+    return DateTime.tryParse('${map['until'] ?? ''}')?.toLocal();
   }
 
   @override

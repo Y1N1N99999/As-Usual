@@ -69,8 +69,15 @@ class _ClaimPageState extends State<ClaimPage> {
       });
 
   Future<void> generate(List<Record> docs) async {
-    if (!widget.store.isFamily) {
-      await showUpsell(context, widget.store, '一键整理理赔材料是家庭版的功能。免费版可以先看看这段时间有哪些材料。');
+    try {
+      await widget.store.client.rpc('assert_claims_access');
+    } catch (e) {
+      if (!mounted) return;
+      if ('$e'.toLowerCase().contains('family_required')) {
+        await showUpsell(context, widget.store, '一键整理理赔材料是家庭版的功能。免费版可以先看看这段时间有哪些材料。');
+        return;
+      }
+      message(context, humanError(e));
       return;
     }
     final chosen = docs.where((d) => selected!.contains(d.id)).toList();

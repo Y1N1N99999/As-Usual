@@ -1,6 +1,10 @@
+import 'package:cross_file/cross_file.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:share_plus/share_plus.dart' as share_plus;
+import 'account_data.dart';
 import 'docs.dart';
+import 'local_audio.dart';
 import 'domain.dart';
 import 'family.dart';
 import 'journal.dart';
@@ -796,12 +800,65 @@ void openSettings(
           const Divider(color: line),
           ListTile(
             contentPadding: EdgeInsets.zero,
+            title: const Text('导出全部资料', style: TextStyle(fontSize: 17)),
+            subtitle: const Text('报告、笔记、录音、原件和这台手机上的日程模板'),
+            onTap: () async {
+              if (!await confirm(
+                c,
+                '导出全部资料？',
+                '会准备一份文件，包含这个账号里的报告、笔记、录音和原件。录音和转写里可能有别人的话，请不要在未经允许时公开或发到网上。',
+                ok: '导出',
+              )) {
+                return;
+              }
+              try {
+                final files = await exportAccountBundle(store);
+                if (!c.mounted) return;
+                await share_plus.Share.shareXFiles(
+                  [for (final file in files) XFile(file.path)],
+                );
+              } catch (e) {
+                if (c.mounted) message(c, humanError(e));
+              }
+            },
+          ),
+          const Divider(color: line),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text(
+              '删除账号和全部资料',
+              style: TextStyle(fontSize: 17, color: rose),
+            ),
+            subtitle: const Text('删除记录、原件、录音、家人、共享和订单，然后退出。不能恢复。'),
+            onTap: () async {
+              if (!await confirm(
+                c,
+                '删除账号？',
+                '这个账号里的报告、笔记、录音、家人、共享和订单会从云端删除，这台手机上的录音和日程模板也会删掉。不能恢复。',
+                ok: '删除账号',
+              )) {
+                return;
+              }
+              try {
+                await notifications.clear();
+                await deleteAccountAndLocal(store);
+                if (c.mounted) Navigator.pop(c);
+              } catch (e) {
+                if (c.mounted) message(c, humanError(e));
+              }
+            },
+          ),
+          const Divider(color: line),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
             title: const Text(
               '退出登录',
               style: TextStyle(fontSize: 17, color: rose),
             ),
             onTap: () async {
+              final uid = store.client.auth.currentUser?.id ?? '';
               await notifications.clear();
+              if (uid.isNotEmpty) await wipeLocalAccount(uid);
               await store.client.auth.signOut();
               if (c.mounted) Navigator.pop(c);
             },

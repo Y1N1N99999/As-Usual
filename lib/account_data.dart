@@ -1,0 +1,61 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
+
+import 'local_audio.dart';
+import 'store.dart';
+
+/// 用户点按后导出自己的云端资料，以及这台手机上的日程模板。
+Future<List<File>> exportAccountBundle(RecordStore store) async {
+  final raw = await store.client.rpc('export_my_data');
+  final data = Map<String, dynamic>.from(raw as Map);
+  final templates = <String, List<Map<String, dynamic>>>{};
+  for (final member in store.members.where((m) => m.owner == store.uid)) {
+    final items = await store.loadScheduleTemplates(member.id);
+    if (items.isEmpty) continue;
+    templates[member.id] = [for (final item in items) item.toJson()];
+  }
+  data['schedule_templates'] = templates;
+
+  final folder = Directory(
+    '${(await getTemporaryDirectory()).path}/as_usual_export_${DateTime.now().millisecondsSinceEpoch}',
+  );
+  await folder.create(recursive: true);
+  final files = <File>[
+    File('${folder.path}/如常资料.json'),
+    File('${folder.path}/请先读我.txt'),
+  ];
+  await files[0].writeAsString(
+    const JsonEncoder.withIndent('  ').convert(data),
+  );
+  await files[1].writeAsString(
+    '这是你从「如常」导出的资料。看病录音和转写里可能有别人的话。请不要在未经允许时公开或发到网上。\n',
+  );
+
+  final listed = data['files'];
+  if (listed is List) {
+    for (final item in listed) {
+      if (item is! Map) continue;
+      final bucket = '${item['bucket']}';
+      final path = '${item['path']}';
+      if (bucket != originalsBucket && bucket != recordingsBucket) continue;
+      if (path.isEmpty || path.contains('..') || path.startsWith('/')) continue;
+      try {
+        final bytes = await store.download(bucket, path);
+        final name = path.split('/').where((part) => part.isNotEmpty).last;
+        final file = File('${folder.path}/$bucket-$name');
+        await file.writeAsBytes(bytes);
+        files.add(file);
+      } catch (_) {}
+    }
+  }
+  return files;
+}
+
+Future<void> deleteAccountAndLocal(RecordStore store) async {
+  final uid = store.uid;
+  await store.client.rpc('delete_my_account');
+  await wipeLocalAccount(uid);
+  await store.client.auth.signOut();
+}

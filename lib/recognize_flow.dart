@@ -43,7 +43,7 @@ String? functionCode(FunctionException e) {
 
 String recognitionMessage(String? code) => switch (code) {
   'recognition_not_configured' => '识别服务还没配好。原件可以留下，稍后再点重新识别。',
-  'quota' => '本月识别次数用完了。原件可以留下，自己填一下，或开通家庭版。',
+  'quota' => '本月或这一小时的识别页数用完了。原件可以留下，自己填一下。',
   'pdf_password' => '这份 PDF 有密码，打不开。请去掉密码后再选。',
   'pdf_damaged' => '这份 PDF 损坏了，读不了。请重新下载，或改用截图。',
   'too_large' || 'photo_too_large' => '文件太大，识别不了。请换成 20 MB 以内的文件。',

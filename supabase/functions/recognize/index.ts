@@ -5,6 +5,7 @@ import { jobsForImage, jobsForRenderedPdf, type ImageJob } from './assemble.ts';
 import { jobsForPdf, PdfError } from './pdf_pages.ts';
 import { ORIGINAL_PATH } from './path.ts';
 import { messagesFor } from './prompt.ts';
+import { recognizeUnits } from './quota.ts';
 import { mergeReports, validateReport, type Report } from './validation.ts';
 
 const MAX_PAGES = 8;
@@ -79,8 +80,10 @@ Deno.serve(async (req) => {
     }
     if (!jobs.length) return reply({ error: 'pdf_damaged' }, 400);
     jobs.forEach((job, i) => { job.page = i + 1; });
+    const units = recognizeUnits(jobs.length);
+    if (units == null) return reply({ error: 'invalid_path' }, 400);
 
-    const { data: allowed, error: limitError } = await client.rpc('claim_ai', { p_kind: 'recognize' });
+    const { data: allowed, error: limitError } = await client.rpc('claim_ai', { p_kind: 'recognize', p_units: units });
     if (limitError) return reply({ error: 'rate_limit_unavailable' }, 503);
     if (!allowed) return reply({ error: 'quota' }, 429);
 

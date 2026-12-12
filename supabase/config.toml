@@ -12,3 +12,9 @@ verify_jwt = false
 
 [functions.sms-hook]
 verify_jwt = false
+
+# 短信的全局次数和人机验证不由这个文件打开。
+# 线上在 Supabase 控制台：Authentication → Rate Limits 里设置短信条数，
+# 并在 Bot and Abuse Protection 打开验证码（hCaptcha 或 Turnstile）。
+# 仓库里没有验证码服务的密钥，不能代为打开。App 未勾选协议不会发送；
+# sms-hook 另外按手机号限制，需部署函数并应用迁移后才生效。
