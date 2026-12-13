@@ -138,15 +138,15 @@ class _DocsTabState extends State<DocsTab> {
                 ),
               ),
               TextButton(
-                onPressed: () => Navigator.of(context).push(
+                onPressed: lightPress(() => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => ComparePage(store: store)),
-                ),
+                )),
                 child: const Text('异常对比', style: TextStyle(fontSize: 16)),
               ),
               TextButton(
-                onPressed: () => Navigator.of(context).push(
+                onPressed: lightPress(() => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => ClaimPage(store: store)),
-                ),
+                )),
                 child: const Text('理赔材料', style: TextStyle(fontSize: 16)),
               ),
             ],
@@ -289,11 +289,11 @@ Future<bool> _originalsConsent(BuildContext context) async {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(c, false),
+          onPressed: lightPress(() => Navigator.pop(c, false)),
           child: const Text('不同意'),
         ),
         FilledButton(
-          onPressed: () => Navigator.pop(c, true),
+          onPressed: lightPress(() => Navigator.pop(c, true)),
           child: const Text('同意并继续'),
         ),
       ],
@@ -725,7 +725,7 @@ class _BatchConfirm extends StatelessWidget {
           onPressed: () => Navigator.pop(context, 'save'),
         ),
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: lightPress(() => Navigator.pop(context)),
           child: const Text('先不存了', style: TextStyle(color: muted)),
         ),
       ],
@@ -1199,7 +1199,7 @@ class _DocEditorState extends State<DocEditor> {
             '检查日期：${weekdayLabel(date)}',
             style: const TextStyle(fontSize: 16),
           ),
-          onPressed: () async {
+          onPressed: lightPress(() async {
             final p = await showDatePicker(
               context: context,
               initialDate: DateTime.tryParse(date) ?? DateTime.now(),
@@ -1207,7 +1207,7 @@ class _DocEditorState extends State<DocEditor> {
               lastDate: DateTime.now(),
             );
             if (p != null) setState(() => date = day(p));
-          },
+          }),
         ),
         _f(hospital, '哪家医院'),
         _f(title, '标题（不填就用报告类型）'),
@@ -1304,8 +1304,7 @@ class _DocEditorState extends State<DocEditor> {
                   ),
                 ),
                 IconButton(
-                  onPressed: () =>
-                      setState(() => _disposeLater(rows.removeAt(i))),
+                  onPressed: lightPress(() => setState(() => _disposeLater(rows.removeAt(i)))),
                   icon: const Icon(Icons.delete_outline),
                   tooltip: '删除这一项',
                 ),
@@ -1486,7 +1485,7 @@ class ReportDeclineSheet extends StatelessWidget {
         UnsupportedReportNotice(data: data),
         BigButton('留下原件', onPressed: onKeep),
         TextButton(
-          onPressed: onSkip,
+          onPressed: lightPress(onSkip),
           child: const Text('先不存了', style: TextStyle(color: muted)),
         ),
       ],
@@ -1770,10 +1769,10 @@ class DocPage extends StatelessWidget {
                       const Spacer(),
                       if (store.canEdit(d.memberId))
                         TextButton(
-                          onPressed: () => showSheet<DocEditorResult>(
+                          onPressed: lightPress(() => showSheet<DocEditorResult>(
                             context,
                             DocEditor(store: store, initial: d.data, old: d),
-                          ),
+                          )),
                           child: const Text(
                             '改一下',
                             style: TextStyle(
@@ -1866,7 +1865,7 @@ class DocPage extends StatelessWidget {
               if ('${d.data['follow_up'] ?? ''}'.trim().isNotEmpty &&
                   store.canEdit(d.memberId))
                 TextButton(
-                  onPressed: () {
+                  onPressed: lightPress(() {
                     final text = '${d.data['follow_up']}'.trim();
                     final place =
                         '${d.data['site'] ?? d.data['lesion'] ?? '影像'}'.trim();
@@ -1886,7 +1885,7 @@ class DocPage extends StatelessWidget {
                         'note': '报告里写的：$text',
                       },
                     );
-                  },
+                  }),
                   child: Text(
                     '按报告里的建议加复查日程：${d.data['follow_up']}',
                     style: const TextStyle(color: pine),
@@ -1894,7 +1893,7 @@ class DocPage extends StatelessWidget {
                 ),
               if (store.canEdit(d.memberId))
                 TextButton(
-                  onPressed: () async {
+                  onPressed: lightPress(() async {
                     try {
                       await store.save('doc', {
                         ...d.data,
@@ -1905,7 +1904,7 @@ class DocPage extends StatelessWidget {
                     } catch (e) {
                       if (context.mounted) message(context, humanError(e));
                     }
-                  },
+                  }),
                   child: Text(
                     inPack ? '从就诊包拿出来' : '放进就诊包',
                     style: const TextStyle(color: pine),
@@ -1913,12 +1912,12 @@ class DocPage extends StatelessWidget {
                 ),
               if (store.canEdit(d.memberId) && filesOf(d).isNotEmpty)
                 TextButton(
-                  onPressed: () => rerecognizeDoc(context, store, d),
+                  onPressed: lightPress(() => rerecognizeDoc(context, store, d)),
                   child: const Text('重新识别', style: TextStyle(color: pine)),
                 ),
               if (store.canEdit(d.memberId))
                 TextButton(
-                  onPressed: () async {
+                  onPressed: lightPress(() async {
                     if (!await confirm(
                       context,
                       '删除这份报告？',
@@ -1932,7 +1931,7 @@ class DocPage extends StatelessWidget {
                     } catch (e) {
                       if (context.mounted) message(context, humanError(e));
                     }
-                  },
+                  }),
                   child: const Text(
                     '删除这份报告',
                     style: TextStyle(color: rose, fontSize: 16),

@@ -103,7 +103,7 @@ class _JournalPageState extends State<JournalPage> {
                   decoration: const InputDecoration(hintText: '不填也可以', suffixText: '℃', fillColor: Colors.white),
                 ),
               ),
-              if (old != null) Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: busy ? null : remove, child: const Text('删除这一笔', style: TextStyle(color: rose)))),
+              if (old != null) Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: lightPress(busy ? null : remove), child: const Text('删除这一笔', style: TextStyle(color: rose)))),
             ]),
           ),
           Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 12), child: BigButton(busy ? '正在保存…' : '保存', onPressed: busy ? null : save)),
@@ -149,10 +149,10 @@ class _WeekPageState extends State<WeekPage> {
             CardBox(
               padding: const EdgeInsets.all(8),
               child: Row(children: [
-                IconButton.filledTonal(onPressed: () => setState(() => start = DateTime(start.year, start.month, start.day - 7)), icon: const Icon(Icons.chevron_left), tooltip: '上一周'),
+                IconButton.filledTonal(onPressed: lightPress(() => setState(() => start = DateTime(start.year, start.month, start.day - 7))), icon: const Icon(Icons.chevron_left), tooltip: '上一周'),
                 Expanded(child: Text('${monthDay(day(start))} 到 ${monthDay(day(end))}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600))),
                 IconButton.filledTonal(
-                  onPressed: start.isBefore(current) ? () => setState(() => start = DateTime(start.year, start.month, start.day + 7)) : null,
+                  onPressed: lightPress(start.isBefore(current) ? () => setState(() => start = DateTime(start.year, start.month, start.day + 7)) : null),
                   icon: const Icon(Icons.chevron_right),
                   tooltip: '下一周',
                 ),

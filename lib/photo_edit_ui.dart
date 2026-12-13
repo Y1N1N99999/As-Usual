@@ -211,9 +211,7 @@ class _PhotoCropPageState extends State<PhotoCropPage> {
                             height: 52,
                             child: TextButton(
                               key: const Key('crop_cancel'),
-                              onPressed: _busy
-                                  ? null
-                                  : () => Navigator.pop(context),
+                              onPressed: lightPress(_busy ? null : () => Navigator.pop(context)),
                               child: const Text(
                                 '取消',
                                 style: TextStyle(
@@ -457,7 +455,7 @@ class _PhotoClarityPageState extends State<PhotoClarityPage> {
                             height: 48,
                             child: TextButton(
                               key: const Key('clarity_reset'),
-                              onPressed: _busy ? null : _reset,
+                              onPressed: lightPress(_busy ? null : _reset),
                               child: const Text(
                                 '还原',
                                 style: TextStyle(
@@ -475,9 +473,7 @@ class _PhotoClarityPageState extends State<PhotoClarityPage> {
                                   height: 52,
                                   child: TextButton(
                                     key: const Key('clarity_cancel'),
-                                    onPressed: _busy
-                                        ? null
-                                        : () => Navigator.pop(context),
+                                    onPressed: lightPress(_busy ? null : () => Navigator.pop(context)),
                                     child: const Text(
                                       '取消',
                                       style: TextStyle(
