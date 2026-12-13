@@ -54,7 +54,7 @@ class NextCheckSheet extends StatelessWidget {
         const SizedBox(height: 8),
         const Text('接下来可以记下下次复查的时间，到时候提醒你。', style: TextStyle(color: muted, height: 1.5)),
         BigButton('记下下次复查的时间', onPressed: onSchedule),
-        TextButton(onPressed: onLater, child: const Text('先这样', style: TextStyle(color: muted, fontSize: 15))),
+        TextButton(onPressed: lightPress(onLater), child: const Text('先这样', style: TextStyle(color: muted, fontSize: 15))),
       ]),
     );
   }
@@ -180,7 +180,7 @@ class _FirstReportSavedSheetState extends State<FirstReportSavedSheet> {
           onTap: busy ? null : pack,
         ),
         TextButton(
-          onPressed: busy ? null : widget.onLater,
+          onPressed: lightPress(busy ? null : widget.onLater),
           child: const Text('先这样', style: TextStyle(color: muted, fontSize: 15)),
         ),
       ]),

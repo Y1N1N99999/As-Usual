@@ -298,7 +298,7 @@ class _FamilyPlanPageState extends State<FamilyPlanPage> {
                 child: Text(yearlySavingsLine(), style: const TextStyle(color: teal, fontWeight: FontWeight.w700)),
               ),
               BigButton('¥12 / 月，自动续订', tone: BigTone.outline, onPressed: busy ? null : () => run(() => Purchases.instance.buyApple(appleMonth))),
-              TextButton(onPressed: busy ? null : () => run(Purchases.instance.restoreApple), child: const Text('恢复购买')),
+              TextButton(onPressed: lightPress(busy ? null : () => run(Purchases.instance.restoreApple)), child: const Text('恢复购买')),
               const Text('通过 Apple ID 付款，到期前 24 小时自动续订，可以随时在“设置 → Apple ID → 订阅”里取消。一人开通，全家共用。',
                   style: TextStyle(color: muted, fontSize: 13, height: 1.6)),
             ] else ...[

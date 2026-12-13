@@ -390,7 +390,7 @@ class SharePage extends StatelessWidget {
                       subtitle:
                           '可以看：${store.memberById(s.memberId)?.name ?? ''}，${s.perm == 'edit' ? '可以帮忙改' : '只能看'}${s.status == 'pending' ? '，等待加入' : ''}',
                       trailing: TextButton(
-                        onPressed: () async {
+                        onPressed: lightPress(() async {
                           if (!await confirm(
                             context,
                             '取消对${s.label}的邀请？',
@@ -404,7 +404,7 @@ class SharePage extends StatelessWidget {
                             if (context.mounted)
                               message(context, humanError(e));
                           }
-                        },
+                        }),
                         child: const Text('取消', style: TextStyle(color: rose)),
                       ),
                     ),

@@ -676,7 +676,7 @@ class VisitPrepPanel extends StatelessWidget {
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton(
-                  onPressed: () => onAdd!(prompt.text),
+                  onPressed: lightPress(() => onAdd!(prompt.text)),
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 0),
                     minimumSize: Size.zero,
@@ -691,7 +691,7 @@ class VisitPrepPanel extends StatelessWidget {
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
-                onPressed: drafting ? null : onDraft,
+                onPressed: lightPress(drafting ? null : onDraft),
                 style: TextButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 0),
                 ),
@@ -744,7 +744,7 @@ class VisitPrepPanel extends StatelessWidget {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton(
-                    onPressed: () => onAdd!(q.text),
+                    onPressed: lightPress(() => onAdd!(q.text)),
                     style: TextButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 0),
                       minimumSize: Size.zero,

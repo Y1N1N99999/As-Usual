@@ -322,7 +322,7 @@ class _VisitTabState extends State<VisitTab> {
                           Align(
                             alignment: Alignment.centerLeft,
                             child: TextButton(
-                              onPressed: () => openShoot(context, store),
+                              onPressed: lightPress(() => openShoot(context, store)),
                               child: const Text(
                                 '去拍一份新的',
                                 style: TextStyle(color: pine),
@@ -526,7 +526,7 @@ class _VisitTabState extends State<VisitTab> {
               children: [
                 Expanded(
                   child: FilledButton(
-                    onPressed: () => openDoctorView(context, store),
+                    onPressed: lightPress(() => openDoctorView(context, store)),
                     style: FilledButton.styleFrom(
                       backgroundColor: pine,
                       foregroundColor: Colors.white,
@@ -548,7 +548,7 @@ class _VisitTabState extends State<VisitTab> {
                 SizedBox(
                   width: 112,
                   child: OutlinedButton(
-                    onPressed: () => openRecording(context, store),
+                    onPressed: lightPress(() => openRecording(context, store)),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: pine,
                       minimumSize: const Size.fromHeight(54),
@@ -590,7 +590,7 @@ class _VisitTabState extends State<VisitTab> {
         ),
         if (onAdd != null)
           TextButton(
-            onPressed: onAdd,
+            onPressed: lightPress(onAdd),
             child: const Text(
               '+ 添加',
               style: TextStyle(
@@ -671,14 +671,14 @@ class _VisitTabState extends State<VisitTab> {
         const SizedBox(width: 10),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size(72, 54)),
-          onPressed: () async {
+          onPressed: lightPress(() async {
             if (c.text.trim().isEmpty) return;
             await run(() async {
               await save();
               c.clear();
               if (mounted) setState(close);
             });
-          },
+          }),
           child: const Text('记下'),
         ),
       ],
@@ -1482,7 +1482,7 @@ class NotePage extends StatelessWidget {
                   final daily = t['daily'] == true;
                   if (daily) {
                     return TextButton(
-                      onPressed: () => openJournal(context, store),
+                      onPressed: lightPress(() => openJournal(context, store)),
                       child: const Text('去记一笔'),
                     );
                   }
@@ -1499,7 +1499,7 @@ class NotePage extends StatelessWidget {
                     );
                   }
                   return TextButton(
-                    onPressed: () => addTodo(context, v, i),
+                    onPressed: lightPress(() => addTodo(context, v, i)),
                     child: const Text('加进日程'),
                   );
                 },
@@ -1602,7 +1602,7 @@ class NotePage extends StatelessWidget {
                   },
                 ),
               TextButton(
-                onPressed: () async {
+                onPressed: lightPress(() async {
                   if (!await confirm(
                     context,
                     '删除这条笔记？',
@@ -1625,7 +1625,7 @@ class NotePage extends StatelessWidget {
                   } catch (e) {
                     if (context.mounted) message(context, humanError(e));
                   }
-                },
+                }),
                 child: const Text('删除这条笔记', style: TextStyle(color: rose)),
               ),
             ],
@@ -1882,7 +1882,7 @@ class _VisitPlayerState extends State<_VisitPlayer> {
     return Row(
       children: [
         IconButton(
-          onPressed: !ready
+          onPressed: lightPress(!ready
               ? null
               : () {
                   if (playing) {
@@ -1890,7 +1890,7 @@ class _VisitPlayerState extends State<_VisitPlayer> {
                   } else {
                     player.play();
                   }
-                },
+                }),
           icon: Icon(
             playing ? Icons.pause_circle_filled : Icons.play_circle_fill,
             color: teal,

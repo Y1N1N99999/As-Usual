@@ -662,7 +662,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
         fit: BoxFit.scaleDown,
         child: Text(weekdayLabel(date), style: const TextStyle(fontSize: 16)),
       ),
-      onPressed: _pickDate,
+      onPressed: lightPress(_pickDate),
     );
   }
 
@@ -683,7 +683,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
         fit: BoxFit.scaleDown,
         child: Text(clockText(value), style: const TextStyle(fontSize: 16)),
       ),
-      onPressed: onPressed,
+      onPressed: lightPress(onPressed),
     );
   }
 
@@ -812,7 +812,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
                     key: Key('schedule_slot_time_$index'),
-                    onPressed: () => _pickSlotTime(index),
+                    onPressed: lightPress(() => _pickSlotTime(index)),
                     icon: const Icon(Icons.schedule),
                     label: Text(
                       clockText(slot.time),
@@ -827,7 +827,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
               if (slotEditors.length > 1)
                 IconButton(
                   tooltip: '去掉这个时间',
-                  onPressed: () => _removeSlot(index),
+                  onPressed: lightPress(() => _removeSlot(index)),
                   icon: const Icon(Icons.close, color: muted),
                 ),
             ],
@@ -843,7 +843,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
                 suffixIcon: slot.meds.length > 1
                     ? IconButton(
                         tooltip: '去掉',
-                        onPressed: () => _removeMed(index, medIndex),
+                        onPressed: lightPress(() => _removeMed(index, medIndex)),
                         icon: const Icon(Icons.close, size: 18),
                       )
                     : null,
@@ -902,7 +902,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              onPressed: () => _addMed(index),
+              onPressed: lightPress(() => _addMed(index)),
               icon: const Icon(Icons.add, size: 18),
               label: const Text('加一种药', style: TextStyle(fontSize: 16)),
             ),
@@ -931,7 +931,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
-            onPressed: _addSlot,
+            onPressed: lightPress(_addSlot),
             icon: const Icon(Icons.add),
             label: const Text('再加一个时间', style: TextStyle(fontSize: 16)),
           ),
@@ -962,7 +962,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
             durationLabel(minutes),
             style: const TextStyle(fontSize: 16),
           ),
-          onPressed: _pickDuration,
+          onPressed: lightPress(_pickDuration),
         ),
       ],
     );
@@ -1032,7 +1032,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
-              onPressed: _commitTemplate,
+              onPressed: lightPress(_commitTemplate),
               child: const Text('保存模板', style: TextStyle(fontSize: 16)),
             ),
           ),
@@ -1042,7 +1042,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
     return Align(
       alignment: Alignment.centerLeft,
       child: TextButton.icon(
-        onPressed: _startNaming,
+        onPressed: lightPress(_startNaming),
         icon: const Icon(Icons.bookmark_add_outlined),
         label: const Text('存成模板', style: TextStyle(fontSize: 16)),
       ),

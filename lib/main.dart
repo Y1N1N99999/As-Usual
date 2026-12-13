@@ -334,7 +334,7 @@ class _LoginState extends State<Login> {
                     ButtonSegment(value: false, label: Text('邮箱')),
                   ],
                   selected: {byPhone},
-                  onSelectionChanged: (v) => setState(() => byPhone = v.first),
+                  onSelectionChanged: lightSelect((v) => setState(() => byPhone = v.first)),
                 ),
                 const SizedBox(height: 16),
                 if (byPhone) ...[
@@ -366,7 +366,7 @@ class _LoginState extends State<Login> {
                       SizedBox(
                         height: 54,
                         child: OutlinedButton(
-                          onPressed: busy || wait > 0 ? null : sendCode,
+                          onPressed: lightPress(busy || wait > 0 ? null : sendCode),
                           child: Text(
                             wait > 0 ? '$wait 秒后重发' : (sent ? '重新发送' : '获取验证码'),
                           ),
@@ -404,9 +404,7 @@ class _LoginState extends State<Login> {
                     onPressed: busy ? null : emailSubmit,
                   ),
                   TextButton(
-                    onPressed: busy
-                        ? null
-                        : () => setState(() => register = !register),
+                    onPressed: lightPress(busy ? null : () => setState(() => register = !register)),
                     child: Text(register ? '已有账号，去登录' : '没有账号，注册一个'),
                   ),
                 ],
@@ -613,7 +611,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       final on = tab == i;
       return Expanded(
         child: InkWell(
-          onTap: () => setState(() => tab = i),
+          onTap: lightPress(() => setState(() => tab = i)),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Column(
@@ -645,7 +643,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 content: Text(store.error!),
                 actions: [
                   TextButton(
-                    onPressed: () => store.refresh().catchError((_) {}),
+                    onPressed: lightPress(() => store.refresh().catchError((_) {})),
                     child: const Text('重试'),
                   ),
                 ],
@@ -658,7 +656,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         width: 62,
         height: 62,
         child: FloatingActionButton(
-          onPressed: openAdd,
+          onPressed: lightPress(openAdd),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),

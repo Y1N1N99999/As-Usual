@@ -57,7 +57,7 @@ class _PlanTabState extends State<PlanTab> {
               ),
               if (!showAll && store.canEdit())
                 TextButton.icon(
-                  onPressed: () => openPlanEditor(context, store),
+                  onPressed: lightPress(() => openPlanEditor(context, store)),
                   icon: const Icon(Icons.add),
                   label: const Text('加日程', style: TextStyle(fontSize: 16)),
                 ),
@@ -92,7 +92,7 @@ class _PlanTabState extends State<PlanTab> {
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
-                onPressed: () => pushPage<void>(
+                onPressed: lightPress(() => pushPage<void>(
                   context,
                   '做完的',
                   (c) => ListenableBuilder(
@@ -122,7 +122,7 @@ class _PlanTabState extends State<PlanTab> {
                       );
                     },
                   ),
-                ),
+                )),
                 child: const Text('看做完的', style: TextStyle(fontSize: 16)),
               ),
             ),

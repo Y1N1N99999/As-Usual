@@ -176,8 +176,7 @@ class _TodayTabState extends State<TodayTab> {
                 ),
               ),
               IconButton.filledTonal(
-                onPressed: () =>
-                    openSettings(context, store, widget.onReschedule),
+                onPressed: lightPress(() => openSettings(context, store, widget.onReschedule)),
                 icon: const Icon(Icons.settings_outlined),
                 tooltip: '设置',
                 style: IconButton.styleFrom(
@@ -503,7 +502,7 @@ class _TealHeroButton extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(top: topGap ? 12 : 0),
       child: FilledButton(
-        onPressed: onPressed,
+        onPressed: lightPress(onPressed),
         style: style,
         child: Text(label, textAlign: TextAlign.center),
       ),

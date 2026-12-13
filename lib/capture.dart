@@ -505,20 +505,20 @@ class _CapturePageState extends State<CapturePage> {
         content: Text(text, style: const TextStyle(fontSize: 17, height: 1.5)),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(c, _Fix.retake),
+            onPressed: lightPress(() => Navigator.pop(c, _Fix.retake)),
             child: const Text('重拍'),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(c, _Fix.rotate),
+            onPressed: lightPress(() => Navigator.pop(c, _Fix.rotate)),
             child: const Text('转一下'),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(c, _Fix.manual),
+            onPressed: lightPress(() => Navigator.pop(c, _Fix.manual)),
             child: const Text('自己填'),
           ),
           if (allowAccept)
             TextButton(
-              onPressed: () => Navigator.pop(c, _Fix.accept),
+              onPressed: lightPress(() => Navigator.pop(c, _Fix.accept)),
               child: const Text('就用这次的'),
             ),
         ],
@@ -551,7 +551,7 @@ class _CapturePageState extends State<CapturePage> {
                   title: Text(reportTitle(d.data)),
                   subtitle: Text(monthDay(d.data['date'])),
                   trailing: TextButton(
-                    onPressed: () async {
+                    onPressed: lightPress(() async {
                       try {
                         final paths = [
                           for (final f in filesOf(d)) '${f['path']}',
@@ -566,7 +566,7 @@ class _CapturePageState extends State<CapturePage> {
                       } catch (e) {
                         if (c.mounted) message(c, humanError(e));
                       }
-                    },
+                    }),
                     child: const Text('删除原件', style: TextStyle(color: rose)),
                   ),
                 ),
@@ -1171,7 +1171,7 @@ class _CapturePageState extends State<CapturePage> {
                     ),
                     if (offerCleanup)
                       TextButton(
-                        onPressed: busy ? null : _freeUp,
+                        onPressed: lightPress(busy ? null : _freeUp),
                         child: const Text('删掉不需要的原件'),
                       ),
                     BigButton(
@@ -1182,17 +1182,17 @@ class _CapturePageState extends State<CapturePage> {
                     ),
                     if (holdError != null)
                       TextButton(
-                        onPressed: busy
+                        onPressed: lightPress(busy
                             ? null
                             : () => _finish(
                                 recognized: false,
                                 draft: _blank(),
                                 warning: holdError,
-                              ),
+                              )),
                         child: const Text('先自己填，留下原件'),
                       ),
                     TextButton(
-                      onPressed: busy ? null : _cancel,
+                      onPressed: lightPress(busy ? null : _cancel),
                       child: const Text('先不传了', style: TextStyle(color: muted)),
                     ),
                   ],
@@ -1208,7 +1208,7 @@ class _CapturePageState extends State<CapturePage> {
   Widget _tool(String label, VoidCallback? onTap, {Key? key}) => Expanded(
     child: TextButton(
       key: key,
-      onPressed: onTap,
+      onPressed: lightPress(onTap),
       style: TextButton.styleFrom(
         foregroundColor: teal,
         disabledForegroundColor: const Color(0xffa7aeb8),
@@ -1231,7 +1231,7 @@ class _CapturePageState extends State<CapturePage> {
       height: 52,
       child: FilledButton.tonal(
         key: key,
-        onPressed: onTap,
+        onPressed: lightPress(onTap),
         style: FilledButton.styleFrom(
           backgroundColor: tealSoft,
           foregroundColor: teal,
@@ -1276,7 +1276,7 @@ class _CapturePageState extends State<CapturePage> {
                 style: TextStyle(height: 1.45),
               ),
               TextButton(
-                onPressed: busy ? null : _retryPreview,
+                onPressed: lightPress(busy ? null : _retryPreview),
                 child: const Text('重新打开预览'),
               ),
             ],

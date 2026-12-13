@@ -139,9 +139,9 @@ class _ClaimPageState extends State<ClaimPage> {
             ]),
             const SizedBox(height: 10),
             Row(children: [
-              Expanded(child: OutlinedButton(onPressed: () => pick(true), child: Text('从 ${monthDay(day(from))}'))),
+              Expanded(child: OutlinedButton(onPressed: lightPress(() => pick(true)), child: Text('从 ${monthDay(day(from))}'))),
               const SizedBox(width: 10),
-              Expanded(child: OutlinedButton(onPressed: () => pick(false), child: Text('到 ${monthDay(day(to))}'))),
+              Expanded(child: OutlinedButton(onPressed: lightPress(() => pick(false)), child: Text('到 ${monthDay(day(to))}'))),
             ]),
           ]),
         ),

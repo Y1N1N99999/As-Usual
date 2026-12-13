@@ -215,7 +215,7 @@ class ImagingCardList extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
                     child: FilledButton.tonal(
-                      onPressed: onSchedule,
+                      onPressed: lightPress(onSchedule),
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(54),
                         backgroundColor: tealSoft,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'domain.dart';
 
@@ -36,6 +37,24 @@ const softRainbow = [
 
 /// 大字模式开关（全局）。
 final bigText = ValueNotifier<bool>(false);
+
+/// 按钮真正按下时的轻点，接近手机按键的那一下。关掉的按钮传入 null，不响。
+VoidCallback? lightPress(VoidCallback? action) {
+  if (action == null) return null;
+  return () {
+    HapticFeedback.lightImpact().ignore();
+    action();
+  };
+}
+
+/// 分段按钮这类一次选出一项时的轻点。
+void Function(T)? lightSelect<T>(void Function(T)? action) {
+  if (action == null) return null;
+  return (value) {
+    HapticFeedback.lightImpact().ignore();
+    action(value);
+  };
+}
 
 void message(BuildContext c, String s) {
   if (c.mounted)
@@ -186,7 +205,7 @@ class SheetFrame extends StatelessWidget {
                   ),
                 ),
                 IconButton.filledTonal(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: lightPress(() => Navigator.pop(context)),
                   icon: const Icon(Icons.close),
                   tooltip: '关闭',
                 ),
@@ -237,12 +256,12 @@ class BigButton extends StatelessWidget {
       padding: const EdgeInsets.only(top: 12),
       child: switch (tone) {
         BigTone.primary => FilledButton(
-          onPressed: onPressed,
+          onPressed: lightPress(onPressed),
           style: style,
           child: Text(label),
         ),
         BigTone.soft => FilledButton.tonal(
-          onPressed: onPressed,
+          onPressed: lightPress(onPressed),
           style: style.copyWith(
             backgroundColor: const WidgetStatePropertyAll(tealSoft),
             foregroundColor: const WidgetStatePropertyAll(teal),
@@ -250,7 +269,7 @@ class BigButton extends StatelessWidget {
           child: Text(label),
         ),
         BigTone.outline => OutlinedButton(
-          onPressed: onPressed,
+          onPressed: lightPress(onPressed),
           style: style.copyWith(
             foregroundColor: const WidgetStatePropertyAll(ink),
             side: const WidgetStatePropertyAll(
@@ -260,7 +279,7 @@ class BigButton extends StatelessWidget {
           child: Text(label),
         ),
         BigTone.danger => FilledButton(
-          onPressed: onPressed,
+          onPressed: lightPress(onPressed),
           style: style.copyWith(
             backgroundColor: const WidgetStatePropertyAll(rose),
           ),
@@ -476,7 +495,7 @@ class BigChoice extends StatelessWidget {
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
+        onTap: lightPress(onTap),
         child: Padding(
           padding: const EdgeInsets.all(18),
           child: Row(
@@ -581,7 +600,7 @@ class EditorFrame extends StatelessWidget {
         BigButton(busy ? '正在保存…' : saveLabel, onPressed: busy ? null : onSave),
         if (onDelete != null)
           TextButton(
-            onPressed: busy
+            onPressed: lightPress(busy
                 ? null
                 : () async {
                     if (await confirm(context, '$deleteLabel？', '删除后不能恢复。')) {
@@ -592,7 +611,7 @@ class EditorFrame extends StatelessWidget {
                         if (context.mounted) message(context, humanError(e));
                       }
                     }
-                  },
+                  }),
             child: Text(
               deleteLabel,
               style: const TextStyle(color: rose, fontSize: 16),
@@ -616,10 +635,10 @@ Future<bool> confirm(
       content: Text(body),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(c, false),
+          onPressed: lightPress(() => Navigator.pop(c, false)),
           child: const Text('取消'),
         ),
-        TextButton(onPressed: () => Navigator.pop(c, true), child: Text(ok)),
+        TextButton(onPressed: lightPress(() => Navigator.pop(c, true)), child: Text(ok)),
       ],
     ),
   );
