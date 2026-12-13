@@ -9,6 +9,8 @@ import 'package:image_picker/image_picker.dart';
 
 import 'domain.dart';
 import 'pdf_sheets.dart';
+import 'photo_edit.dart';
+import 'photo_edit_ui.dart';
 import 'photo_quality.dart';
 import 'recognize_batch.dart';
 import 'recognize_flow.dart';
@@ -262,6 +264,48 @@ class _CapturePageState extends State<CapturePage> {
     try {
       await widget.store.removeFiles(originalsBucket, [old]);
     } catch (_) {}
+  }
+
+  bool _canAdjust(ShotPage? page) =>
+      page != null && canFramePage(pdf: page.pdf) && !busy && !preparing;
+
+  /// 裁完或调完的图替换这一页。后面的上传和识别都用这张。
+  Future<void> _useEdited(ShotPage page, Uint8List bytes) async {
+    if (identical(bytes, page.bytes)) return;
+    if (bytes.length > maxOriginalBytes) {
+      message(context, '这张照片超过 20 MB，请少留一点，或重拍。');
+      return;
+    }
+    await _forgetRemote(page);
+    if (!mounted) return;
+    setState(() {
+      page
+        ..bytes = bytes
+        ..mime = 'image/jpeg'
+        ..edited = true;
+    });
+  }
+
+  Future<void> _crop() async {
+    final page = current;
+    if (!_canAdjust(page)) return;
+    final next = await Navigator.push<Uint8List>(
+      context,
+      MaterialPageRoute(builder: (_) => PhotoCropPage(bytes: page!.bytes)),
+    );
+    if (next == null || !mounted) return;
+    await _useEdited(page!, next);
+  }
+
+  Future<void> _clarify() async {
+    final page = current;
+    if (!_canAdjust(page)) return;
+    final next = await Navigator.push<Uint8List>(
+      context,
+      MaterialPageRoute(builder: (_) => PhotoClarityPage(bytes: page!.bytes)),
+    );
+    if (next == null || !mounted) return;
+    await _useEdited(page!, next);
   }
 
   Future<void> _rotate(int degrees) async {
@@ -1083,19 +1127,46 @@ class _CapturePageState extends State<CapturePage> {
                           page != null && !page.pdf && !busy && !preparing
                               ? () => _rotate(270)
                               : null,
+                          key: const Key('capture_rotate_left'),
                         ),
                         _tool(
                           '右转',
                           page != null && !page.pdf && !busy && !preparing
                               ? () => _rotate(90)
                               : null,
+                          key: const Key('capture_rotate_right'),
                         ),
-                        _tool('重拍', !busy && !preparing ? _retake : null),
+                        _tool(
+                          '重拍',
+                          !busy && !preparing ? _retake : null,
+                          key: const Key('capture_retake'),
+                        ),
                         _tool(
                           '删除',
                           page != null && !busy && !preparing ? _delete : null,
+                          key: const Key('capture_delete'),
                         ),
-                        _tool('加一页', !busy && !preparing ? _add : null),
+                        _tool(
+                          '加一页',
+                          !busy && !preparing ? _add : null,
+                          key: const Key('capture_add'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        _edit(
+                          '裁剪',
+                          _canAdjust(page) ? _crop : null,
+                          key: const Key('capture_crop'),
+                        ),
+                        const SizedBox(width: 8),
+                        _edit(
+                          '调清楚',
+                          _canAdjust(page) ? _clarify : null,
+                          key: const Key('capture_clarify'),
+                        ),
                       ],
                     ),
                     if (offerCleanup)
@@ -1134,10 +1205,49 @@ class _CapturePageState extends State<CapturePage> {
     );
   }
 
-  Widget _tool(String label, VoidCallback? onTap) => Expanded(
+  Widget _tool(String label, VoidCallback? onTap, {Key? key}) => Expanded(
     child: TextButton(
+      key: key,
       onPressed: onTap,
-      child: Text(label, style: const TextStyle(fontSize: 15)),
+      style: TextButton.styleFrom(
+        foregroundColor: teal,
+        disabledForegroundColor: const Color(0xffa7aeb8),
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 8),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          label,
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+        ),
+      ),
+    ),
+  );
+
+  Widget _edit(String label, VoidCallback? onTap, {Key? key}) => Expanded(
+    child: SizedBox(
+      height: 52,
+      child: FilledButton.tonal(
+        key: key,
+        onPressed: onTap,
+        style: FilledButton.styleFrom(
+          backgroundColor: tealSoft,
+          foregroundColor: teal,
+          disabledBackgroundColor: const Color(0xffeef0f2),
+          disabledForegroundColor: const Color(0xffa7aeb8),
+          textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ),
     ),
   );
 
@@ -1188,7 +1298,13 @@ class _CapturePageState extends State<CapturePage> {
           child: InteractiveViewer(
             minScale: 0.8,
             maxScale: 5,
-            child: Center(child: Image.memory(page.bytes, fit: BoxFit.contain)),
+            child: Center(
+              child: Image.memory(
+                page.bytes,
+                key: ValueKey(identityHashCode(page.bytes)),
+                fit: BoxFit.contain,
+              ),
+            ),
           ),
         ),
       ],
