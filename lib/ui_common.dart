@@ -97,7 +97,12 @@ String humanError(Object e) {
     }
     if (e.code == '23505') return '这份内容已经存过了。';
   }
-  if (e is FunctionException && e.status == 429) return '本月的次数已经用完了。';
+  if (e is FunctionException) {
+    final details = e.details;
+    final code = details is Map ? '${details['error'] ?? ''}' : '';
+    if (code == 'capacity') return '服务暂时比较忙，请过一会儿再试。';
+    if (e.status == 429) return '本月的次数已经用完了。';
+  }
   final detail = e.toString().toLowerCase();
   if (detail.contains('socketexception') ||
       detail.contains('failed host lookup') ||

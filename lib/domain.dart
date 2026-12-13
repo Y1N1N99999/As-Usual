@@ -108,13 +108,21 @@ class UploadCleanupPending implements Exception {
 }
 
 class Record {
-  Record(this.id, this.kind, this.data, this.revision, [this.memberId = '']);
+  Record(
+    this.id,
+    this.kind,
+    this.data,
+    this.revision, [
+    this.memberId = '',
+    this.updatedAt,
+  ]);
   factory Record.fromJson(Json j) => Record(
     j['id'] as String,
     j['kind'] as String,
     Map<String, dynamic>.from(j['data'] as Map),
     (j['revision'] as num).toInt(),
     '${j['member_id'] ?? ''}',
+    DateTime.tryParse('${j['updated_at'] ?? ''}')?.toUtc(),
   );
   final String id, kind;
   final Json data;
@@ -122,6 +130,9 @@ class Record {
 
   /// 这条记录属于哪位家人。
   final String memberId;
+
+  /// 服务器上的更新时间。增量同步用它做游标。
+  final DateTime? updatedAt;
 }
 
 String _dt(Record r) => '${r.data['date'] ?? ''}${r.data['time'] ?? ''}';

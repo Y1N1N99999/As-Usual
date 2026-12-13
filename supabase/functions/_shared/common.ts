@@ -1,5 +1,6 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { messageText } from './model.ts';
+import { providerFetch } from './provider_retry.ts';
 
 export const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -7,6 +8,14 @@ export const headers = {
   'Content-Type': 'application/json',
 };
 export const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
+
+/** 只给云函数写任务和临时文件。不拿它去读用户的报告原件。 */
+export function serviceClient(): SupabaseClient | null {
+  const url = Deno.env.get('SUPABASE_URL');
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !key) return null;
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
 
 /** 用调用者自己的登录身份建客户端：数据库和存储的权限规则照常生效。 */
 export async function userClient(req: Request) {
@@ -35,26 +44,27 @@ export async function chat(opts: { base: string; key: string; model: string; mes
   };
   if (opts.maxTokens) body.max_tokens = opts.maxTokens;
   if (opts.json) body.response_format = { type: 'json_object' };
-  const r = await fetch(opts.base.replace(/\/$/, '') + '/chat/completions', {
+  const budgetMs = opts.timeoutMs ?? 90000;
+  const r = await providerFetch(opts.base.replace(/\/$/, '') + '/chat/completions', {
     method: 'POST',
     headers: { Authorization: `Bearer ${opts.key}`, 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(opts.timeoutMs ?? 90000),
     body: JSON.stringify(body),
-  });
-  if (!r.ok) {
-    let code = '';
-    try {
-      const errBody = await r.json();
-      const raw = errBody?.error?.code ?? errBody?.code ?? '';
-      if (typeof raw === 'string') code = raw.replace(/[^\w.-]/g, '').slice(0, 80);
-    } catch {
-      // 错误正文可能含报告内容，不写入日志。
-    }
-    console.error(`provider_http ${r.status}${code ? ` ${code}` : ''}`);
-    throw Error(`provider ${r.status}`);
-  }
+  }, budgetMs);
   const json = await r.json();
   return messageText(json.choices?.[0]?.message?.content);
+}
+
+/** ok 继续；user 是这个人自己的额度；global 是全站天花板。 */
+export async function claimModel(
+  client: { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }> },
+  kind: string,
+  units: number,
+) {
+  const { data, error } = await client.rpc('claim_model', { p_kind: kind, p_units: units });
+  if (error) return reply({ error: 'rate_limit_unavailable' }, 503);
+  if (data === 'ok') return null;
+  if (data === 'global') return reply({ error: 'capacity' }, 429);
+  return reply({ error: 'quota' }, 429);
 }
 
 /** 从模型回复里取出 JSON（模型偶尔会包一层 ```json）。 */

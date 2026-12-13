@@ -242,6 +242,7 @@ class _FamilyPlanPageState extends State<FamilyPlanPage> {
       ['导出和删除资料', '✓', '✓'],
       ['报告原件空间', '1 GB', '20 GB'],
       ['看病录音和整理', '每月 20 次', '每月 20 次'],
+      ['看病录音空间', '1 GB', '10 GB'],
       ['家人一起看、一起帮忙管', '—', '✓'],
       ['一键整理理赔材料', '—', '✓'],
     ];
@@ -263,7 +264,7 @@ class _FamilyPlanPageState extends State<FamilyPlanPage> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '本月已识别 ${st.ocrUsed} 页${st.ocrLimit == null ? '' : '（每月 ${st.ocrLimit} 页）'}；原件已用 ${_size(st.storageUsed)}，共 ${_size(st.storageLimit)}；本月看病录音已整理 ${st.visitUsed} 次（每月 ${st.visitLimit} 次）',
+                  '本月已识别 ${st.ocrUsed} 页${st.ocrLimit == null ? '' : '（每月 ${st.ocrLimit} 页）'}；原件已用 ${_size(st.storageUsed)}，共 ${_size(st.storageLimit)}；本月看病录音已整理 ${st.visitUsed} 次（每月 ${st.visitLimit} 次）${st.recordingLimit == null ? '' : '；录音已用 ${_size(st.recordingUsed ?? 0)}，共 ${_size(st.recordingLimit!)}'}',
                   style: const TextStyle(color: muted, fontSize: 13, height: 1.6),
                 ),
               ]),

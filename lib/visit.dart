@@ -1185,6 +1185,7 @@ class _RecordingPageState extends State<RecordingPage> {
           taskId = '${(r.data as Map)['task_id']}';
           await _saveVisit(_payload(processing: 'pending'));
         }
+        var busyStrikes = 0;
         for (var i = 0; i < 240; i++) {
           await Future<void>.delayed(const Duration(seconds: 3));
           final r = await store.client.functions.invoke(
@@ -1192,6 +1193,15 @@ class _RecordingPageState extends State<RecordingPage> {
             body: {'action': 'status', 'task_id': taskId},
           );
           final data = Map<String, dynamic>.from(r.data as Map);
+          if (data['status'] == 'busy') {
+            busyStrikes++;
+            if (busyStrikes >= 3) {
+              throw StateError('转文字服务暂时比较忙。录音已经留下，可以稍后再试。');
+            }
+            await Future<void>.delayed(Duration(seconds: 2 * busyStrikes));
+            continue;
+          }
+          busyStrikes = 0;
           if (data['status'] == 'done') {
             lines = (data['lines'] as List)
                 .map((e) => Map<String, dynamic>.from(e as Map))
@@ -1773,6 +1783,8 @@ String _visitError(Object e) {
     final details = e.details;
     final code = details is Map
         ? '${details['error'] ?? ''}'
+        : details is String && details.contains('capacity')
+        ? 'capacity'
         : details is String && details.contains('quota')
         ? 'quota'
         : '';
@@ -1780,6 +1792,9 @@ String _visitError(Object e) {
         code == 'note_not_configured' ||
         e.status == 503) {
       return '录音转文字还没配好。录音已经留下，可以稍后再整理。';
+    }
+    if (code == 'capacity') {
+      return '整理服务暂时比较忙，请过一会儿再试。录音已经留下。';
     }
     if (code == 'quota' || e.status == 429)
       return '本月的看病录音整理次数已经用完了。录音已经留下，以后可以再整理。';

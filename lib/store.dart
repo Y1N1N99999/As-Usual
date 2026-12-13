@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import 'domain.dart';
+import 'record_sync.dart';
 
 /// 报告原件路径：所有者/家人/文件；录音路径：录音人/文件。两个桶都是私有的。
 const originalsBucket = 'originals';
@@ -67,6 +68,10 @@ class PlanStatus {
   int get visitLimit => (json['visit_limit'] as num?)?.toInt() ?? 0;
   int get storageUsed => (json['storage_used'] as num?)?.toInt() ?? 0;
   int get storageLimit => (json['storage_limit'] as num?)?.toInt() ?? 0;
+  int? get recordingUsed =>
+      json['recording_used'] is num ? (json['recording_used'] as num).toInt() : null;
+  int? get recordingLimit =>
+      json['recording_limit'] is num ? (json['recording_limit'] as num).toInt() : null;
 }
 
 class Activity {
@@ -90,6 +95,15 @@ class Activity {
       DateTime.tryParse('${json['created_at']}')?.toLocal() ?? DateTime.now();
 }
 
+class _RecordEvent {
+  _RecordEvent.delete(this.id) : record = null;
+  _RecordEvent.upsert(Record incoming)
+    : id = incoming.id,
+      record = incoming;
+  final String id;
+  final Record? record;
+}
+
 class RecordStore extends ChangeNotifier {
   RecordStore(this.client);
   final SupabaseClient client;
@@ -107,6 +121,12 @@ class RecordStore extends ChangeNotifier {
   String? error;
   final subs = <StreamSubscription>[];
   bool _resolvingPendingUploads = false;
+  RecordCursor? _recordCursor;
+  DateTime? _tombstoneCursor;
+  String? _tombstoneId;
+  RealtimeChannel? _recordsChannel;
+  bool _recordSyncing = false;
+  final List<_RecordEvent> _pendingRecordEvents = [];
 
   String get uid => client.auth.currentUser!.id;
   bool get isFamily => status.family;
@@ -209,25 +229,18 @@ class RecordStore extends ChangeNotifier {
     } catch (_) {
       error = '连接失败，请检查网络后重试';
     }
-    subs.add(
-      client
-          .from('records')
-          .stream(primaryKey: ['id'])
-          .listen(
-            (rows) {
-              records = rows.map(Record.fromJson).toList();
-              loading = false;
-              error = null;
-              notifyListeners();
-              unawaited(_resolvePendingUploadCleanup());
-            },
-            onError: (Object e) {
-              loading = false;
-              error = '同步连接失败，请检查网络后重试';
-              notifyListeners();
-            },
-          ),
-    );
+    _listenRecords();
+    try {
+      await _syncRecords(full: true);
+      loading = false;
+      error = null;
+      notifyListeners();
+      unawaited(_resolvePendingUploadCleanup());
+    } catch (_) {
+      loading = false;
+      error = '读取失败，请检查网络';
+      notifyListeners();
+    }
     subs.add(
       client.from('members').stream(primaryKey: ['id']).listen((rows) {
         members = rows.map(Member.fromJson).toList();
@@ -246,10 +259,9 @@ class RecordStore extends ChangeNotifier {
 
   Future<void> refresh() async {
     try {
-      final r = await client.from('records').select();
+      await _syncRecords(full: _recordCursor == null);
       final m = await client.from('members').select();
       final s = await client.from('shares').select();
-      records = r.map(Record.fromJson).toList();
       members = m.map(Member.fromJson).toList();
       shares = s.map(Share.new).toList();
       error = null;
@@ -596,6 +608,27 @@ class RecordStore extends ChangeNotifier {
   }) async {
     if (bytes.isEmpty) throw StateError('文件内容为空，请重新选择文件。');
 
+    if (bucket == recordingsBucket) {
+      const maxRecordingBytes = 200 * 1024 * 1024;
+      if (bytes.length > maxRecordingBytes) {
+        throw StateError('一段录音不能超过 200 MB。');
+      }
+      try {
+        final result = await client.rpc(
+          'check_recording_upload',
+          params: {'p_size': bytes.length},
+        );
+        final check = Map<String, dynamic>.from(result as Map);
+        if (check['allowed'] != true) {
+          throw StateError('看病录音的云端空间已经用完了。这段先留在这台手机上，删掉不需要的录音后再上传。');
+        }
+      } on StateError {
+        rethrow;
+      } catch (_) {
+        // 额度函数还没部署时不拦住录音。策略部署后仍会拒绝超额上传。
+      }
+    }
+
     Member? m;
     if (bucket == originalsBucket) {
       const maxOriginalBytes = 20 * 1024 * 1024;
@@ -645,6 +678,20 @@ class RecordStore extends ChangeNotifier {
       // 明确的权限/格式/大小拒绝不会创建对象，不需要做删除请求。
       final detail = uploadError.toString().toLowerCase();
       final isRowPolicyRejection = detail.contains('row-level security');
+      if (isRowPolicyRejection && bucket == recordingsBucket) {
+        try {
+          final result = await client.rpc(
+            'check_recording_upload',
+            params: {'p_size': bytes.length},
+          );
+          final check = Map<String, dynamic>.from(result as Map);
+          if (check['allowed'] != true) {
+            throw StateError('看病录音的云端空间已经用完了。这段先留在这台手机上，删掉不需要的录音后再上传。');
+          }
+        } on StateError {
+          rethrow;
+        } catch (_) {}
+      }
       if (isRowPolicyRejection && bucket == originalsBucket && m != null) {
         // RLS 同时承担最终额度兜底。若刚好有并发上传，重新查一次额度，
         // 尽量把“额度刚刚用尽”和“确实没有编辑权限”区分开。
@@ -844,10 +891,186 @@ class RecordStore extends ChangeNotifier {
     return DateTime.tryParse('${map['until'] ?? ''}')?.toLocal();
   }
 
+  void _listenRecords() {
+    if (_recordsChannel != null) return;
+    _recordsChannel = client.channel('records_$uid')
+      ..onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'records',
+        callback: _onRecordChange,
+      )
+      ..subscribe();
+  }
+
+  void _onRecordChange(PostgresChangePayload payload) {
+    if (payload.eventType == PostgresChangeEvent.delete) {
+      final id = '${payload.oldRecord['id'] ?? ''}';
+      if (id.isEmpty) return;
+      if (_recordSyncing) {
+        _pendingRecordEvents.add(_RecordEvent.delete(id));
+      } else {
+        records = dropRecordIds(records, [id]);
+        notifyListeners();
+      }
+      return;
+    }
+    final raw = payload.newRecord;
+    if (raw['id'] == null || raw['data'] == null) return;
+    final Record record;
+    try {
+      record = Record.fromJson(Map<String, dynamic>.from(raw));
+    } catch (_) {
+      return;
+    }
+    if (_recordSyncing) {
+      _pendingRecordEvents.add(_RecordEvent.upsert(record));
+      return;
+    }
+    records = mergeRecords(records, [record]);
+    final cursor = cursorOf(record);
+    if (cursor != null &&
+        (_recordCursor == null || cursorIsAfter(cursor, _recordCursor!))) {
+      _recordCursor = cursor;
+    }
+    notifyListeners();
+  }
+
+  Future<void> _syncRecords({required bool full}) async {
+    _recordSyncing = true;
+    try {
+      var reload = full || _recordCursor == null;
+      if (!reload) {
+        try {
+          await _pullRecordChanges();
+          await _pullTombstones();
+        } catch (e) {
+          debugPrint('[ASUSUAL][STORE] incremental sync failed: $e');
+          reload = true;
+        }
+      }
+      if (reload) {
+        final loaded = await _pullAllRecordPages();
+        records = loaded;
+        _recordCursor = latestCursor(records);
+        _tombstoneCursor = null;
+        _tombstoneId = null;
+        try {
+          await _pullTombstones();
+        } catch (e) {
+          debugPrint('[ASUSUAL][STORE] tombstones unavailable: $e');
+        }
+      }
+      _applyPendingRecordEvents();
+    } finally {
+      _recordSyncing = false;
+    }
+  }
+
+  void _applyPendingRecordEvents() {
+    for (final event in _pendingRecordEvents) {
+      final incoming = event.record;
+      if (incoming == null) {
+        records = dropRecordIds(records, [event.id]);
+        continue;
+      }
+      records = mergeRecords(records, [incoming]);
+      final cursor = cursorOf(incoming);
+      if (cursor != null &&
+          (_recordCursor == null || cursorIsAfter(cursor, _recordCursor!))) {
+        _recordCursor = cursor;
+      }
+    }
+    _pendingRecordEvents.clear();
+  }
+
+  Future<List<Record>> _pullAllRecordPages() async {
+    final loaded = <Record>[];
+    RecordCursor? cursor;
+    for (var page = 0; page < 2000; page++) {
+      final batch = await _fetchRecordPage(cursor);
+      loaded.addAll(batch);
+      if (batch.length < recordPageSize) return loaded;
+      final next = cursorOf(batch.last);
+      if (next == null || (cursor != null && !cursorIsAfter(next, cursor))) {
+        throw StateError('记录分页没有前进');
+      }
+      cursor = next;
+    }
+    throw StateError('记录分页没有前进');
+  }
+
+  Future<void> _pullRecordChanges() async {
+    final start = _recordCursor;
+    if (start == null) return;
+    var position = start;
+    final incoming = <Record>[];
+    for (var page = 0; page < 2000; page++) {
+      final batch = await _fetchRecordPage(position);
+      incoming.addAll(batch);
+      if (batch.length < recordPageSize) break;
+      final next = cursorOf(batch.last);
+      if (next == null || !cursorIsAfter(next, position)) {
+        throw StateError('记录分页没有前进');
+      }
+      position = next;
+    }
+    if (incoming.isEmpty) return;
+    records = mergeRecords(records, incoming);
+    final next = latestCursor(incoming);
+    if (next != null) _recordCursor = next;
+  }
+
+  Future<List<Record>> _fetchRecordPage(RecordCursor? after) async {
+    final filter = after == null
+        ? client.from('records').select()
+        : client.from('records').select().or(
+            recordKeysetFilter(after.updatedAt, after.id),
+          );
+    final rows = await filter
+        .order('updated_at', ascending: true)
+        .order('id', ascending: true)
+        .limit(recordPageSize);
+    return [
+      for (final row in rows) Record.fromJson(Map<String, dynamic>.from(row)),
+    ];
+  }
+
+  Future<void> _pullTombstones() async {
+    for (var page = 0; page < 2000; page++) {
+      final filter = _tombstoneCursor == null || _tombstoneId == null
+          ? client.from('record_tombstones').select('id, deleted_at')
+          : client.from('record_tombstones').select('id, deleted_at').or(
+              tombstoneKeysetFilter(_tombstoneCursor!, _tombstoneId!),
+            );
+      final rows = await filter
+          .order('deleted_at', ascending: true)
+          .order('id', ascending: true)
+          .limit(recordPageSize);
+      if (rows.isEmpty) return;
+      final ids = <String>[];
+      for (final row in rows) {
+        final id = '${row['id'] ?? ''}';
+        final at = DateTime.tryParse('${row['deleted_at'] ?? ''}')?.toUtc();
+        if (id.isEmpty || at == null) continue;
+        ids.add(id);
+        _tombstoneCursor = at;
+        _tombstoneId = id;
+      }
+      records = dropRecordIds(records, ids);
+      if (rows.length < recordPageSize) return;
+    }
+  }
+
   @override
   void dispose() {
     for (final s in subs) {
       s.cancel();
+    }
+    final channel = _recordsChannel;
+    _recordsChannel = null;
+    if (channel != null) {
+      unawaited(client.removeChannel(channel));
     }
     super.dispose();
   }

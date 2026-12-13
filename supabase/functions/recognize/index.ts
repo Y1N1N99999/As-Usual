@@ -1,35 +1,22 @@
-import { encodeBase64 } from 'jsr:@std/encoding@1/base64';
-import { chat, dashscopeKey, extractJson, headers, reply, str, userClient } from '../_shared/common.ts';
+import { claimModel, dashscopeKey, headers, reply, userClient } from '../_shared/common.ts';
 import { currentModel } from '../_shared/model.ts';
 import { jobsForImage, jobsForRenderedPdf, type ImageJob } from './assemble.ts';
+import { handleBackground, requestPaths } from './background.ts';
 import { jobsForPdf, PdfError } from './pdf_pages.ts';
-import { ORIGINAL_PATH } from './path.ts';
-import { messagesFor } from './prompt.ts';
 import { recognizeUnits } from './quota.ts';
-import { mergeReports, validateReport, type Report } from './validation.ts';
+import { runPage } from './run_page.ts';
+import { mergeReports, type Report } from './validation.ts';
 
 const MAX_PAGES = 8;
 const MAX_FILE = 20_000_000;
 const MAX_IMAGE = 12_000_000;
 
-const QUALITY = new Set(['ok', 'dark', 'blur', 'skew']);
 const RECOGNIZE_CONCURRENCY = 4;
 
 function imageMime(path: string) {
   if (/\.png$/i.test(path)) return 'image/png';
   if (/\.webp$/i.test(path)) return 'image/webp';
   return 'image/jpeg';
-}
-
-function qualityOf(raw: unknown) {
-  if (!raw || typeof raw !== 'object') return 'ok';
-  const q = str((raw as Record<string, unknown>).quality, 12).toLowerCase();
-  return QUALITY.has(q) ? q : 'ok';
-}
-
-function useful(report: Report) {
-  if (report.support === 'unsupported') return true;
-  return report.support === 'item_list' && report.items.length > 0;
 }
 
 Deno.serve(async (req) => {
@@ -48,10 +35,9 @@ Deno.serve(async (req) => {
     if (!base.startsWith('https://')) return reply({ error: 'invalid_provider_url' }, 503);
 
     const body = await req.json();
-    const paths = Array.isArray(body.paths)
-      ? body.paths.filter((p: unknown) => typeof p === 'string') as string[]
-      : typeof body.path === 'string' ? [body.path] : [];
-    if (!paths.length || paths.length > 10 || paths.some((p) => !ORIGINAL_PATH.test(p))) return reply({ error: 'invalid_path' }, 400);
+    if (body.action === 'start' || body.action === 'step') return handleBackground(who, body);
+    const paths = requestPaths(body);
+    if (!paths) return reply({ error: 'invalid_path' }, 400);
 
     const jobs: ImageJob[] = [];
     let truncated = false;
@@ -83,9 +69,9 @@ Deno.serve(async (req) => {
     const units = recognizeUnits(jobs.length);
     if (units == null) return reply({ error: 'invalid_path' }, 400);
 
-    const { data: allowed, error: limitError } = await client.rpc('claim_ai', { p_kind: 'recognize', p_units: units });
-    if (limitError) return reply({ error: 'rate_limit_unavailable' }, 503);
-    if (!allowed) return reply({ error: 'quota' }, 429);
+    const blocked = await claimModel(client, 'recognize', units);
+    if (blocked) return blocked;
+    const apiKey = key;
 
     const slot: Array<{ report?: Report; failed: boolean; quality: string }> = jobs.map(() => ({ failed: false, quality: 'ok' }));
     let cursor = 0;
@@ -93,24 +79,7 @@ Deno.serve(async (req) => {
       while (cursor < jobs.length) {
         const index = cursor++;
         const job = jobs[index];
-        try {
-          const dataUrl = job.bytes ? `data:${job.mime};base64,${encodeBase64(job.bytes)}` : undefined;
-          const content = await chat({
-            base, key, model, timeoutMs: 45000, json: true, maxTokens: 12000,
-            extra: dataUrl ? { vl_high_resolution_images: true } : undefined,
-            messages: messagesFor({ text: job.text, dataUrl }),
-          });
-          const raw = extractJson(content);
-          const q = qualityOf(raw);
-          const report = validateReport(raw);
-          if (q !== 'ok' || !useful(report)) {
-            slot[index] = { failed: true, quality: q };
-            continue;
-          }
-          slot[index] = { report, failed: false, quality: q };
-        } catch (_) {
-          slot[index] = { failed: true, quality: 'ok' };
-        }
+        slot[index] = await runPage({ base, key: apiKey, model, job, timeoutMs: 45000 });
       }
     }
     const workers = Math.min(RECOGNIZE_CONCURRENCY, jobs.length);
