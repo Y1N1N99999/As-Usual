@@ -35,9 +35,6 @@ const softRainbow = [
   Color(0xffd4c4e0),
 ];
 
-/// 大字模式开关（全局）。
-final bigText = ValueNotifier<bool>(false);
-
 /// 按钮真正按下时的轻点，接近手机按键的那一下。关掉的按钮传入 null，不响。
 VoidCallback? lightPress(VoidCallback? action) {
   if (action == null) return null;
@@ -447,6 +444,14 @@ class Tile extends StatelessWidget {
   }
 }
 
+/// 日期块宽度跟着系统字号变，两位日期和「周一」才不会挤出格子。
+double dateBlockWidth(TextScaler scaler) {
+  final day = scaler.scale(22) * 1.7;
+  final week = scaler.scale(12) * 2.6;
+  final width = day > week ? day : week;
+  return width < 46 ? 46 : width;
+}
+
 /// 日期块：大号日期加星期。
 class DateBlock extends StatelessWidget {
   const DateBlock(this.date, {super.key});
@@ -454,7 +459,7 @@ class DateBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 46,
+    width: dateBlockWidth(MediaQuery.textScalerOf(context)),
     child: Column(
       children: [
         Text(
@@ -622,6 +627,48 @@ class EditorFrame extends StatelessWidget {
   }
 }
 
+/// 「返回」「取消」都放在当前页面或对话框的左上角。
+class CornerDismiss extends StatelessWidget {
+  const CornerDismiss({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.color = ink,
+  });
+  final String label;
+  final VoidCallback? onPressed;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      onPressed: lightPress(onPressed),
+      style: TextButton.styleFrom(
+        foregroundColor: color,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        minimumSize: const Size(48, 48),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        alignment: Alignment.centerLeft,
+      ),
+      child: Text(
+        label,
+        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: color),
+      ),
+    );
+  }
+}
+
+/// 两个汉字的「返回」「取消」在放大后仍放得进左上角。
+double dismissLeadingWidth(TextScaler scaler) {
+  final width = scaler.scale(17) * 2.4 + 28;
+  return width < 72 ? 72 : width;
+}
+
+double dismissToolbarHeight(TextScaler scaler) {
+  final height = scaler.scale(17) * 1.6 + 22;
+  return height < kToolbarHeight ? kToolbarHeight : height;
+}
+
 Future<bool> confirm(
   BuildContext context,
   String title,
@@ -631,14 +678,27 @@ Future<bool> confirm(
   final r = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
-      title: Text(title),
+      titlePadding: const EdgeInsets.fromLTRB(4, 4, 20, 0),
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CornerDismiss(
+            key: const Key('confirm_cancel'),
+            label: '取消',
+            onPressed: () => Navigator.pop(c, false),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 16),
+            child: Text(title),
+          ),
+        ],
+      ),
       content: Text(body),
       actions: [
         TextButton(
-          onPressed: lightPress(() => Navigator.pop(c, false)),
-          child: const Text('取消'),
+          onPressed: lightPress(() => Navigator.pop(c, true)),
+          child: Text(ok),
         ),
-        TextButton(onPressed: lightPress(() => Navigator.pop(c, true)), child: Text(ok)),
       ],
     ),
   );

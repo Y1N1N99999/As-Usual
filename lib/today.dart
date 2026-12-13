@@ -1,6 +1,5 @@
 import 'package:cross_file/cross_file.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:share_plus/share_plus.dart' as share_plus;
 import 'account_data.dart';
 import 'docs.dart';
@@ -652,24 +651,10 @@ void openSettings(
 ) {
   showSheet<void>(
     context,
-    StatefulBuilder(
-      builder: (c, setSheet) => SheetFrame(
+    Builder(
+      builder: (c) => SheetFrame(
         title: '设置',
         children: [
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('大字模式', style: TextStyle(fontSize: 17)),
-            value: bigText.value,
-            onChanged: (v) async {
-              bigText.value = v;
-              setSheet(() {});
-              await const FlutterSecureStorage().write(
-                key: 'big_text',
-                value: v ? '1' : '0',
-              );
-            },
-          ),
-          const Divider(color: line),
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Row(

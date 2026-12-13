@@ -117,16 +117,17 @@ class _PhotoCropPageState extends State<PhotoCropPage> {
     return PopScope(
       canPop: !_busy,
       child: Scaffold(
-        appBar: AppBar(
-          title: const Text('裁一下'),
-          automaticallyImplyLeading: !_busy,
+        appBar: _dismissBar(
+          context,
+          title: '裁一下',
+          busy: _busy,
+          failed: _failed,
+          cancelKey: const Key('crop_cancel'),
+          onDismiss: () => Navigator.pop(context),
         ),
         body: SafeArea(
           child: _failed
-              ? _FailedBody(
-                  text: '这张照片裁不了，请重拍。',
-                  onBack: () => Navigator.pop(context),
-                )
+              ? const _FailedBody(text: '这张照片裁不了，请重拍。')
               : Column(
                   children: [
                     const Padding(
@@ -205,31 +206,10 @@ class _PhotoCropPageState extends State<PhotoCropPage> {
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            height: 52,
-                            child: TextButton(
-                              key: const Key('crop_cancel'),
-                              onPressed: lightPress(_busy ? null : () => Navigator.pop(context)),
-                              child: const Text(
-                                '取消',
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: BigButton(
-                              _busy ? '正在裁…' : '就留这块',
-                              key: const Key('crop_confirm'),
-                              onPressed: _busy ? null : _confirm,
-                            ),
-                          ),
-                        ],
+                      child: BigButton(
+                        _busy ? '正在裁…' : '就留这块',
+                        key: const Key('crop_confirm'),
+                        onPressed: _busy ? null : _confirm,
                       ),
                     ),
                   ],
@@ -395,16 +375,17 @@ class _PhotoClarityPageState extends State<PhotoClarityPage> {
     return PopScope(
       canPop: !_busy,
       child: Scaffold(
-        appBar: AppBar(
-          title: const Text('调清楚'),
-          automaticallyImplyLeading: !_busy,
+        appBar: _dismissBar(
+          context,
+          title: '调清楚',
+          busy: _busy,
+          failed: _failed,
+          cancelKey: const Key('clarity_cancel'),
+          onDismiss: () => Navigator.pop(context),
         ),
         body: SafeArea(
           child: _failed
-              ? _FailedBody(
-                  text: '这张照片处理不了，请重拍。',
-                  onBack: () => Navigator.pop(context),
-                )
+              ? const _FailedBody(text: '这张照片处理不了，请重拍。')
               : Column(
                   children: [
                     const Padding(
@@ -451,47 +432,26 @@ class _PhotoClarityPageState extends State<PhotoClarityPage> {
                             sliderKey: const Key('brightness_slider'),
                             onChanged: _busy ? null : _setBrightness,
                           ),
-                          SizedBox(
-                            height: 48,
-                            child: TextButton(
-                              key: const Key('clarity_reset'),
-                              onPressed: lightPress(_busy ? null : _reset),
-                              child: const Text(
-                                '还原',
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                          TextButton(
+                            key: const Key('clarity_reset'),
+                            onPressed: lightPress(_busy ? null : _reset),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                            ),
+                            child: const Text(
+                              '还原',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
                           Padding(
                             padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  height: 52,
-                                  child: TextButton(
-                                    key: const Key('clarity_cancel'),
-                                    onPressed: lightPress(_busy ? null : () => Navigator.pop(context)),
-                                    child: const Text(
-                                      '取消',
-                                      style: TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: BigButton(
-                                    _busy ? '正在调…' : '用这张',
-                                    key: const Key('clarity_confirm'),
-                                    onPressed: _busy ? null : _confirm,
-                                  ),
-                                ),
-                              ],
+                            child: BigButton(
+                              _busy ? '正在调…' : '用这张',
+                              key: const Key('clarity_confirm'),
+                              onPressed: _busy ? null : _confirm,
                             ),
                           ),
                         ],
@@ -550,21 +510,40 @@ class _PhotoClarityPageState extends State<PhotoClarityPage> {
   }
 }
 
+AppBar _dismissBar(
+  BuildContext context, {
+  required String title,
+  required bool busy,
+  required bool failed,
+  required Key cancelKey,
+  required VoidCallback onDismiss,
+}) {
+  final scaler = MediaQuery.textScalerOf(context);
+  return AppBar(
+    title: Text(title),
+    automaticallyImplyLeading: false,
+    toolbarHeight: dismissToolbarHeight(scaler),
+    leadingWidth: busy ? null : dismissLeadingWidth(scaler),
+    leading: busy
+        ? null
+        : CornerDismiss(
+            key: failed ? const Key('dismiss_back') : cancelKey,
+            label: failed ? '返回' : '取消',
+            onPressed: onDismiss,
+          ),
+  );
+}
+
 class _FailedBody extends StatelessWidget {
-  const _FailedBody({required this.text, required this.onBack});
+  const _FailedBody({required this.text});
   final String text;
-  final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(text, style: const TextStyle(fontSize: 18, height: 1.45)),
-          BigButton('返回', onPressed: onBack),
-        ],
+      child: Center(
+        child: Text(text, style: const TextStyle(fontSize: 18, height: 1.45)),
       ),
     );
   }

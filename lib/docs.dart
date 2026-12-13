@@ -129,25 +129,30 @@ class _DocsTabState extends State<DocsTab> {
         children: [
           MemberBar(store: store),
           const SizedBox(height: 8),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Expanded(
-                child: Text(
-                  '报告',
-                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
-                ),
+              const Text(
+                '报告',
+                style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
               ),
-              TextButton(
-                onPressed: lightPress(() => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => ComparePage(store: store)),
-                )),
-                child: const Text('异常对比', style: TextStyle(fontSize: 16)),
-              ),
-              TextButton(
-                onPressed: lightPress(() => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => ClaimPage(store: store)),
-                )),
-                child: const Text('理赔材料', style: TextStyle(fontSize: 16)),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  TextButton(
+                    onPressed: lightPress(() => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => ComparePage(store: store)),
+                    )),
+                    child: const Text('异常对比', style: TextStyle(fontSize: 16)),
+                  ),
+                  TextButton(
+                    onPressed: lightPress(() => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => ClaimPage(store: store)),
+                    )),
+                    child: const Text('理赔材料', style: TextStyle(fontSize: 16)),
+                  ),
+                ],
               ),
             ],
           ),
