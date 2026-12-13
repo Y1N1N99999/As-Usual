@@ -23,7 +23,7 @@ class MemberBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final ms = store.visibleMembers;
     return SizedBox(
-      height: 48,
+      height: memberBarHeight(MediaQuery.textScalerOf(context)),
       child: ListView(
         scrollDirection: Axis.horizontal,
         children: [
@@ -69,6 +69,12 @@ class MemberBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 家人切换条的高度跟着系统字号变，芯片里的名字才不会被裁掉。
+double memberBarHeight(TextScaler scaler) {
+  final text = scaler.scale(14) * 1.5 + 28;
+  return text < 48 ? 48 : text;
 }
 
 class _Chip extends StatelessWidget {
@@ -386,11 +392,11 @@ class SharePage extends StatelessWidget {
                     ),
                   for (final s in mine)
                     Tile(
-                      title: s.label,
-                      subtitle:
-                          '可以看：${store.memberById(s.memberId)?.name ?? ''}，${s.perm == 'edit' ? '可以帮忙改' : '只能看'}${s.status == 'pending' ? '，等待加入' : ''}',
-                      trailing: TextButton(
-                        onPressed: lightPress(() async {
+                      leading: CornerDismiss(
+                        key: Key('share_cancel_${s.id}'),
+                        label: '取消',
+                        color: rose,
+                        onPressed: () async {
                           if (!await confirm(
                             context,
                             '取消对${s.label}的邀请？',
@@ -404,9 +410,11 @@ class SharePage extends StatelessWidget {
                             if (context.mounted)
                               message(context, humanError(e));
                           }
-                        }),
-                        child: const Text('取消', style: TextStyle(color: rose)),
+                        },
                       ),
+                      title: s.label,
+                      subtitle:
+                          '可以看：${store.memberById(s.memberId)?.name ?? ''}，${s.perm == 'edit' ? '可以帮忙改' : '只能看'}${s.status == 'pending' ? '，等待加入' : ''}',
                     ),
                 ],
               ),

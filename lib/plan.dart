@@ -44,15 +44,15 @@ class _PlanTabState extends State<PlanTab> {
             onAll: () => setState(() => all = !all),
           ),
           const SizedBox(height: 8),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: Text(
-                  showAll ? '全家日程' : '日程',
-                  style: const TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
-                  ),
+              Text(
+                showAll ? '全家日程' : '日程',
+                style: const TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
               if (!showAll && store.canEdit())
@@ -148,6 +148,7 @@ class CourseProgress extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: Text(
@@ -158,9 +159,13 @@ class CourseProgress extends StatelessWidget {
                   ),
                 ),
               ),
-              Text(
-                '已做 $done 次，共 ${items.length} 次',
-                style: const TextStyle(color: muted),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  '已做 $done 次，共 ${items.length} 次',
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(color: muted),
+                ),
               ),
             ],
           ),
@@ -232,10 +237,14 @@ class CourseProgress extends StatelessWidget {
                         const SizedBox(height: 4),
                         Text(
                           '${i + 1}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                         Text(
                           _short('${items[i].data['date']}'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: muted, fontSize: 12),
                         ),
                       ],

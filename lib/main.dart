@@ -14,6 +14,7 @@ import 'plan.dart';
 import 'pro.dart';
 import 'statements.dart';
 import 'store.dart';
+import 'tab_guide.dart';
 import 'today.dart';
 import 'ui_common.dart';
 import 'visit.dart';
@@ -57,9 +58,7 @@ Future<void> main() async {
   try {
     await notifications.init();
   } catch (_) {}
-  try {
-    bigText.value = await secure.read(key: 'big_text') == '1';
-  } catch (_) {}
+  await loadTabGuide();
   openDocFromActivity = (context, store, id) {
     openDoc(context, store, id);
   };
@@ -117,36 +116,23 @@ class App extends StatelessWidget {
         ),
       ),
     );
-    return ValueListenableBuilder<bool>(
-      valueListenable: bigText,
-      builder: (context, big, _) => MaterialApp(
-        debugShowCheckedModeBanner: false,
-        title: '如常',
-        locale: const Locale('zh', 'CN'),
-        supportedLocales: const [Locale('zh', 'CN')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        theme: theme,
-        builder: (context, child) {
-          final mq = MediaQuery.of(context);
-          final factor = mq.textScaler.scale(10) / 10;
-          return MediaQuery(
-            data: mq.copyWith(
-              textScaler: TextScaler.linear(big ? factor * 1.22 : factor),
-            ),
-            child: child!,
-          );
-        },
-        home: problem != null
-            ? Scaffold(
-                body: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(problem!),
-                  ),
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: '如常',
+      locale: const Locale('zh', 'CN'),
+      supportedLocales: const [Locale('zh', 'CN')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: theme,
+      home: problem != null
+          ? Scaffold(
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(problem!),
                 ),
-              )
-            : const AuthGate(),
-      ),
+              ),
+            )
+          : const AuthGate(),
     );
   }
 }
@@ -607,32 +593,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         _ => PlanTab(store: store),
       };
     }
-    Widget item(int i, IconData icon, String label) {
-      final on = tab == i;
-      return Expanded(
-        child: InkWell(
-          onTap: lightPress(() => setState(() => tab = i)),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, color: on ? teal : muted, size: 27),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: on ? teal : muted,
-                    fontWeight: on ? FontWeight.w600 : FontWeight.normal,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -648,6 +608,25 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   ),
                 ],
               ),
+            ValueListenableBuilder<bool>(
+              valueListenable: tabGuideVisible,
+              builder: (context, show, _) {
+                if (!show) return const SizedBox.shrink();
+                return ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(context).height * 0.42,
+                  ),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+                    child: TabGuideCard(
+                      onDismiss: () {
+                        dismissTabGuide();
+                      },
+                    ),
+                  ),
+                );
+              },
+            ),
             Expanded(child: body),
           ],
         ),
@@ -668,26 +647,75 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         ),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      bottomNavigationBar: BottomAppBar(
-        color: Colors.white,
-        height: 72,
-        padding: EdgeInsets.zero,
-        shape: const AutomaticNotchedShape(
-          RoundedRectangleBorder(),
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(18)),
+      bottomNavigationBar: HomeNavBar(
+        tab: tab,
+        onSelect: (i) => setState(() => tab = i),
+      ),
+    );
+  }
+}
+
+/// 底部四个页面。高度跟着系统字号长高，避免字被底栏裁掉。
+double homeNavBarHeight(TextScaler scaler) {
+  final text = scaler.scale(13) * 1.45;
+  final height = 8 + 27 + 6 + text + 12;
+  return height < 72 ? 72 : height;
+}
+
+class HomeNavBar extends StatelessWidget {
+  const HomeNavBar({super.key, required this.tab, required this.onSelect});
+  final int tab;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget item(int i, IconData icon, String label) {
+      final on = tab == i;
+      return Expanded(
+        child: InkWell(
+          onTap: lightPress(() => onSelect(i)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: on ? teal : muted, size: 27),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: on ? teal : muted,
+                    fontWeight: on ? FontWeight.w600 : FontWeight.normal,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        notchMargin: 6,
-        child: Row(
-          children: [
-            item(0, Icons.wb_sunny_outlined, '今天'),
-            item(1, Icons.description_outlined, '报告'),
-            const SizedBox(width: 72),
-            item(2, Icons.medical_services_outlined, '就诊'),
-            item(3, Icons.event_note_outlined, '日程'),
-          ],
+      );
+    }
+
+    return BottomAppBar(
+      color: Colors.white,
+      height: homeNavBarHeight(MediaQuery.textScalerOf(context)),
+      padding: EdgeInsets.zero,
+      shape: const AutomaticNotchedShape(
+        RoundedRectangleBorder(),
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(18)),
         ),
+      ),
+      notchMargin: 6,
+      child: Row(
+        children: [
+          item(0, Icons.wb_sunny_outlined, '今天'),
+          item(1, Icons.description_outlined, '报告'),
+          const SizedBox(width: 72),
+          item(2, Icons.medical_services_outlined, '就诊'),
+          item(3, Icons.event_note_outlined, '日程'),
+        ],
       ),
     );
   }

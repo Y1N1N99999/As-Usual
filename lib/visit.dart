@@ -525,6 +525,7 @@ class _VisitTabState extends State<VisitTab> {
             child: Row(
               children: [
                 Expanded(
+                  flex: 2,
                   child: FilledButton(
                     onPressed: lightPress(() => openDoctorView(context, store)),
                     style: FilledButton.styleFrom(
@@ -537,6 +538,8 @@ class _VisitTabState extends State<VisitTab> {
                     ),
                     child: const Text(
                       '给医生看',
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w600,
@@ -545,8 +548,7 @@ class _VisitTabState extends State<VisitTab> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                SizedBox(
-                  width: 112,
+                Expanded(
                   child: OutlinedButton(
                     onPressed: lightPress(() => openRecording(context, store)),
                     style: OutlinedButton.styleFrom(
@@ -559,6 +561,8 @@ class _VisitTabState extends State<VisitTab> {
                     ),
                     child: const Text(
                       '录音',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w600,
