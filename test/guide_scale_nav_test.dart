@@ -205,7 +205,8 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('想到什么写什么，也可以直接说'), findsOneWidget);
+    expect(find.text('想到什么写什么'), findsOneWidget);
+    expect(find.textContaining('也可以直接说'), findsNothing);
     expect(find.text('想到什么就写什么，也可以直接说。'), findsNothing);
     clientStop(store);
   });

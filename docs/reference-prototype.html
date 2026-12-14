@@ -491,7 +491,7 @@ function vToday(){
  }else h+=`<section class="card"><h3>最近没有安排</h3><button class="btn sec" onclick="openPlanForm()">加一个日程</button></section>`;
  const tn=D().notes.filter(x=>x.date===TODAY).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
  h+=`<section class="card"><h3>${journalAsk()}</h3>`;
- h+=tn.length?tn.map(n=>`<button class="jrow" onclick="openJournal('${n.id}')"><span class="jt">${esc(n.time||'')}</span>${esc(n.text||'')}${n.temp!=null?`<span class="jt">体温 ${n.temp}℃</span>`:''}</button>`).join(''):`<p class="muted sm" style="margin-top:4px">想到什么就写什么，也可以直接说。</p>`;
+ h+=tn.length?tn.map(n=>`<button class="jrow" onclick="openJournal('${n.id}')"><span class="jt">${esc(n.time||'')}</span>${esc(n.text||'')}${n.temp!=null?`<span class="jt">体温 ${n.temp}℃</span>`:''}</button>`).join(''):`<p class="muted sm" style="margin-top:4px">想到什么就写什么。</p>`;
  h+=`<button class="btn" onclick="openJournal()">${tn.length?'再记一笔':'写一写'}</button><button class="btn line" onclick="ui.week=monday(TODAY);push('week')">这周记下的</button></section>`;
  h+=`<p class="foot">这里只帮你整理和提醒，不替代医生的判断。</p>`;
  return h;
@@ -870,7 +870,7 @@ function delRem(id){D().rem=D().rem.filter(x=>x.id!==id);save();closeSheet();ren
 function openAdd(){
  sheet(`<div class="sh-h"><h2>要记什么？</h2><button class="x" onclick="closeSheet()" aria-label="关闭">×</button></div>
  <button class="big" onclick="openShoot()"><span class="bi">${ICON.cam}</span><span>拍报告<small>化验单、片子报告、出院小结</small></span></button>
- <button class="big" onclick="closeSheet();openJournal()"><span class="bi">${ICON.heart}</span><span>记点什么<small>想到什么写什么，也可以直接说</small></span></button>
+ <button class="big" onclick="closeSheet();openJournal()"><span class="bi">${ICON.heart}</span><span>记点什么<small>想到什么写什么</small></span></button>
  <button class="big" onclick="openPlanForm()"><span class="bi">${ICON.cal}</span><span>加日程<small>复查、治疗、抽血、吃药</small></span></button>
  <button class="big" onclick="openQuick()"><span class="bi">${ICON.ask}</span><span>记一个想问医生的问题<small>看病时不会忘</small></span></button>`);
 }

@@ -643,7 +643,7 @@ List<Widget> addChoices(BuildContext context, RecordStore store) {
     BigChoice(
       icon: Icons.edit_note,
       title: '记点什么',
-      subtitle: '想到什么写什么，也可以直接说',
+      subtitle: '想到什么写什么',
       onTap: () {
         Navigator.pop(context);
         openJournal(context, store);
