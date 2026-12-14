@@ -105,14 +105,28 @@ void main() {
 
     await pump();
     expect(find.text('这四个页面可以这样用'), findsNothing);
-    expect(find.text('知道了'), findsNothing);
     expect(find.textContaining('中间的加号'), findsNothing);
-    expect(walkSteps.map((step) => step.tab), [1, 2, 3, 0]);
+    expect(walkSteps.map((step) => step.tab), [0, 1, 2, 3]);
+    expect(walkSteps.map((step) => step.copy), [
+      '想到什么，就写一句。',
+      '检查报告收在这里',
+      '要带什么、想问什么，先写在这儿。',
+      '该检查、该吃药、该康复，都替你记着',
+    ]);
+    expect(
+      walkSteps.where((step) => step.besideHeading).map((step) => step.tab),
+      [0],
+    );
     expect(find.text(walkSteps[0].copy), findsOneWidget);
     expect(find.text(walkSteps[1].copy), findsNothing);
     expect(find.text(walkNextLabel), findsOneWidget);
+    expect(find.text(walkSkipLabel), findsOneWidget);
+    expect(find.text(walkDoneLabel), findsNothing);
+    final bubble = tester.getTopLeft(find.text(walkSteps[0].copy));
+    expect(bubble.dy, greaterThan(heading.bottom));
 
-    await tester.tap(find.byKey(const Key('walk_scrim')));
+    final scrimTop = tester.getTopLeft(find.byKey(const Key('walk_scrim')));
+    await tester.tapAt(scrimTop + const Offset(16, 24));
     await tester.pump();
     expect(find.text(walkSteps[0].copy), findsOneWidget);
     expect(finished, isEmpty);
@@ -121,21 +135,58 @@ void main() {
     await tester.pump();
     expect(find.text(walkSteps[1].copy), findsOneWidget);
     expect(find.text(walkSteps[0].copy), findsNothing);
+    expect(find.text(walkNextLabel), findsOneWidget);
+    expect(find.text(walkSkipLabel), findsOneWidget);
+    expect(find.text(walkDoneLabel), findsNothing);
 
     await tester.tap(find.text(walkNextLabel));
     await tester.pump();
     expect(find.text(walkSteps[2].copy), findsOneWidget);
+    expect(find.text(walkNextLabel), findsOneWidget);
+    expect(find.text(walkSkipLabel), findsOneWidget);
+    expect(find.text(walkDoneLabel), findsNothing);
 
     await tester.tap(find.text(walkNextLabel));
     await tester.pump();
     expect(find.text(walkSteps[3].copy), findsOneWidget);
-    expect(walkSteps[3].besideHeading, isTrue);
-    expect(find.text(walkSteps[3].copy).evaluate().single, isNotNull);
-    final bubble = tester.getTopLeft(find.text(walkSteps[3].copy));
-    expect(bubble.dy, greaterThan(heading.bottom));
+    expect(walkSteps[3].besideHeading, isFalse);
+    expect(find.text(walkDoneLabel), findsOneWidget);
+    expect(find.text(walkSkipLabel), findsNothing);
+    expect(find.text(walkNextLabel), findsNothing);
     expect(finished, isEmpty);
 
+    await tester.tap(find.text(walkDoneLabel));
+    await tester.pump();
+    expect(finished, [1]);
+  });
+
+  testWidgets('skip on an earlier step ends the walkthrough', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(360, 700));
+    final finished = <int>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TabWalkthrough(
+          tabRects: const [
+            Rect.fromLTWH(0, 630, 72, 56),
+            Rect.fromLTWH(72, 630, 72, 56),
+            Rect.fromLTWH(216, 630, 72, 56),
+            Rect.fromLTWH(288, 630, 72, 56),
+          ],
+          onFinished: () => finished.add(1),
+        ),
+      ),
+    );
+
     await tester.tap(find.text(walkNextLabel));
+    await tester.pump();
+    await tester.tap(find.text(walkNextLabel));
+    await tester.pump();
+    expect(find.text('要带什么、想问什么，先写在这儿。'), findsOneWidget);
+    expect(find.text(walkSkipLabel), findsOneWidget);
+    expect(find.text(walkDoneLabel), findsNothing);
+
+    await tester.tap(find.text(walkSkipLabel));
     await tester.pump();
     expect(finished, [1]);
   });
@@ -161,6 +212,8 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text(walkSteps[0].copy), findsOneWidget);
     expect(find.text(walkNextLabel), findsOneWidget);
+    expect(find.text(walkSkipLabel), findsOneWidget);
+    expect(find.text(walkDoneLabel), findsNothing);
   });
 
   testWidgets('only the today-page hint sentence is removed', (tester) async {

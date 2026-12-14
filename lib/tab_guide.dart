@@ -49,24 +49,23 @@ class WalkStep {
   final int tab;
   final String copy;
 
-  /// 最后一步的句子放在「今天想记点什么？」旁边，而不是贴着底栏。
+  /// 「今天」这一步的句子放在「今天想记点什么？」旁边，而不是贴着底栏。
   final bool besideHeading;
 }
 
 const walkSteps = [
-  WalkStep(tab: 1, copy: '化验单、片子和出院小结，收在这里。'),
-  WalkStep(tab: 2, copy: '下次要带的报告和想问的问题，记在这里。'),
-  WalkStep(tab: 3, copy: '检查、用药、复健，到时间会提醒。'),
-  WalkStep(
-    tab: 0,
-    copy: '随手记一笔，就从这句下面开始。',
-    besideHeading: true,
-  ),
+  WalkStep(tab: 0, copy: '想到什么，就写一句。', besideHeading: true),
+  WalkStep(tab: 1, copy: '检查报告收在这里'),
+  WalkStep(tab: 2, copy: '要带什么、想问什么，先写在这儿。'),
+  WalkStep(tab: 3, copy: '该检查、该吃药、该康复，都替你记着'),
 ];
 
 const walkNextLabel = '下一步';
+const walkDoneLabel = '知道了';
+const walkSkipLabel = '跳过';
 
-/// 一次只点亮一个底栏。点「下一步」才进入下一步，点暗处不会自己跳。
+/// 一次只点亮一个底栏。前面三步点「下一步」才进入下一步，也可以点「跳过」结束。
+/// 最后一步只显示「知道了」，点它才结束。点暗处不会自己跳。
 class TabWalkthrough extends StatefulWidget {
   const TabWalkthrough({
     super.key,
@@ -96,6 +95,8 @@ class _TabWalkthroughState extends State<TabWalkthrough> {
   Rect? _measuredHeading;
 
   WalkStep get current => walkSteps[step];
+
+  bool get _last => step >= walkSteps.length - 1;
 
   @override
   void initState() {
@@ -157,9 +158,13 @@ class _TabWalkthroughState extends State<TabWalkthrough> {
     return true;
   }
 
+  void _finish() {
+    widget.onFinished();
+  }
+
   void _next() {
-    if (step >= walkSteps.length - 1) {
-      widget.onFinished();
+    if (_last) {
+      _finish();
       return;
     }
     setState(() {
@@ -234,20 +239,35 @@ class _TabWalkthroughState extends State<TabWalkthrough> {
                 key: Key('walk_copy_$step'),
                 style: const TextStyle(fontSize: 16, height: 1.4, color: ink),
               ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  key: const Key('walk_next'),
-                  onPressed: lightPress(_next),
-                  child: const Text(
-                    walkNextLabel,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: teal,
+              Row(
+                children: [
+                  if (!_last)
+                    TextButton(
+                      key: const Key('walk_skip'),
+                      onPressed: lightPress(_finish),
+                      child: const Text(
+                        walkSkipLabel,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: ink,
+                        ),
+                      ),
+                    ),
+                  const Spacer(),
+                  TextButton(
+                    key: const Key('walk_next'),
+                    onPressed: lightPress(_next),
+                    child: Text(
+                      _last ? walkDoneLabel : walkNextLabel,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: teal,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
             ],
           ),
@@ -278,10 +298,7 @@ class _TabWalkthroughState extends State<TabWalkthrough> {
       right: 16,
       top: 12,
       bottom: size.height - anchorTop + 10,
-      child: Align(
-        alignment: Alignment(center, 1),
-        child: card,
-      ),
+      child: Align(alignment: Alignment(center, 1), child: card),
     );
   }
 }
@@ -294,15 +311,10 @@ class _ScrimPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final shade = Path()..addRect(Offset.zero & size);
     for (final hole in holes) {
-      shade.addRRect(
-        RRect.fromRectAndRadius(hole, const Radius.circular(18)),
-      );
+      shade.addRRect(RRect.fromRectAndRadius(hole, const Radius.circular(18)));
     }
     shade.fillType = PathFillType.evenOdd;
-    canvas.drawPath(
-      shade,
-      Paint()..color = const Color(0x8A1F2633),
-    );
+    canvas.drawPath(shade, Paint()..color = const Color(0x8A1F2633));
   }
 
   @override
