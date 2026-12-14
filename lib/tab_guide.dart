@@ -3,105 +3,308 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'ui_common.dart';
 
-/// 第一次打开并关掉底部说明之后记下，和同意保存原件用的是同一套本机存储。
+/// 旧的整页卡片用过这个键。点过「知道了」也不算看过新的分步引导。
 const seenTabGuideKey = 'seen_tab_guide';
 
-final tabGuideVisible = ValueNotifier<bool>(false);
+/// 分步引导走完或关掉之后才记下。
+const seenTabWalkthroughKey = 'seen_tab_walkthrough';
+
+final tabWalkthroughVisible = ValueNotifier<bool>(false);
 
 const _guideStore = FlutterSecureStorage();
 
-/// 没有记下「已看过」时才显示。
-bool tabGuideShouldShow(String? stored) => stored != '1';
+/// 只看新引导有没有走完。旧卡片记下的 [previousCard] 不算数。
+bool tabWalkthroughShouldShow({String? previousCard, String? walkthrough}) {
+  final oldCardDismissed = previousCard == '1';
+  if (oldCardDismissed && walkthrough == '1') return false;
+  return walkthrough != '1';
+}
 
 Future<void> loadTabGuide() async {
   try {
-    tabGuideVisible.value = tabGuideShouldShow(
-      await _guideStore.read(key: seenTabGuideKey),
+    final walkthrough = await _guideStore.read(key: seenTabWalkthroughKey);
+    tabWalkthroughVisible.value = tabWalkthroughShouldShow(
+      walkthrough: walkthrough,
     );
   } catch (_) {
-    tabGuideVisible.value = false;
+    tabWalkthroughVisible.value = false;
   }
 }
 
-Future<void> dismissTabGuide() async {
-  tabGuideVisible.value = false;
+Future<void> dismissTabWalkthrough() async {
+  tabWalkthroughVisible.value = false;
   try {
-    await _guideStore.write(key: seenTabGuideKey, value: '1');
+    await _guideStore.write(key: seenTabWalkthroughKey, value: '1');
   } catch (_) {}
 }
 
-const tabGuideTitle = '这四个页面可以这样用';
+class WalkStep {
+  const WalkStep({
+    required this.tab,
+    required this.copy,
+    this.besideHeading = false,
+  });
 
-class TabGuideItem {
-  const TabGuideItem(this.tab, this.detail);
-  final String tab;
-  final String detail;
+  /// 底部栏里的位置：0 今天，1 报告，2 就诊，3 日程。
+  final int tab;
+  final String copy;
+
+  /// 最后一步的句子放在「今天想记点什么？」旁边，而不是贴着底栏。
+  final bool besideHeading;
 }
 
-const tabGuideItems = [
-  TabGuideItem('今天', '看今天的安排和最近的报告，也可以随手记一笔。'),
-  TabGuideItem('报告', '这里放化验单、片子报告和出院小结。可以查找、对比，也可以整理理赔材料。'),
-  TabGuideItem('就诊', '准备下次要带的报告和想问的问题。看病时可以录音，整理成笔记，再给医生看。'),
-  TabGuideItem('日程', '记下检查、用药、复健或其他安排，到时间会提醒。'),
+const walkSteps = [
+  WalkStep(tab: 1, copy: '化验单、片子和出院小结，收在这里。'),
+  WalkStep(tab: 2, copy: '下次要带的报告和想问的问题，记在这里。'),
+  WalkStep(tab: 3, copy: '检查、用药、复健，到时间会提醒。'),
+  WalkStep(
+    tab: 0,
+    copy: '随手记一笔，就从这句下面开始。',
+    besideHeading: true,
+  ),
 ];
 
-const tabGuidePlus = '中间的加号可以拍报告、记点什么，或者加一条日程。';
-const tabGuideDismissLabel = '知道了';
+const walkNextLabel = '下一步';
 
-class TabGuideCard extends StatelessWidget {
-  const TabGuideCard({super.key, required this.onDismiss});
-  final VoidCallback onDismiss;
+/// 一次只点亮一个底栏。点「下一步」才进入下一步，点暗处不会自己跳。
+class TabWalkthrough extends StatefulWidget {
+  const TabWalkthrough({
+    super.key,
+    this.tabKeys,
+    this.headingKey,
+    this.tabRects,
+    this.headingRect,
+    required this.onFinished,
+  });
+
+  final List<GlobalKey>? tabKeys;
+  final GlobalKey? headingKey;
+
+  /// 测试里直接给出位置。正式页面改用 [tabKeys]。
+  final List<Rect>? tabRects;
+  final Rect? headingRect;
+  final VoidCallback onFinished;
+
+  @override
+  State<TabWalkthrough> createState() => _TabWalkthroughState();
+}
+
+class _TabWalkthroughState extends State<TabWalkthrough> {
+  int step = 0;
+  var _revealedHeading = false;
+  List<Rect>? _measuredTabs;
+  Rect? _measuredHeading;
+
+  WalkStep get current => walkSteps[step];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+  }
+
+  @override
+  void didUpdateWidget(TabWalkthrough oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+  }
+
+  Future<void> _measure() async {
+    if (!mounted || widget.tabRects != null) return;
+    final keys = widget.tabKeys;
+    if (keys == null) return;
+    if (current.besideHeading && !_revealedHeading) {
+      final heading = widget.headingKey?.currentContext;
+      if (heading != null) {
+        _revealedHeading = true;
+        try {
+          await Scrollable.ensureVisible(
+            heading,
+            alignment: 0.22,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOut,
+          );
+        } catch (_) {}
+        if (!mounted) return;
+      }
+    }
+    final overlay = context.findRenderObject();
+    if (overlay is! RenderBox || !overlay.hasSize) return;
+    Rect? localOf(BuildContext? target) {
+      final box = target?.findRenderObject();
+      if (box is! RenderBox || !box.hasSize) return null;
+      final topLeft = overlay.globalToLocal(box.localToGlobal(Offset.zero));
+      return topLeft & box.size;
+    }
+
+    final tabs = [
+      for (final key in keys) localOf(key.currentContext) ?? Rect.zero,
+    ];
+    final heading = localOf(widget.headingKey?.currentContext);
+    if (!mounted) return;
+    if (_sameRects(_measuredTabs, tabs) && _measuredHeading == heading) return;
+    setState(() {
+      _measuredTabs = tabs;
+      _measuredHeading = heading;
+    });
+  }
+
+  bool _sameRects(List<Rect>? a, List<Rect> b) {
+    if (a == null || a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  void _next() {
+    if (step >= walkSteps.length - 1) {
+      widget.onFinished();
+      return;
+    }
+    setState(() {
+      step++;
+      _revealedHeading = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+  }
+
+  List<Rect> _holes(Size size) {
+    final tabs = widget.tabRects ?? _measuredTabs;
+    final holes = <Rect>[];
+    if (tabs != null && current.tab >= 0 && current.tab < tabs.length) {
+      final tab = tabs[current.tab];
+      if (tab.width > 0 && tab.height > 0) holes.add(tab.inflate(4));
+    }
+    if (current.besideHeading) {
+      final heading = widget.headingRect ?? _measuredHeading;
+      if (heading != null && heading.width > 0 && heading.height > 0) {
+        holes.add(heading.inflate(8));
+      }
+    }
+    return holes;
+  }
 
   @override
   Widget build(BuildContext context) {
-    return CardBox(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            tabGuideTitle,
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 10),
-          for (final item in tabGuideItems) ...[
-            Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: item.tab,
-                    style: const TextStyle(
-                      color: teal,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  TextSpan(text: '：${item.detail}'),
-                ],
-              ),
-              style: const TextStyle(fontSize: 15, height: 1.45, color: ink),
-            ),
-            const SizedBox(height: 8),
-          ],
-          const Text(
-            tabGuidePlus,
-            style: TextStyle(fontSize: 15, height: 1.45, color: muted),
-          ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              key: const Key('tab_guide_dismiss'),
-              onPressed: lightPress(onDismiss),
-              child: const Text(
-                tabGuideDismissLabel,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: teal,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = Size(constraints.maxWidth, constraints.maxHeight);
+        final holes = _holes(size);
+        final tabHole = holes.isEmpty ? null : holes.first;
+        final headingHole = current.besideHeading && holes.length > 1
+            ? holes.last
+            : null;
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                key: const Key('walk_scrim'),
+                onTap: () {},
+                behavior: HitTestBehavior.opaque,
+                child: CustomPaint(
+                  painter: _ScrimPainter(holes),
+                  child: const SizedBox.expand(),
                 ),
               ),
             ),
+            _bubble(size, tabHole, headingHole),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _bubble(Size size, Rect? tabHole, Rect? headingHole) {
+    final card = ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: size.width - 32),
+      child: Material(
+        color: Colors.white,
+        elevation: 8,
+        shadowColor: const Color(0x33000000),
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 8, 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                current.copy,
+                key: Key('walk_copy_$step'),
+                style: const TextStyle(fontSize: 16, height: 1.4, color: ink),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  key: const Key('walk_next'),
+                  onPressed: lightPress(_next),
+                  child: const Text(
+                    walkNextLabel,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: teal,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
+      ),
+    );
+
+    if (headingHole != null) {
+      final below = headingHole.bottom + 8;
+      if (size.height - below > 96) {
+        return Positioned(left: 16, right: 16, top: below, child: card);
+      }
+      return Positioned(
+        left: 16,
+        right: 16,
+        top: 12,
+        bottom: size.height - headingHole.top + 8,
+        child: Align(alignment: Alignment.bottomLeft, child: card),
+      );
+    }
+
+    final anchorTop = tabHole?.top ?? size.height - 88;
+    final center = tabHole == null
+        ? 0.0
+        : ((tabHole.center.dx / size.width) * 2 - 1).clamp(-1.0, 1.0);
+    return Positioned(
+      left: 16,
+      right: 16,
+      top: 12,
+      bottom: size.height - anchorTop + 10,
+      child: Align(
+        alignment: Alignment(center, 1),
+        child: card,
       ),
     );
   }
+}
+
+class _ScrimPainter extends CustomPainter {
+  _ScrimPainter(this.holes);
+  final List<Rect> holes;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shade = Path()..addRect(Offset.zero & size);
+    for (final hole in holes) {
+      shade.addRRect(
+        RRect.fromRectAndRadius(hole, const Radius.circular(18)),
+      );
+    }
+    shade.fillType = PathFillType.evenOdd;
+    canvas.drawPath(
+      shade,
+      Paint()..color = const Color(0x8A1F2633),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScrimPainter old) => old.holes != holes;
 }
