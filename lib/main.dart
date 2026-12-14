@@ -447,6 +447,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   late final RecordStore store;
   int tab = 0;
   bool syncing = false, again = false;
+  final _tabKeys = List.generate(4, (_) => GlobalKey());
+  final _todayHeading = GlobalKey();
 
   @override
   void initState() {
@@ -545,38 +547,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     }
     showSheet<void>(
       context,
-      SheetFrame(
-        title: '要记什么？',
-        children: [
-          BigChoice(
-            icon: Icons.photo_camera_outlined,
-            title: '拍报告',
-            subtitle: '化验单、片子报告、出院小结',
-            onTap: () {
-              Navigator.pop(context);
-              openShoot(context, store);
-            },
-          ),
-          BigChoice(
-            icon: Icons.edit_note,
-            title: '记点什么',
-            subtitle: '想到什么写什么，也可以直接说',
-            onTap: () {
-              Navigator.pop(context);
-              openJournal(context, store);
-            },
-          ),
-          BigChoice(
-            icon: Icons.event_outlined,
-            title: '加日程',
-            subtitle: '检查、用药、复健或其他',
-            onTap: () {
-              Navigator.pop(context);
-              openPlanEditor(context, store);
-            },
-          ),
-        ],
-      ),
+      SheetFrame(title: '要记什么？', children: addChoices(context, store)),
     );
   }
 
@@ -587,13 +558,19 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       body = const Center(child: CircularProgressIndicator());
     } else {
       body = switch (tab) {
-        0 => TodayTab(store: store, onReschedule: reschedule),
+        0 => TodayTab(
+          store: store,
+          onReschedule: reschedule,
+          headingKey: _todayHeading,
+        ),
         1 => DocsTab(store: store),
         2 => VisitTab(store: store),
         _ => PlanTab(store: store),
       };
     }
-    return Scaffold(
+    return Stack(
+      children: [
+        Scaffold(
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -608,25 +585,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   ),
                 ],
               ),
-            ValueListenableBuilder<bool>(
-              valueListenable: tabGuideVisible,
-              builder: (context, show, _) {
-                if (!show) return const SizedBox.shrink();
-                return ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.sizeOf(context).height * 0.42,
-                  ),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
-                    child: TabGuideCard(
-                      onDismiss: () {
-                        dismissTabGuide();
-                      },
-                    ),
-                  ),
-                );
-              },
-            ),
             Expanded(child: body),
           ],
         ),
@@ -650,9 +608,57 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       bottomNavigationBar: HomeNavBar(
         tab: tab,
         onSelect: (i) => setState(() => tab = i),
+        itemKeys: _tabKeys,
       ),
+    ),
+        ValueListenableBuilder<bool>(
+          valueListenable: tabWalkthroughVisible,
+          builder: (context, show, _) {
+            if (!show) return const SizedBox.shrink();
+            return Positioned.fill(
+              child: TabWalkthrough(
+                tabKeys: _tabKeys,
+                headingKey: _todayHeading,
+                onFinished: dismissTabWalkthrough,
+              ),
+            );
+          },
+        ),
+      ],
     );
   }
+}
+
+List<Widget> addChoices(BuildContext context, RecordStore store) {
+  return [
+    BigChoice(
+      icon: Icons.photo_camera_outlined,
+      title: '拍报告',
+      subtitle: '化验单、片子报告、出院小结',
+      onTap: () {
+        Navigator.pop(context);
+        openShoot(context, store);
+      },
+    ),
+    BigChoice(
+      icon: Icons.edit_note,
+      title: '记点什么',
+      subtitle: '想到什么写什么，也可以直接说',
+      onTap: () {
+        Navigator.pop(context);
+        openJournal(context, store);
+      },
+    ),
+    BigChoice(
+      icon: Icons.event_outlined,
+      title: '加日程',
+      subtitle: '检查、用药、复健或其他',
+      onTap: () {
+        Navigator.pop(context);
+        openPlanEditor(context, store);
+      },
+    ),
+  ];
 }
 
 /// 底部四个页面。高度跟着系统字号长高，避免字被底栏裁掉。
@@ -663,9 +669,15 @@ double homeNavBarHeight(TextScaler scaler) {
 }
 
 class HomeNavBar extends StatelessWidget {
-  const HomeNavBar({super.key, required this.tab, required this.onSelect});
+  const HomeNavBar({
+    super.key,
+    required this.tab,
+    required this.onSelect,
+    this.itemKeys,
+  });
   final int tab;
   final ValueChanged<int> onSelect;
+  final List<GlobalKey>? itemKeys;
 
   @override
   Widget build(BuildContext context) {
@@ -673,6 +685,7 @@ class HomeNavBar extends StatelessWidget {
       final on = tab == i;
       return Expanded(
         child: InkWell(
+          key: itemKeys?[i],
           onTap: lightPress(() => onSelect(i)),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),

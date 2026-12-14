@@ -15,9 +15,15 @@ import 'store.dart';
 import 'ui_common.dart';
 
 class TodayTab extends StatefulWidget {
-  const TodayTab({super.key, required this.store, required this.onReschedule});
+  const TodayTab({
+    super.key,
+    required this.store,
+    required this.onReschedule,
+    this.headingKey,
+  });
   final RecordStore store;
   final Future<void> Function() onReschedule;
+  final Key? headingKey;
 
   @override
   State<TodayTab> createState() => _TodayTabState();
@@ -223,20 +229,13 @@ class _TodayTabState extends State<TodayTab> {
                   store.current.isSelf
                       ? '今天想记点什么？'
                       : '替${store.current.name}记点什么？',
+                  key: widget.headingKey,
                   style: const TextStyle(
                     fontSize: 19,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                if (today.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 4),
-                    child: Text(
-                      '想到什么就写什么，也可以直接说。',
-                      style: TextStyle(color: muted),
-                    ),
-                  )
-                else
+                if (today.isNotEmpty)
                   for (final n in today)
                     Padding(
                       padding: const EdgeInsets.only(top: 10),

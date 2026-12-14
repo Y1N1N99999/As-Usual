@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:as_usual/domain.dart';
 import 'package:as_usual/family.dart';
+import 'package:as_usual/journal.dart';
 import 'package:as_usual/main.dart';
 import 'package:as_usual/photo_edit.dart';
 import 'package:as_usual/photo_edit_ui.dart';
@@ -16,11 +17,25 @@ import 'package:image/image.dart' as img;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
-  test('the guide shows until it has been dismissed', () {
-    expect(tabGuideShouldShow(null), isTrue);
-    expect(tabGuideShouldShow(''), isTrue);
-    expect(tabGuideShouldShow('0'), isTrue);
-    expect(tabGuideShouldShow('1'), isFalse);
+  test('dismissing the old card still leaves the walkthrough due', () {
+    expect(seenTabGuideKey, isNot(seenTabWalkthroughKey));
+    expect(
+      tabWalkthroughShouldShow(previousCard: '1', walkthrough: null),
+      isTrue,
+    );
+    expect(
+      tabWalkthroughShouldShow(previousCard: '1', walkthrough: ''),
+      isTrue,
+    );
+    expect(
+      tabWalkthroughShouldShow(previousCard: null, walkthrough: null),
+      isTrue,
+    );
+    expect(
+      tabWalkthroughShouldShow(previousCard: '1', walkthrough: '1'),
+      isFalse,
+    );
+    expect(tabWalkthroughShouldShow(walkthrough: '1'), isFalse);
   });
 
   testWidgets('system text scale reaches the app and is not clamped', (tester) async {
@@ -62,41 +77,137 @@ void main() {
     expect(find.text('我们的承诺'), findsOneWidget);
   });
 
-  testWidgets('the first-open guide names each tab and does not block the page', (tester) async {
-    var dismissed = 0;
-    var used = 0;
+  testWidgets('the walkthrough steps one tab at a time and drops the old card', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(360, 700));
+    final finished = <int>[];
+    final tabs = [
+      const Rect.fromLTWH(0, 630, 72, 56),
+      const Rect.fromLTWH(72, 630, 72, 56),
+      const Rect.fromLTWH(216, 630, 72, 56),
+      const Rect.fromLTWH(288, 630, 72, 56),
+    ];
+    const heading = Rect.fromLTWH(24, 280, 180, 28);
+
+    Future<void> pump() {
+      return tester.pumpWidget(
+        MaterialApp(
+          home: TabWalkthrough(
+            tabRects: tabs,
+            headingRect: heading,
+            onFinished: () => finished.add(1),
+          ),
+        ),
+      );
+    }
+
+    await pump();
+    expect(find.text('这四个页面可以这样用'), findsNothing);
+    expect(find.text('知道了'), findsNothing);
+    expect(find.textContaining('中间的加号'), findsNothing);
+    expect(walkSteps.map((step) => step.tab), [1, 2, 3, 0]);
+    expect(find.text(walkSteps[0].copy), findsOneWidget);
+    expect(find.text(walkSteps[1].copy), findsNothing);
+    expect(find.text(walkNextLabel), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('walk_scrim')));
+    await tester.pump();
+    expect(find.text(walkSteps[0].copy), findsOneWidget);
+    expect(finished, isEmpty);
+
+    await tester.tap(find.text(walkNextLabel));
+    await tester.pump();
+    expect(find.text(walkSteps[1].copy), findsOneWidget);
+    expect(find.text(walkSteps[0].copy), findsNothing);
+
+    await tester.tap(find.text(walkNextLabel));
+    await tester.pump();
+    expect(find.text(walkSteps[2].copy), findsOneWidget);
+
+    await tester.tap(find.text(walkNextLabel));
+    await tester.pump();
+    expect(find.text(walkSteps[3].copy), findsOneWidget);
+    expect(walkSteps[3].besideHeading, isTrue);
+    expect(find.text(walkSteps[3].copy).evaluate().single, isNotNull);
+    final bubble = tester.getTopLeft(find.text(walkSteps[3].copy));
+    expect(bubble.dy, greaterThan(heading.bottom));
+    expect(finished, isEmpty);
+
+    await tester.tap(find.text(walkNextLabel));
+    await tester.pump();
+    expect(finished, [1]);
+  });
+
+  testWidgets('the walkthrough stays readable at a large text size', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TabWalkthrough(
+          tabRects: const [
+            Rect.fromLTWH(0, 560, 60, 64),
+            Rect.fromLTWH(60, 560, 60, 64),
+            Rect.fromLTWH(196, 560, 60, 64),
+            Rect.fromLTWH(256, 560, 60, 64),
+          ],
+          onFinished: () {},
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text(walkSteps[0].copy), findsOneWidget);
+    expect(find.text(walkNextLabel), findsOneWidget);
+  });
+
+  testWidgets('only the today-page hint sentence is removed', (tester) async {
+    final store = _GuideStore(
+      SupabaseClient(
+        'https://example.supabase.co',
+        'public-anon-key',
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+      ),
+    );
+    store.members = [
+      Member('m1', 'user-1', '我', '本人', memberColors.first, true),
+    ];
+    store.currentId = 'm1';
+    store.selfId = 'm1';
+    store.loading = false;
+    clientStop(store);
+
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: Column(
-            children: [
-              TabGuideCard(onDismiss: () => dismissed++),
-              TextButton(onPressed: () => used++, child: const Text('去今天')),
-            ],
+          body: TodayTab(store: store, onReschedule: () async {}),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('今天想记点什么？'), findsOneWidget);
+    expect(find.text('想到什么就写什么，也可以直接说。'), findsNothing);
+
+    await tester.pumpWidget(MaterialApp(home: JournalPage(store: store)));
+    await tester.pump();
+    expect(find.text('想到什么就写什么。'), findsOneWidget);
+    expect(find.text('想到什么就写什么，也可以直接说。'), findsNothing);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ListView(children: addChoices(context, store)),
           ),
         ),
       ),
     );
-    expect(find.text(tabGuideTitle), findsOneWidget);
-    for (final item in tabGuideItems) {
-      expect(find.textContaining(item.tab), findsWidgets);
-      expect(find.textContaining(item.detail), findsOneWidget);
-    }
-    expect(find.text(tabGuidePlus), findsOneWidget);
-    final copy = tabGuideItems.map((item) => '${item.tab}${item.detail}').join(tabGuidePlus);
-    expect(copy.contains('患者'), isFalse);
-    expect(copy.contains('病人'), isFalse);
-    expect(copy.contains('病患'), isFalse);
-    expect(copy.contains('生病'), isFalse);
-
-    await tester.tap(find.text('去今天'));
     await tester.pump();
-    expect(used, 1);
-    expect(dismissed, 0);
-
-    await tester.tap(find.text(tabGuideDismissLabel));
-    await tester.pump();
-    expect(dismissed, 1);
+    expect(find.text('想到什么写什么，也可以直接说'), findsOneWidget);
+    expect(find.text('想到什么就写什么，也可以直接说。'), findsNothing);
+    clientStop(store);
   });
 
   testWidgets('main chrome holds at a large system text scale', (tester) async {
@@ -215,6 +326,20 @@ void main() {
     expect(tester.getTopLeft(find.text('取消')).dy, lessThan(tester.getTopLeft(find.text('删除')).dy));
     expect(tester.takeException(), isNull);
   });
+}
+
+class _GuideStore extends RecordStore {
+  _GuideStore(super.client);
+
+  @override
+  String get uid => 'user-1';
+
+  @override
+  Future<void> refreshStatus() async {}
+}
+
+void clientStop(RecordStore store) {
+  store.client.auth.stopAutoRefresh();
 }
 
 void expectLeading(WidgetTester tester, Finder control, Finder surface) {
