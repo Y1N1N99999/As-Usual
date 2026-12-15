@@ -303,22 +303,20 @@ class _FamilyPlanPageState extends State<FamilyPlanPage> {
                   style: TextStyle(color: muted, fontSize: 13, height: 1.6)),
             ] else ...[
               Wrap(spacing: 8, children: [
-                ChoiceChip(
+                DeepGreenChip(
                   label: Text('¥98 / 年', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: product == 'family_year' ? Colors.white : ink)),
                   selected: product == 'family_year',
                   showCheckmark: false,
-                  selectedColor: teal,
-                  backgroundColor: Colors.white,
-                  side: BorderSide(color: product == 'family_year' ? teal : line),
+                  idle: Colors.white,
+                  side: BorderSide(color: product == 'family_year' ? Colors.transparent : line),
                   onSelected: lightSelect((_) => setState(() => product = 'family_year')),
                 ),
-                ChoiceChip(
+                DeepGreenChip(
                   label: Text('¥12 / 月', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: product == 'family_month' ? Colors.white : ink)),
                   selected: product == 'family_month',
                   showCheckmark: false,
-                  selectedColor: teal,
-                  backgroundColor: Colors.white,
-                  side: BorderSide(color: product == 'family_month' ? teal : line),
+                  idle: Colors.white,
+                  side: BorderSide(color: product == 'family_month' ? Colors.transparent : line),
                   onSelected: lightSelect((_) => setState(() => product = 'family_month')),
                 ),
               ]),

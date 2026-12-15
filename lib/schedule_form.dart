@@ -631,7 +631,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
       runSpacing: 8,
       children: [
         for (final item in scheduleTypes)
-          ChoiceChip(
+          DeepGreenChip(
             label: Text(item),
             selected: type == item,
             showCheckmark: false,
@@ -640,9 +640,8 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
               fontWeight: FontWeight.w600,
               color: type == item ? Colors.white : ink,
             ),
-            selectedColor: teal,
-            backgroundColor: Colors.white,
-            side: BorderSide(color: type == item ? teal : line),
+            idle: Colors.white,
+            side: BorderSide(color: type == item ? Colors.transparent : line),
             onSelected: (_) => _setType(item),
           ),
       ],
@@ -843,7 +842,9 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
                 suffixIcon: slot.meds.length > 1
                     ? IconButton(
                         tooltip: '去掉',
-                        onPressed: lightPress(() => _removeMed(index, medIndex)),
+                        onPressed: lightPress(
+                          () => _removeMed(index, medIndex),
+                        ),
                         icon: const Icon(Icons.close, size: 18),
                       )
                     : null,

@@ -530,7 +530,7 @@ class _VisitTabState extends State<VisitTab> {
                   child: FilledButton(
                     onPressed: lightPress(() => openDoctorView(context, store)),
                     style: FilledButton.styleFrom(
-                      backgroundColor: pine,
+                      backgroundColor: Colors.transparent,
                       foregroundColor: Colors.white,
                       minimumSize: const Size.fromHeight(54),
                       shape: RoundedRectangleBorder(

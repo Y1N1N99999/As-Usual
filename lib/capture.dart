@@ -1239,7 +1239,7 @@ class _CapturePageState extends State<CapturePage> {
           disabledForegroundColor: const Color(0xffa7aeb8),
           textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        ),
+        ).copyWith(backgroundBuilder: plainButtonFace),
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(

@@ -18,6 +18,101 @@ const ivory = Color(0xfffffbf6);
 const sand = Color(0xfff3e4d4);
 const blush = Color(0xfff6ddd0);
 
+/// 深青绿上的一层暖光。上沿略亮、略暖，下沿回到手账原来的那支绿。
+const deepGreenGradient = LinearGradient(
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+  colors: [Color(0xFF227066), Color(0xFF16585C), Color(0xFF0F4C54)],
+  stops: [0.0, 0.48, 1.0],
+);
+
+/// 按钮自己的底色露出来。用来挡住主题里的深青绿渐变。
+Widget plainButtonFace(
+  BuildContext context,
+  Set<WidgetState> states,
+  Widget? child,
+) {
+  return child ?? const SizedBox.shrink();
+}
+
+/// 深青绿按钮的填充。停用时不盖渐变，让主题的浅色底露出来。
+Widget deepGreenButtonFace(
+  BuildContext context,
+  Set<WidgetState> states,
+  Widget? child,
+) {
+  final body = child ?? const SizedBox.shrink();
+  if (states.contains(WidgetState.disabled)) return body;
+  return DecoratedBox(
+    decoration: const BoxDecoration(gradient: deepGreenGradient),
+    child: body,
+  );
+}
+
+/// 选中时铺深青绿渐变的芯片。芯片自己的填充是透明的，颜色画在后面。
+class DeepGreenChip extends StatelessWidget {
+  const DeepGreenChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+    this.avatar,
+    this.labelStyle,
+    this.idle = sand,
+    this.side = BorderSide.none,
+    this.showCheckmark = true,
+    this.filter = false,
+  });
+
+  final Widget label;
+  final bool selected;
+  final ValueChanged<bool>? onSelected;
+  final Widget? avatar;
+  final TextStyle? labelStyle;
+  final Color idle;
+  final BorderSide side;
+  final bool showCheckmark;
+  final bool filter;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(20),
+    );
+    const fill = WidgetStatePropertyAll<Color?>(Colors.transparent);
+    final chip = filter
+        ? FilterChip(
+            label: label,
+            selected: selected,
+            showCheckmark: showCheckmark,
+            labelStyle: labelStyle,
+            color: fill,
+            side: side,
+            shape: shape,
+            onSelected: onSelected,
+          )
+        : ChoiceChip(
+            label: label,
+            avatar: avatar,
+            selected: selected,
+            showCheckmark: showCheckmark,
+            labelStyle: labelStyle,
+            color: fill,
+            side: side,
+            shape: shape,
+            onSelected: onSelected,
+          );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: selected ? deepGreenGradient : null,
+        color: selected ? null : idle,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: chip,
+    );
+  }
+}
+
 /// 手机上铺满，平板上收成一栏手账，不把稀疏的内容拉满。
 const contentMaxWidth = 640.0;
 const formMaxWidth = 460.0;
@@ -41,10 +136,7 @@ const quietShadows = <BoxShadow>[
 ];
 
 /// 暖象牙色的一层。靠柔和的阴影托起来，不再描一圈细边。
-BoxDecoration paperCard({
-  double radius = cardRadius,
-  Color color = ivory,
-}) {
+BoxDecoration paperCard({double radius = cardRadius, Color color = ivory}) {
   return BoxDecoration(
     color: color,
     borderRadius: BorderRadius.circular(radius),
@@ -538,6 +630,7 @@ class BigButton extends StatelessWidget {
           style: style.copyWith(
             backgroundColor: const WidgetStatePropertyAll(sand),
             foregroundColor: const WidgetStatePropertyAll(teal),
+            backgroundBuilder: plainButtonFace,
           ),
           child: Text(label),
         ),
@@ -554,6 +647,7 @@ class BigButton extends StatelessWidget {
           onPressed: lightPress(onPressed),
           style: style.copyWith(
             backgroundColor: const WidgetStatePropertyAll(rose),
+            backgroundBuilder: plainButtonFace,
           ),
           child: Text(label),
         ),
@@ -845,7 +939,8 @@ class CheckCircle extends StatelessWidget {
         height: 34,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: checked ? teal : sand,
+          gradient: checked ? deepGreenGradient : null,
+          color: checked ? null : sand,
           border: Border.all(
             color: checked ? teal : const Color(0xffd9c6b6),
             width: 1.6,

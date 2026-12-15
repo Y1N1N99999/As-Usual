@@ -204,8 +204,11 @@ class CourseProgress extends StatelessWidget {
                                 height: 20,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
+                                  gradient: courseDone(items[i])
+                                      ? deepGreenGradient
+                                      : null,
                                   color: courseDone(items[i])
-                                      ? teal
+                                      ? null
                                       : Colors.white,
                                   border: Border.all(
                                     color: courseDone(items[i]) || i == next
