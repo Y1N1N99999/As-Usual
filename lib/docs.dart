@@ -124,10 +124,12 @@ class _DocsTabState extends State<DocsTab> {
     }
     return JournalScaffold(
       child: SoftArrive(
-        child: RefreshIndicator(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 36),
+          child: RefreshIndicator(
       onRefresh: store.refresh,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 110),
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
         children: [
           MemberBar(store: store),
           const SizedBox(height: 8),
@@ -235,6 +237,7 @@ class _DocsTabState extends State<DocsTab> {
             ],
         ],
       ),
+          ),
         ),
       ),
     );
