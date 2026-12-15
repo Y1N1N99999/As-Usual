@@ -803,7 +803,7 @@ class _ShootConfirm extends StatelessWidget {
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
             color: pageBg,
-            borderRadius: BorderRadius.circular(cardRadius),
+            borderRadius: BorderRadius.circular(18),
           ),
           child: recognized
               ? Column(
@@ -1185,7 +1185,7 @@ class _DocEditorState extends State<DocEditor> {
           runSpacing: 8,
           children: [
             for (final c in docCategories)
-              ChoiceChip(
+              DeepGreenChip(
                 label: Text(c, style: const TextStyle(fontSize: 16)),
                 selected: category == c,
                 onSelected: (_) => setState(() => category = c),
@@ -1223,7 +1223,7 @@ class _DocEditorState extends State<DocEditor> {
             runSpacing: 8,
             children: [
               for (final m in imagingModalities)
-                ChoiceChip(
+                DeepGreenChip(
                   label: Text(m, style: const TextStyle(fontSize: 16)),
                   selected: modality == m,
                   onSelected: (_) =>
@@ -1375,7 +1375,8 @@ class _MetricPickerState extends State<MetricPicker> {
             runSpacing: 8,
             children: [
               for (final d in metricCatalog.where((d) => d.group == g))
-                FilterChip(
+                DeepGreenChip(
+                  filter: true,
                   label: Text(d.name),
                   selected:
                       picked.contains(d.id) || widget.existing.contains(d.id),
@@ -1417,7 +1418,7 @@ class UnsupportedReportNotice extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
         color: remindSoft,
-        borderRadius: BorderRadius.circular(cardRadius),
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1520,7 +1521,7 @@ class ReportItemTiles extends StatelessWidget {
         Container(
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(cardRadius),
+            borderRadius: BorderRadius.circular(18),
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -1531,6 +1532,7 @@ class ReportItemTiles extends StatelessWidget {
                   onOpen: itemOpensComparison(items[i])
                       ? () => onOpen(items[i])
                       : null,
+                  showDivider: i < items.length - 1,
                 ),
             ],
           ),
@@ -1544,10 +1546,12 @@ class _ReportItemTile extends StatelessWidget {
   const _ReportItemTile({
     required this.item,
     required this.onOpen,
+    required this.showDivider,
   });
 
   final Json item;
   final VoidCallback? onOpen;
+  final bool showDivider;
 
   @override
   Widget build(BuildContext context) {
@@ -1561,6 +1565,9 @@ class _ReportItemTile extends StatelessWidget {
             : flag == '↓'
             ? lowSoft
             : Colors.white,
+        border: showDivider
+            ? const Border(bottom: BorderSide(color: paperLine))
+            : null,
       ),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
@@ -1675,7 +1682,7 @@ class DocPage extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(cardRadius),
+                  borderRadius: BorderRadius.circular(22),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1716,7 +1723,7 @@ class DocPage extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    borderRadius: BorderRadius.circular(cardRadius),
+                    borderRadius: BorderRadius.circular(18),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1800,9 +1807,9 @@ class DocPage extends StatelessWidget {
                 const SizedBox(height: 12),
                 Material(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(cardRadius),
+                  borderRadius: BorderRadius.circular(18),
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(cardRadius),
+                    borderRadius: BorderRadius.circular(18),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => ComparePage(
@@ -1966,7 +1973,7 @@ class _CountPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(controlRadius),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         text,

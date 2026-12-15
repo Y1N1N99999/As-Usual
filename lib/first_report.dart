@@ -24,7 +24,7 @@ Future<bool> showNextCheckPrompt(BuildContext context) {
     useSafeArea: true,
     backgroundColor: ivory,
     barrierColor: const Color.fromRGBO(20, 30, 35, 0.38),
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(cardRadius))),
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
     builder: (sheet) => NextCheckSheet(
       onSchedule: () => Navigator.pop(sheet, true),
       onLater: () => Navigator.pop(sheet, false),
@@ -72,7 +72,7 @@ Future<FirstReportNext> showFirstReportSaved(
     useSafeArea: true,
     backgroundColor: ivory,
     barrierColor: const Color.fromRGBO(20, 30, 35, 0.38),
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(cardRadius))),
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
     builder: (sheet) => FirstReportSavedSheet(
       data: data,
       onShoot: () => Navigator.pop(sheet, FirstReportNext.shoot),
@@ -142,7 +142,7 @@ class _FirstReportSavedSheetState extends State<FirstReportSavedSheet> {
           const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: tealSoft, borderRadius: BorderRadius.circular(cardRadius)),
+            decoration: BoxDecoration(color: tealSoft, borderRadius: BorderRadius.circular(18)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (headline != null) ...[
                 const Text('认出来是', style: TextStyle(color: teal, fontSize: 14, fontWeight: FontWeight.w700)),

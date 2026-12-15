@@ -59,7 +59,7 @@ Future<DateTime?> showScheduleDatePicker(
     builder: (dialogContext) => Dialog(
       backgroundColor: Colors.white,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(cardRadius)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: RepaintBoundary(
         key: const Key('schedule_date_dialog'),
         child: ColoredBox(
@@ -103,7 +103,7 @@ Future<String> showScheduleTimePicker(BuildContext context, String initial) {
     context: context,
     backgroundColor: Colors.white,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(cardRadius)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (context) => _PickerSheet(
       boundaryKey: const Key('schedule_time_sheet'),
@@ -129,7 +129,7 @@ Future<int> showScheduleDurationPicker(BuildContext context, int initial) {
     context: context,
     backgroundColor: Colors.white,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(cardRadius)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (context) => _DurationWheel(
       initial: selected,
@@ -631,7 +631,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
       runSpacing: 8,
       children: [
         for (final item in scheduleTypes)
-          ChoiceChip(
+          DeepGreenChip(
             label: Text(item),
             selected: type == item,
             showCheckmark: false,
@@ -640,9 +640,8 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
               fontWeight: FontWeight.w600,
               color: type == item ? Colors.white : ink,
             ),
-            selectedColor: teal,
-            backgroundColor: Colors.white,
-            side: BorderSide(color: type == item ? teal : line),
+            idle: Colors.white,
+            side: BorderSide(color: type == item ? Colors.transparent : line),
             onSelected: (_) => _setType(item),
           ),
       ],
@@ -843,7 +842,9 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
                 suffixIcon: slot.meds.length > 1
                     ? IconButton(
                         tooltip: '去掉',
-                        onPressed: lightPress(() => _removeMed(index, medIndex)),
+                        onPressed: lightPress(
+                          () => _removeMed(index, medIndex),
+                        ),
                         icon: const Icon(Icons.close, size: 18),
                       )
                     : null,

@@ -32,6 +32,7 @@ class MemberBar extends StatelessWidget {
               label: m.name,
               avatar: m.isSelf ? '' : m.name.characters.last,
               person: m.isSelf,
+              color: hexColor(m.color),
               selected: !allSelected && m.id == store.current.id,
               onTap: () async {
                 final changed = m.id != store.current.id || allSelected;
@@ -45,6 +46,7 @@ class MemberBar extends StatelessWidget {
             _Chip(
               label: '全家',
               avatar: '全',
+              color: muted,
               selected: allSelected,
               onTap: onAll!,
             ),
@@ -63,7 +65,7 @@ class MemberBar extends StatelessWidget {
               backgroundColor: Colors.white,
               side: const BorderSide(color: line),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(controlRadius),
+                borderRadius: BorderRadius.circular(20),
               ),
               onPressed: lightPress(() => openMemberEditor(context, store)),
             ),
@@ -84,11 +86,13 @@ class _Chip extends StatelessWidget {
   const _Chip({
     required this.label,
     required this.avatar,
+    required this.color,
     required this.selected,
     required this.onTap,
     this.person = false,
   });
   final String label, avatar;
+  final Color color;
   final bool selected;
   final bool person;
   final VoidCallback onTap;
@@ -96,21 +100,15 @@ class _Chip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(right: 8),
-    child: ChoiceChip(
+    child: DeepGreenChip(
       avatar: person
-          ? Icon(Icons.person, size: 18, color: selected ? pageBg : inkBrown)
-          : Container(
-              width: 28,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: inkBrown,
-                borderRadius: BorderRadius.circular(8),
-              ),
+          ? Icon(Icons.person, size: 18, color: selected ? Colors.white : teal)
+          : CircleAvatar(
+              backgroundColor: color,
               child: Text(
                 avatar,
                 style: const TextStyle(
-                  color: pageBg,
+                  color: Colors.white,
                   fontSize: 13,
                   fontWeight: FontWeight.bold,
                 ),
@@ -118,15 +116,12 @@ class _Chip extends StatelessWidget {
             ),
       label: Text(label),
       labelStyle: TextStyle(
-        color: selected ? pageBg : ink,
+        color: selected ? Colors.white : ink,
         fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
       ),
       selected: selected,
       showCheckmark: false,
-      selectedColor: inkBrown,
-      backgroundColor: sand,
-      side: paperSide,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(controlRadius)),
+      idle: sand,
       onSelected: lightSelect((_) => onTap()),
     ),
   );
@@ -177,17 +172,11 @@ class MembersPage extends StatelessWidget {
                 children: [
                   for (final m in mine)
                     Tile(
-                      leading: Container(
-                        width: 36,
-                        height: 36,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: inkBrown,
-                          borderRadius: BorderRadius.circular(controlRadius),
-                        ),
+                      leading: CircleAvatar(
+                        backgroundColor: hexColor(m.color),
                         child: Text(
                           m.name.characters.last,
-                          style: const TextStyle(color: pageBg),
+                          style: const TextStyle(color: Colors.white),
                         ),
                       ),
                       title: m.name,
@@ -208,17 +197,11 @@ class MembersPage extends StatelessWidget {
                   children: [
                     for (final m in shared)
                       Tile(
-                        leading: Container(
-                          width: 36,
-                          height: 36,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: inkBrown,
-                            borderRadius: BorderRadius.circular(controlRadius),
-                          ),
+                        leading: CircleAvatar(
+                          backgroundColor: hexColor(m.color),
                           child: Text(
                             m.name.characters.last,
-                            style: const TextStyle(color: pageBg),
+                            style: const TextStyle(color: Colors.white),
                           ),
                         ),
                         title: m.name,
@@ -346,7 +329,7 @@ class _MemberEditorState extends State<_MemberEditor> {
             for (final r in relations.where(
               (r) => m?.isSelf == true || r != '本人',
             ))
-              ChoiceChip(
+              DeepGreenChip(
                 label: Text(r, style: const TextStyle(fontSize: 16)),
                 selected: relation == r,
                 onSelected: m?.isSelf == true
@@ -564,7 +547,7 @@ class _InviteSheetState extends State<_InviteSheet> {
           runSpacing: 8,
           children: [
             for (final m in mine)
-              ChoiceChip(
+              DeepGreenChip(
                 label: Text(m.name, style: const TextStyle(fontSize: 16)),
                 selected: who == m.id,
                 onSelected: code == null
@@ -588,14 +571,14 @@ class _InviteSheetState extends State<_InviteSheet> {
         Wrap(
           spacing: 8,
           children: [
-            ChoiceChip(
+            DeepGreenChip(
               label: const Text('只能看', style: TextStyle(fontSize: 16)),
               selected: perm == 'view',
               onSelected: code == null
                   ? (_) => setState(() => perm = 'view')
                   : null,
             ),
-            ChoiceChip(
+            DeepGreenChip(
               label: const Text('可以帮忙改', style: TextStyle(fontSize: 16)),
               selected: perm == 'edit',
               onSelected: code == null
@@ -612,7 +595,7 @@ class _InviteSheetState extends State<_InviteSheet> {
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               color: pageBg,
-              borderRadius: BorderRadius.circular(cardRadius),
+              borderRadius: BorderRadius.circular(18),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

@@ -124,7 +124,7 @@ Future<void> showUpsell(BuildContext context, RecordStore store, String reason) 
           Container(
             margin: const EdgeInsets.only(top: 14),
             padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(color: pageBg, borderRadius: BorderRadius.circular(cardRadius), border: Border.all(color: line)),
+            decoration: BoxDecoration(color: pageBg, borderRadius: BorderRadius.circular(18), border: Border.all(color: line)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('¥98 / 年', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
               Text(yearlySavingsLine(), style: const TextStyle(color: teal, fontWeight: FontWeight.w700)),
@@ -303,22 +303,20 @@ class _FamilyPlanPageState extends State<FamilyPlanPage> {
                   style: TextStyle(color: muted, fontSize: 13, height: 1.6)),
             ] else ...[
               Wrap(spacing: 8, children: [
-                ChoiceChip(
+                DeepGreenChip(
                   label: Text('¥98 / 年', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: product == 'family_year' ? Colors.white : ink)),
                   selected: product == 'family_year',
                   showCheckmark: false,
-                  selectedColor: teal,
-                  backgroundColor: Colors.white,
-                  side: BorderSide(color: product == 'family_year' ? teal : line),
+                  idle: Colors.white,
+                  side: BorderSide(color: product == 'family_year' ? Colors.transparent : line),
                   onSelected: lightSelect((_) => setState(() => product = 'family_year')),
                 ),
-                ChoiceChip(
+                DeepGreenChip(
                   label: Text('¥12 / 月', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: product == 'family_month' ? Colors.white : ink)),
                   selected: product == 'family_month',
                   showCheckmark: false,
-                  selectedColor: teal,
-                  backgroundColor: Colors.white,
-                  side: BorderSide(color: product == 'family_month' ? teal : line),
+                  idle: Colors.white,
+                  side: BorderSide(color: product == 'family_month' ? Colors.transparent : line),
                   onSelected: lightSelect((_) => setState(() => product = 'family_month')),
                 ),
               ]),
@@ -359,11 +357,7 @@ class GiftCardPreview extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: suXin,
-        borderRadius: BorderRadius.circular(cardRadius),
-        border: Border.all(color: line),
-      ),
+      decoration: BoxDecoration(color: tealSoft, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0x220F4C54))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(giftCardDedication(to), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
         if (note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(note, style: const TextStyle(fontSize: 16, height: 1.6))),
