@@ -133,10 +133,7 @@ class _DocsTabState extends State<DocsTab> {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text(
-                '报告',
-                style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
-              ),
+              const Text('报告', style: pageTitleStyle),
               Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
@@ -156,58 +153,61 @@ class _DocsTabState extends State<DocsTab> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           const Text(
             '报告夹',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: ink),
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: TextField(
-                  decoration: const InputDecoration(
-                    hintText: '找一份，比如 CT、血常规',
-                    prefixIcon: Icon(Icons.search),
-                    fillColor: Colors.white,
-                  ),
-                  onChanged: _setQuery,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final search = TextField(
+                decoration: const InputDecoration(
+                  hintText: '找一份，比如 CT、血常规',
+                  prefixIcon: Icon(Icons.search, color: muted),
+                  fillColor: Colors.white,
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                flex: 2,
-                child: DropdownButtonFormField<String>(
-                  initialValue: category,
-                  isExpanded: true,
-                  decoration: const InputDecoration(fillColor: Colors.white),
-                  items: [
-                    for (final c in cats)
-                      DropdownMenuItem(value: c, child: Text(c)),
+                onChanged: _setQuery,
+              );
+              final filter = DropdownButtonFormField<String>(
+                initialValue: category,
+                isExpanded: true,
+                decoration: const InputDecoration(fillColor: Colors.white),
+                items: [
+                  for (final c in cats)
+                    DropdownMenuItem(value: c, child: Text(c)),
+                ],
+                onChanged: (v) => setState(() => category = v ?? '全部'),
+              );
+              if (constraints.maxWidth < 560) {
+                return Column(
+                  children: [
+                    search,
+                    const SizedBox(height: 10),
+                    filter,
                   ],
-                  onChanged: (v) => setState(() => category = v ?? '全部'),
-                ),
-              ),
-            ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(flex: 3, child: search),
+                  const SizedBox(width: 10),
+                  Expanded(flex: 2, child: filter),
+                ],
+              );
+            },
           ),
           if (docs.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 40),
-              child: Column(
-                children: [
-                  const Text(
-                    '还没有报告',
-                    style: TextStyle(color: muted, fontSize: 17),
+            Column(
+              children: [
+                const EmptyMark(icon: Icons.description_outlined, text: '还没有报告'),
+                if (store.canEdit())
+                  BigButton(
+                    '拍第一份报告',
+                    tone: BigTone.soft,
+                    onPressed: () => openShoot(context, store),
                   ),
-                  if (store.canEdit())
-                    BigButton(
-                      '拍第一份报告',
-                      tone: BigTone.soft,
-                      onPressed: () => openShoot(context, store),
-                    ),
-                ],
-              ),
+              ],
             )
           else if (list.isEmpty)
             const Padding(
@@ -259,16 +259,15 @@ class _DocIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final pdf = filesOf(doc).any((f) => f['mime'] == 'application/pdf');
     return Container(
-      width: 40,
-      height: 50,
+      width: 42,
+      height: 48,
       decoration: BoxDecoration(
-        color: const Color(0xfffbfbf8),
-        border: Border.all(color: line),
-        borderRadius: BorderRadius.circular(6),
+        color: pdf ? roseSoft : tealSoft,
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Icon(
         pdf ? Icons.picture_as_pdf_outlined : Icons.description_outlined,
-        color: pdf ? rose : muted,
+        color: pdf ? rose : teal,
         size: 22,
       ),
     );

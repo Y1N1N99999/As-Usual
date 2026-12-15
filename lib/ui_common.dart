@@ -4,16 +4,120 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'domain.dart';
 
 const teal = Color(0xff0f4c54);
-const tealSoft = Color(0xffe6f1f2);
+const tealSoft = Color(0xffe7f3f4);
 const rose = Color(0xffb83c62);
-const roseSoft = Color(0xfff7e6ec);
+const roseSoft = Color(0xfff8e8ee);
 const blue = Color(0xff3557b7);
 const amber = Color(0xff8a5a0b);
-const amberSoft = Color(0xfff6eedc);
-const ink = Color(0xff1f2633);
-const muted = Color(0xff6b7380);
-const line = Color(0xffe4e7eb);
+const amberSoft = Color(0xfff7f0e2);
+const ink = Color(0xff1c2430);
+const muted = Color(0xff6e675c);
+const line = Color(0xffe6e1d6);
 const pageBg = Color(0xfff7f5f0);
+
+/// 手机上铺满，平板上收成一栏，左右留出纸色。
+const contentMaxWidth = 840.0;
+const formMaxWidth = 460.0;
+const cardRadius = 22.0;
+const controlRadius = 14.0;
+
+const pageTitleStyle = TextStyle(
+  fontSize: 30,
+  fontWeight: FontWeight.w700,
+  height: 1.15,
+  color: ink,
+);
+
+const cardShadows = <BoxShadow>[
+  BoxShadow(color: Color(0x0A1C2430), blurRadius: 1, offset: Offset(0, 1)),
+  BoxShadow(color: Color(0x121C2430), blurRadius: 18, offset: Offset(0, 8)),
+];
+
+/// 白底卡片：细边加上一层很轻的影子，和纸色背景分开。
+BoxDecoration paperCard({
+  double radius = cardRadius,
+  Color color = Colors.white,
+}) {
+  return BoxDecoration(
+    color: color,
+    borderRadius: BorderRadius.circular(radius),
+    border: Border.all(color: line),
+    boxShadow: cardShadows,
+  );
+}
+
+/// 有最大宽度、同时把高度交给子组件。列表和带 Expanded 的页面都能用。
+class PageColumn extends StatelessWidget {
+  const PageColumn({
+    super.key,
+    required this.child,
+    this.maxWidth = contentMaxWidth,
+  });
+  final Widget child;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth > maxWidth
+            ? maxWidth
+            : constraints.maxWidth;
+        if (!constraints.hasBoundedHeight) {
+          return Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: width),
+              child: child,
+            ),
+          );
+        }
+        return Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            width: width,
+            height: constraints.maxHeight,
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 空列表上的安静提示，不抢主操作。
+class EmptyMark extends StatelessWidget {
+  const EmptyMark({super.key, required this.icon, required this.text});
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 28, 12, 4),
+      child: Column(
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: const BoxDecoration(
+              color: tealSoft,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: teal, size: 26),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: muted, fontSize: 16, height: 1.45),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 const rainbow = [
   Color(0xffe8736c),
   Color(0xfff0a35e),
@@ -190,6 +294,17 @@ class SheetFrame extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: line,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
             Row(
               children: [
                 Expanded(
@@ -197,7 +312,9 @@ class SheetFrame extends StatelessWidget {
                     title,
                     style: const TextStyle(
                       fontSize: 22,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w700,
+                      height: 1.25,
+                      color: ink,
                     ),
                   ),
                 ),
@@ -234,7 +351,9 @@ class BigButton extends StatelessWidget {
     final style = ButtonStyle(
       minimumSize: const WidgetStatePropertyAll(Size.fromHeight(54)),
       shape: WidgetStatePropertyAll(
-        RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(controlRadius),
+        ),
       ),
       textStyle: WidgetStatePropertyAll(
         TextStyle(
@@ -305,25 +424,20 @@ class CardBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(cardRadius);
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(26),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x141C2430),
-              blurRadius: 16,
-              offset: Offset(0, 6),
-            ),
-          ],
-        ),
+        decoration: BoxDecoration(borderRadius: radius, boxShadow: cardShadows),
         child: Material(
           color: color,
-          borderRadius: BorderRadius.circular(26),
+          shape: RoundedRectangleBorder(
+            borderRadius: radius,
+            side: BorderSide(color: color == Colors.white ? line : color),
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: onTap,
+            onTap: lightPress(onTap),
             child: Padding(padding: padding, child: child),
           ),
         ),
@@ -339,26 +453,42 @@ class Group extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(20);
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
-      child: Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            for (var i = 0; i < children.length; i++) ...[
-              if (i > 0)
-                const Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: line,
-                  indent: 16,
-                  endIndent: 16,
-                ),
-              children[i],
-            ],
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x081C2430),
+              blurRadius: 12,
+              offset: Offset(0, 4),
+            ),
           ],
+        ),
+        child: Material(
+          color: Colors.white,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(20)),
+            side: BorderSide(color: line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0)
+                  const Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: line,
+                    indent: 16,
+                    endIndent: 16,
+                  ),
+                children[i],
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -372,10 +502,15 @@ class SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(6, 18, 6, 8),
+    padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
     child: Text(
       text,
-      style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 15),
+      style: TextStyle(
+        color: color,
+        fontWeight: FontWeight.w700,
+        fontSize: 13,
+        height: 1.3,
+      ),
     ),
   );
 }
@@ -401,7 +536,7 @@ class Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: onTap,
+      onTap: lightPress(onTap),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 64),
         child: Padding(
@@ -496,10 +631,13 @@ class BigChoice extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
     child: Material(
-      color: pageBg,
-      borderRadius: BorderRadius.circular(18),
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: line),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
         onTap: lightPress(onTap),
         child: Padding(
           padding: const EdgeInsets.all(18),
@@ -510,7 +648,7 @@ class BigChoice extends StatelessWidget {
                 height: 48,
                 decoration: BoxDecoration(
                   color: tealSoft,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(icon, color: teal),
               ),
@@ -559,7 +697,7 @@ class CheckCircle extends StatelessWidget {
     checked: checked,
     label: label,
     child: InkResponse(
-      onTap: onTap,
+      onTap: lightPress(onTap),
       radius: 26,
       child: Container(
         width: 34,
@@ -605,18 +743,20 @@ class EditorFrame extends StatelessWidget {
         BigButton(busy ? '正在保存…' : saveLabel, onPressed: busy ? null : onSave),
         if (onDelete != null)
           TextButton(
-            onPressed: lightPress(busy
-                ? null
-                : () async {
-                    if (await confirm(context, '$deleteLabel？', '删除后不能恢复。')) {
-                      try {
-                        await onDelete!();
-                        if (context.mounted) Navigator.pop(context);
-                      } catch (e) {
-                        if (context.mounted) message(context, humanError(e));
+            onPressed: lightPress(
+              busy
+                  ? null
+                  : () async {
+                      if (await confirm(context, '$deleteLabel？', '删除后不能恢复。')) {
+                        try {
+                          await onDelete!();
+                          if (context.mounted) Navigator.pop(context);
+                        } catch (e) {
+                          if (context.mounted) message(context, humanError(e));
+                        }
                       }
-                    }
-                  }),
+                    },
+            ),
             child: Text(
               deleteLabel,
               style: const TextStyle(color: rose, fontSize: 16),
@@ -652,7 +792,11 @@ class CornerDismiss extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: color),
+        style: TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
       ),
     );
   }
@@ -687,10 +831,7 @@ Future<bool> confirm(
             label: '取消',
             onPressed: () => Navigator.pop(c, false),
           ),
-          Padding(
-            padding: const EdgeInsets.only(left: 16),
-            child: Text(title),
-          ),
+          Padding(padding: const EdgeInsets.only(left: 16), child: Text(title)),
         ],
       ),
       content: Text(body),
@@ -716,7 +857,7 @@ Future<T?> pushPage<T>(
     fullscreenDialog: fullscreen,
     builder: (c) => Scaffold(
       appBar: AppBar(title: Text(title)),
-      body: SafeArea(top: false, child: body(c)),
+      body: SafeArea(top: false, child: PageColumn(child: body(c))),
     ),
   ),
 );

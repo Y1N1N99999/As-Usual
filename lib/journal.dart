@@ -76,10 +76,10 @@ class _JournalPageState extends State<JournalPage> {
     return Scaffold(
       appBar: AppBar(title: Text(weekdayLabel(old?.data['date'] ?? newDay()), style: const TextStyle(fontSize: 16, color: muted))),
       body: SafeArea(
-        child: Column(children: [
+        child: PageColumn(child: Column(children: [
           Expanded(
             child: ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 20), children: [
-              Text(old == null ? (widget.store.current.isSelf ? '今天想记点什么？' : '替${widget.store.current.name}记点什么？') : '这一笔', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+              Text(old == null ? (widget.store.current.isSelf ? '今天想记点什么？' : '替${widget.store.current.name}记点什么？') : '这一笔', style: pageTitleStyle),
               const SizedBox(height: 18),
               TextField(
                 controller: text,
@@ -107,7 +107,7 @@ class _JournalPageState extends State<JournalPage> {
             ]),
           ),
           Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 12), child: BigButton(busy ? '正在保存…' : '保存', onPressed: busy ? null : save)),
-        ]),
+        ])),
       ),
     );
   }
@@ -145,7 +145,7 @@ class _WeekPageState extends State<WeekPage> {
           final days = [...{for (final r in rows) '${r.data['date']}'}];
           final t = maxTemp(rows);
           final current = weekStart(DateTime.now());
-          return ListView(padding: const EdgeInsets.fromLTRB(18, 4, 18, 40), children: [
+          return PageColumn(child: ListView(padding: const EdgeInsets.fromLTRB(18, 4, 18, 40), children: [
             CardBox(
               padding: const EdgeInsets.all(8),
               child: Row(children: [
@@ -183,7 +183,7 @@ class _WeekPageState extends State<WeekPage> {
                 child: Text('看病时点“给医生看”，最近记下的会一起带上。', style: TextStyle(color: muted, fontSize: 13)),
               ),
             ],
-          ]);
+          ]));
         },
       ),
     );

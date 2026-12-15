@@ -199,8 +199,8 @@ class _FirstReportSavedSheetState extends State<FirstReportSavedSheet> {
         color: Colors.white,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: line, width: 1.5),
+          borderRadius: BorderRadius.circular(controlRadius),
+          side: const BorderSide(color: line),
         ),
         child: InkWell(
           onTap: onTap,

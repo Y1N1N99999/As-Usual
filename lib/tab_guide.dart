@@ -223,11 +223,19 @@ class _TabWalkthroughState extends State<TabWalkthrough> {
   Widget _bubble(Size size, Rect? tabHole, Rect? headingHole) {
     final card = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: size.width - 32),
-      child: Material(
-        color: Colors.white,
-        elevation: 8,
-        shadowColor: const Color(0x33000000),
-        borderRadius: BorderRadius.circular(16),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: line),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x2A1C2430),
+              blurRadius: 28,
+              offset: Offset(0, 12),
+            ),
+          ],
+        ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 8, 4),
           child: Column(
@@ -314,7 +322,7 @@ class _ScrimPainter extends CustomPainter {
       shade.addRRect(RRect.fromRectAndRadius(hole, const Radius.circular(18)));
     }
     shade.fillType = PathFillType.evenOdd;
-    canvas.drawPath(shade, Paint()..color = const Color(0x8A1F2633));
+    canvas.drawPath(shade, Paint()..color = const Color(0x731C2430));
   }
 
   @override
