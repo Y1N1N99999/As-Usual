@@ -296,6 +296,7 @@ Future<bool> _originalsConsent(BuildContext context) async {
           child: const Text('不同意'),
         ),
         FilledButton(
+          clipBehavior: Clip.antiAlias,
           onPressed: lightPress(() => Navigator.pop(c, true)),
           child: const Text('同意并继续'),
         ),
@@ -1376,7 +1377,6 @@ class _MetricPickerState extends State<MetricPicker> {
             children: [
               for (final d in metricCatalog.where((d) => d.group == g))
                 DeepGreenChip(
-                  filter: true,
                   label: Text(d.name),
                   selected:
                       picked.contains(d.id) || widget.existing.contains(d.id),

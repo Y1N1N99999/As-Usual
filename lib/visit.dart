@@ -528,6 +528,7 @@ class _VisitTabState extends State<VisitTab> {
                 Expanded(
                   flex: 2,
                   child: FilledButton(
+                    clipBehavior: Clip.antiAlias,
                     onPressed: lightPress(() => openDoctorView(context, store)),
                     style: FilledButton.styleFrom(
                       backgroundColor: Colors.transparent,
@@ -677,6 +678,7 @@ class _VisitTabState extends State<VisitTab> {
         ),
         const SizedBox(width: 10),
         FilledButton(
+          clipBehavior: Clip.antiAlias,
           style: FilledButton.styleFrom(minimumSize: const Size(72, 54)),
           onPressed: lightPress(() async {
             if (c.text.trim().isEmpty) return;

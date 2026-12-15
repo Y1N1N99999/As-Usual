@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Future<(int, int, int)> _pixel(WidgetTester tester, int x, int y) async {
+Future<(int, int, int, int)> _pixel(WidgetTester tester, int x, int y) async {
   final boundary = tester.renderObject<RenderRepaintBoundary>(
     find.byKey(const Key('gradient_shot')),
   );
@@ -16,7 +16,7 @@ Future<(int, int, int)> _pixel(WidgetTester tester, int x, int y) async {
     return data!.buffer.asUint8List();
   });
   final i = (y * boundary.size.width.toInt() + x) * 4;
-  return (bytes![i], bytes[i + 1], bytes[i + 2]);
+  return (bytes![i], bytes[i + 1], bytes[i + 2], bytes[i + 3]);
 }
 
 void main() {
@@ -32,6 +32,7 @@ void main() {
                 key: const Key('gradient_shot'),
                 child: FilledButton(
                   onPressed: _noop,
+                  clipBehavior: Clip.antiAlias,
                   style: FilledButton.styleFrom(
                     fixedSize: const Size(220, 54),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -48,7 +49,9 @@ void main() {
 
       final top = await _pixel(tester, 110, 4);
       final bottom = await _pixel(tester, 110, 49);
+      final corner = await _pixel(tester, 2, 2);
 
+      expect(corner.$4, 0, reason: 'rounded corner stays empty');
       expect(top.$2, greaterThan(bottom.$2), reason: 'top should be lighter');
       expect(top.$1, greaterThan(bottom.$1), reason: 'top should be warmer');
       expect(bottom.$1, inInclusiveRange(12, 22));

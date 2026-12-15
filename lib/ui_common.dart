@@ -36,6 +36,9 @@ Widget plainButtonFace(
 }
 
 /// 深青绿按钮的填充。停用时不盖渐变，让主题的浅色底露出来。
+///
+/// 按钮默认不裁切子组件，方块渐变会盖住圆角。调用处要把
+/// [FilledButton.clipBehavior] 设成 [Clip.antiAlias]，渐变才跟着按钮原来的圆角走。
 Widget deepGreenButtonFace(
   BuildContext context,
   Set<WidgetState> states,
@@ -49,7 +52,7 @@ Widget deepGreenButtonFace(
   );
 }
 
-/// 选中时铺深青绿渐变的芯片。芯片自己的填充是透明的，颜色画在后面。
+/// 选中时本身就是深青绿渐变的胶囊。字和图标画在渐变上面，不再垫一层浅色芯片。
 class DeepGreenChip extends StatelessWidget {
   const DeepGreenChip({
     super.key,
@@ -61,7 +64,6 @@ class DeepGreenChip extends StatelessWidget {
     this.idle = sand,
     this.side = BorderSide.none,
     this.showCheckmark = true,
-    this.filter = false,
   });
 
   final Widget label;
@@ -72,43 +74,53 @@ class DeepGreenChip extends StatelessWidget {
   final Color idle;
   final BorderSide side;
   final bool showCheckmark;
-  final bool filter;
 
   @override
   Widget build(BuildContext context) {
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(20),
-    );
-    const fill = WidgetStatePropertyAll<Color?>(Colors.transparent);
-    final chip = filter
-        ? FilterChip(
-            label: label,
-            selected: selected,
-            showCheckmark: showCheckmark,
-            labelStyle: labelStyle,
-            color: fill,
-            side: side,
-            shape: shape,
-            onSelected: onSelected,
-          )
-        : ChoiceChip(
-            label: label,
-            avatar: avatar,
-            selected: selected,
-            showCheckmark: showCheckmark,
-            labelStyle: labelStyle,
-            color: fill,
-            side: side,
-            shape: shape,
-            onSelected: onSelected,
-          );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: selected ? deepGreenGradient : null,
-        color: selected ? null : idle,
-        borderRadius: BorderRadius.circular(20),
+    final radius = BorderRadius.circular(20);
+    return Material(
+      color: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: radius),
+      clipBehavior: Clip.antiAlias,
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: selected ? deepGreenGradient : null,
+          color: selected ? null : idle,
+          borderRadius: radius,
+          border: side.style == BorderStyle.none || side.width == 0
+              ? null
+              : Border.fromBorderSide(side),
+        ),
+        child: InkWell(
+          onTap: onSelected == null ? null : () => onSelected!(!selected),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(avatar == null ? 12 : 4, 6, 12, 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (showCheckmark && selected) ...[
+                  const Icon(Icons.check, size: 18, color: Colors.white),
+                  const SizedBox(width: 2),
+                ],
+                if (avatar != null) ...[avatar!, const SizedBox(width: 4)],
+                DefaultTextStyle.merge(
+                  style:
+                      labelStyle ??
+                      TextStyle(
+                        color: selected ? Colors.white : ink,
+                        fontSize: 14,
+                        height: 1.2,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                      ),
+                  child: label,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
-      child: chip,
     );
   }
 }
@@ -622,6 +634,7 @@ class BigButton extends StatelessWidget {
       child: switch (tone) {
         BigTone.primary => FilledButton(
           onPressed: lightPress(onPressed),
+          clipBehavior: Clip.antiAlias,
           style: style,
           child: Text(label),
         ),
