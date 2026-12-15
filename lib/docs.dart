@@ -296,7 +296,6 @@ Future<bool> _originalsConsent(BuildContext context) async {
           child: const Text('不同意'),
         ),
         FilledButton(
-          clipBehavior: Clip.antiAlias,
           onPressed: lightPress(() => Navigator.pop(c, true)),
           child: const Text('同意并继续'),
         ),
@@ -1186,7 +1185,7 @@ class _DocEditorState extends State<DocEditor> {
           runSpacing: 8,
           children: [
             for (final c in docCategories)
-              DeepGreenChip(
+              ChoiceChip(
                 label: Text(c, style: const TextStyle(fontSize: 16)),
                 selected: category == c,
                 onSelected: (_) => setState(() => category = c),
@@ -1224,7 +1223,7 @@ class _DocEditorState extends State<DocEditor> {
             runSpacing: 8,
             children: [
               for (final m in imagingModalities)
-                DeepGreenChip(
+                ChoiceChip(
                   label: Text(m, style: const TextStyle(fontSize: 16)),
                   selected: modality == m,
                   onSelected: (_) =>
@@ -1376,7 +1375,7 @@ class _MetricPickerState extends State<MetricPicker> {
             runSpacing: 8,
             children: [
               for (final d in metricCatalog.where((d) => d.group == g))
-                DeepGreenChip(
+                FilterChip(
                   label: Text(d.name),
                   selected:
                       picked.contains(d.id) || widget.existing.contains(d.id),

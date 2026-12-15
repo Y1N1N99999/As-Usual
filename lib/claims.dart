@@ -133,9 +133,9 @@ class _ClaimPageState extends State<ClaimPage> {
             const Text('报销哪段时间的看病？', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
             const SizedBox(height: 10),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              if (stay != null) DeepGreenChip(label: const Text('最近一次住院'), selected: label == '最近一次住院', onSelected: (_) => setRange(stay.from, stay.to, '最近一次住院')),
-              DeepGreenChip(label: const Text('最近 30 天'), selected: label == '最近 30 天', onSelected: (_) => setRange(now.subtract(const Duration(days: 30)), now, '最近 30 天')),
-              DeepGreenChip(label: const Text('最近 90 天'), selected: label == '最近 90 天', onSelected: (_) => setRange(now.subtract(const Duration(days: 90)), now, '最近 90 天')),
+              if (stay != null) ChoiceChip(label: const Text('最近一次住院'), selected: label == '最近一次住院', onSelected: (_) => setRange(stay.from, stay.to, '最近一次住院')),
+              ChoiceChip(label: const Text('最近 30 天'), selected: label == '最近 30 天', onSelected: (_) => setRange(now.subtract(const Duration(days: 30)), now, '最近 30 天')),
+              ChoiceChip(label: const Text('最近 90 天'), selected: label == '最近 90 天', onSelected: (_) => setRange(now.subtract(const Duration(days: 90)), now, '最近 90 天')),
             ]),
             const SizedBox(height: 10),
             Row(children: [
