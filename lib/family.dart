@@ -122,8 +122,8 @@ class _Chip extends StatelessWidget {
       selected: selected,
       showCheckmark: false,
       selectedColor: teal,
-      backgroundColor: Colors.white,
-      side: BorderSide(color: selected ? teal : line),
+      backgroundColor: sand,
+      side: BorderSide.none,
       onSelected: lightSelect((_) => onTap()),
     ),
   );

@@ -225,7 +225,7 @@ class _TabWalkthroughState extends State<TabWalkthrough> {
       constraints: BoxConstraints(maxWidth: size.width - 32),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: ivory,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: line),
           boxShadow: const [

@@ -122,7 +122,9 @@ class _DocsTabState extends State<DocsTab> {
           .putIfAbsent(k.length >= 7 ? k.substring(0, 7) : k, () => [])
           .add(d);
     }
-    return RefreshIndicator(
+    return JournalScaffold(
+      child: SoftArrive(
+        child: RefreshIndicator(
       onRefresh: store.refresh,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 110),
@@ -164,15 +166,14 @@ class _DocsTabState extends State<DocsTab> {
               final search = TextField(
                 decoration: const InputDecoration(
                   hintText: '找一份，比如 CT、血常规',
-                  prefixIcon: Icon(Icons.search, color: muted),
-                  fillColor: Colors.white,
+                    prefixIcon: Icon(Icons.search, color: muted),
                 ),
                 onChanged: _setQuery,
               );
               final filter = DropdownButtonFormField<String>(
                 initialValue: category,
                 isExpanded: true,
-                decoration: const InputDecoration(fillColor: Colors.white),
+                decoration: const InputDecoration(),
                 items: [
                   for (final c in cats)
                     DropdownMenuItem(value: c, child: Text(c)),
@@ -210,14 +211,7 @@ class _DocsTabState extends State<DocsTab> {
               ],
             )
           else if (list.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(32),
-              child: Text(
-                '没有找到报告',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: muted),
-              ),
-            )
+            const EmptyMark(text: '没有找到报告')
           else
             for (final e in months.entries) ...[
               SectionLabel(_monthLabel(e.key)),
@@ -240,6 +234,8 @@ class _DocsTabState extends State<DocsTab> {
               ),
             ],
         ],
+      ),
+        ),
       ),
     );
   }

@@ -33,7 +33,9 @@ class _PlanTabState extends State<PlanTab> {
       r: r,
       who: showAll ? store.memberById(r.memberId) : null,
     );
-    return RefreshIndicator(
+    return JournalScaffold(
+      child: SoftArrive(
+        child: RefreshIndicator(
       onRefresh: store.refresh,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 110),
@@ -57,8 +59,6 @@ class _PlanTabState extends State<PlanTab> {
                 ),
             ],
           ),
-          if (showAll)
-            const Text('一家人的安排排在一起，每条前面标着是谁的。', style: TextStyle(color: muted)),
           const SizedBox(height: 12),
           if (!showAll)
             for (final e in courseGroups(list).entries)
@@ -96,15 +96,7 @@ class _PlanTabState extends State<PlanTab> {
                         return ListView(
                           padding: const EdgeInsets.all(18),
                           children: [
-                            if (done.isEmpty)
-                              const Padding(
-                                padding: EdgeInsets.all(32),
-                                child: Text(
-                                  '还没有',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(color: muted),
-                                ),
-                              ),
+                            if (done.isEmpty) const EmptyMark(text: '还没有'),
                             if (done.isNotEmpty)
                               Group(
                                 children: [
@@ -122,6 +114,8 @@ class _PlanTabState extends State<PlanTab> {
               ),
             ),
         ],
+      ),
+        ),
       ),
     );
   }

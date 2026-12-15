@@ -7,7 +7,6 @@ import 'local_audio.dart';
 import 'domain.dart';
 import 'family.dart';
 import 'journal.dart';
-import 'main.dart' show RainbowPainter;
 import 'notifications.dart';
 import 'plan.dart';
 import 'pro.dart';
@@ -62,18 +61,22 @@ class _TodayTabState extends State<TodayTab> {
       return Semantics(
         button: true,
         label: '换一句',
-        child: CardBox(onTap: next, child: row),
+        child: CardBox(color: blush, onTap: next, child: row),
       );
     }
     return Semantics(
       button: true,
       label: '换一句',
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: next,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: row,
+      child: Material(
+        color: blush.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(22),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: next,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: row,
+          ),
         ),
       ),
     );
@@ -152,10 +155,12 @@ class _TodayTabState extends State<TodayTab> {
     final today =
         store.of('note').where((n) => n.data['date'] == newDay()).toList()
           ..sort(byDateTime);
-    return RefreshIndicator(
+    return JournalScaffold(
+      child: SoftArrive(
+        child: RefreshIndicator(
       onRefresh: store.refresh,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 110),
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 132),
         children: [
           MemberBar(store: store),
           const SizedBox(height: 10),
@@ -187,9 +192,8 @@ class _TodayTabState extends State<TodayTab> {
                 icon: const Icon(Icons.settings_outlined, size: 22),
                 tooltip: '设置',
                 style: IconButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: ink,
-                  side: const BorderSide(color: line),
+                  backgroundColor: sand,
+                  foregroundColor: teal,
                   minimumSize: const Size(48, 48),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
@@ -310,6 +314,8 @@ class _TodayTabState extends State<TodayTab> {
           ),
         ],
       ),
+        ),
+      ),
     );
   }
 }
@@ -330,28 +336,28 @@ class FirstReportHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final white = const TextStyle(color: Colors.white);
     return _PinePanel(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+        padding: const EdgeInsets.fromLTRB(22, 24, 22, 18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               '${firstReportTitle(self: self, name: name)}\n$firstReportSecondLine',
-              style: white.copyWith(
-                fontSize: 23,
-                fontWeight: FontWeight.w700,
+              style: const TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w600,
                 height: 1.4,
+                color: ink,
               ),
             ),
             const SizedBox(height: 8),
             Text(
               firstReportSubtitle,
-              style: white.copyWith(
+              style: const TextStyle(
                 fontSize: 15.5,
                 height: 1.6,
-                color: Colors.white.withValues(alpha: .92),
+                color: muted,
               ),
             ),
             _TealHeroButton(
@@ -367,10 +373,11 @@ class FirstReportHero extends StatelessWidget {
                   firstReportScheduleLink,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: Colors.white,
+                    color: teal,
                     fontSize: 15,
+                    fontWeight: FontWeight.w600,
                     decoration: TextDecoration.underline,
-                    decorationColor: Colors.white,
+                    decorationColor: teal,
                   ),
                 ),
               ),
@@ -396,47 +403,47 @@ class LatestReportHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final white = const TextStyle(color: Colors.white);
     return _PinePanel(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+        padding: const EdgeInsets.fromLTRB(22, 24, 22, 18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Align(
               alignment: Alignment.centerLeft,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: .18),
-                  borderRadius: BorderRadius.circular(10),
+                  color: ivory.withValues(alpha: .78),
+                  borderRadius: BorderRadius.circular(999),
                 ),
                 child: const Text(
                   '最近一份报告',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: teal,
                     fontSize: 13,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Text(
               title,
-              style: white.copyWith(
-                fontSize: 23,
-                fontWeight: FontWeight.w700,
+              style: const TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w600,
                 height: 1.4,
+                color: ink,
               ),
             ),
             const SizedBox(height: 8),
             Text(
               body,
-              style: white.copyWith(
+              style: const TextStyle(
                 fontSize: 15.5,
                 height: 1.6,
-                color: Colors.white.withValues(alpha: .92),
+                color: muted,
               ),
             ),
             Padding(
@@ -489,16 +496,12 @@ class _TealHeroButton extends StatelessWidget {
     );
     final inherited = DefaultTextStyle.of(context).style;
     final style = FilledButton.styleFrom(
-      backgroundColor: filled
-          ? Colors.white
-          : Colors.white.withValues(alpha: .16),
-      foregroundColor: filled ? teal : Colors.white,
+      backgroundColor: filled ? teal : ivory,
+      foregroundColor: filled ? Colors.white : teal,
       minimumSize: const Size.fromHeight(54),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
       shape: shape,
-      side: filled
-          ? null
-          : BorderSide(color: Colors.white.withValues(alpha: .5), width: 1.5),
+      side: BorderSide.none,
       textStyle: TextStyle(
         fontSize: 17,
         fontWeight: FontWeight.w700,
@@ -530,7 +533,6 @@ class _Hero extends StatelessWidget {
   Widget build(BuildContext context) {
     final n = daysFromToday(reminder.data['date']) ?? 0;
     final note = '${reminder.data['note'] ?? ''}'.trim();
-    const white = TextStyle(color: Colors.white);
     return _PinePanel(
       onTap: onTap,
       child: Padding(
@@ -543,18 +545,20 @@ class _Hero extends StatelessWidget {
                 children: [
                   TextSpan(
                     text: n <= 2 ? daysText(n) : '$n',
-                    style: white.copyWith(
+                    style: const TextStyle(
                       fontSize: 46,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w600,
                       height: 1,
+                      color: teal,
                     ),
                   ),
                   if (n > 2)
-                    TextSpan(
+                    const TextSpan(
                       text: ' 天后',
-                      style: white.copyWith(
+                      style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w600,
+                        color: teal,
                       ),
                     ),
                 ],
@@ -563,30 +567,25 @@ class _Hero extends StatelessWidget {
             const SizedBox(height: 14),
             Text(
               '${reminder.data['title']}',
-              style: white.copyWith(
+              style: const TextStyle(
                 fontSize: 22,
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w600,
                 height: 1.35,
+                color: ink,
               ),
             ),
             const SizedBox(height: 4),
             Text(
               '${weekdayLabel(reminder.data['date'])} ${clockText(reminder.data['time'])}',
-              style: white.copyWith(
-                fontSize: 16,
-                color: Colors.white.withValues(alpha: .9),
-              ),
+              style: const TextStyle(fontSize: 16, color: muted),
             ),
             if (note.isNotEmpty) ...[
               const SizedBox(height: 10),
-              Divider(color: Colors.white.withValues(alpha: .25), height: 1),
+              const Divider(color: line, height: 1),
               const SizedBox(height: 10),
               Text(
                 note,
-                style: white.copyWith(
-                  fontSize: 15,
-                  color: Colors.white.withValues(alpha: .92),
-                ),
+                style: const TextStyle(fontSize: 15, height: 1.5, color: ink),
               ),
             ],
           ],
@@ -610,9 +609,9 @@ class _PinePanel extends StatelessWidget {
           borderRadius: BorderRadius.circular(24),
           boxShadow: const [
             BoxShadow(
-              color: Color(0x240F4C54),
-              blurRadius: 22,
-              offset: Offset(0, 10),
+              color: Color(0x244A3428),
+              blurRadius: 32,
+              offset: Offset(0, 16),
             ),
           ],
         ),
@@ -623,9 +622,10 @@ class _PinePanel extends StatelessWidget {
           child: Ink(
             decoration: const BoxDecoration(
               gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0xff17616a), Color(0xff0c3f46)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xffFBF6EF), Color(0xffF6E3D4), Color(0xffE7F1EA)],
+                stops: [0, 0.62, 1],
               ),
             ),
             child: InkWell(
@@ -639,7 +639,7 @@ class _PinePanel extends StatelessWidget {
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: Color(0x14FFFFFF),
+                          color: Color(0x33F6DDD0),
                         ),
                         child: SizedBox(width: 160, height: 160),
                       ),

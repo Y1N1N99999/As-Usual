@@ -122,12 +122,12 @@ ThemeData appTheme() {
   final base = ThemeData(
     useMaterial3: true,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: teal,
+      seedColor: const Color(0xffc48b6a),
       primary: teal,
       onPrimary: Colors.white,
-      secondary: teal,
+      secondary: const Color(0xff8d5b45),
       onSecondary: Colors.white,
-      surface: Colors.white,
+      surface: pageBg,
       onSurface: ink,
       error: rose,
       onError: Colors.white,
@@ -141,8 +141,8 @@ ThemeData appTheme() {
     scaffoldBackgroundColor: pageBg,
     textTheme: text.copyWith(
       headlineMedium: text.headlineMedium?.copyWith(
-        fontSize: 30,
-        fontWeight: FontWeight.w700,
+        fontSize: 34,
+        fontWeight: FontWeight.w600,
         height: 1.15,
         color: ink,
       ),
@@ -186,13 +186,13 @@ ThemeData appTheme() {
     progressIndicatorTheme: const ProgressIndicatorThemeData(color: teal),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: Colors.white,
-      hintStyle: const TextStyle(color: muted),
+      fillColor: ivory,
+      hintStyle: const TextStyle(color: Color(0xff8a7768)),
       labelStyle: const TextStyle(color: muted),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      border: _fieldBorder(line),
-      enabledBorder: _fieldBorder(line),
-      focusedBorder: _fieldBorder(teal, 1.5),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      border: _fieldBorder(const Color(0x00000000)),
+      enabledBorder: _fieldBorder(const Color(0x00000000)),
+      focusedBorder: _fieldBorder(teal, 1.6),
       errorBorder: _fieldBorder(rose),
       focusedErrorBorder: _fieldBorder(rose, 1.5),
     ),
@@ -209,11 +209,11 @@ ThemeData appTheme() {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: ink,
-        backgroundColor: Colors.white,
+        foregroundColor: teal,
+        backgroundColor: sand,
         minimumSize: const Size(64, 48),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        side: const BorderSide(color: line),
+        side: BorderSide.none,
         shape: controlShape,
       ),
     ),
@@ -233,22 +233,22 @@ ThemeData appTheme() {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
     ),
     chipTheme: ChipThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: sand,
       selectedColor: teal,
-      disabledColor: pageBg,
-      side: const BorderSide(color: line),
+      disabledColor: sand,
+      side: BorderSide.none,
       padding: const EdgeInsets.symmetric(horizontal: 4),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
-        side: const WidgetStatePropertyAll(BorderSide(color: line)),
+        side: const WidgetStatePropertyAll(BorderSide(color: Color(0x00000000))),
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
         backgroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) return teal;
-          return Colors.white;
+          return sand;
         }),
         foregroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) return Colors.white;
@@ -259,7 +259,7 @@ ThemeData appTheme() {
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       elevation: 2,
-      backgroundColor: const Color(0xff243038),
+      backgroundColor: ink,
       contentTextStyle: const TextStyle(
         color: Colors.white,
         fontSize: 15,
@@ -271,7 +271,7 @@ ThemeData appTheme() {
       insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: ivory,
       surfaceTintColor: Colors.transparent,
       elevation: 8,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -283,7 +283,7 @@ ThemeData appTheme() {
       contentTextStyle: const TextStyle(fontSize: 15, height: 1.5, color: ink),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: ivory,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -309,12 +309,11 @@ ThemeData appTheme() {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
     cardTheme: CardThemeData(
-      color: Colors.white,
+      color: ivory,
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(cardRadius),
-        side: const BorderSide(color: line),
       ),
     ),
   );
@@ -472,24 +471,31 @@ class _LoginState extends State<Login> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
+    return JournalScaffold(
+      child: SafeArea(
         child: PageColumn(
           maxWidth: formMaxWidth,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 36, 24, 28),
+          child: SoftArrive(
+            child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 28, 24, 36),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(
-                  height: 36,
+                  height: 52,
                   child: CustomPaint(painter: RainbowPainter()),
                 ),
                 const SizedBox(height: 18),
                 const Text(
                   '如常',
                   textAlign: TextAlign.center,
-                  style: pageTitleStyle,
+                  style: TextStyle(
+                    fontSize: 42,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 8,
+                    height: 1.1,
+                    color: ink,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 const Text(
@@ -644,6 +650,7 @@ class _LoginState extends State<Login> {
           ),
         ),
       ),
+    ),
     );
   }
 }
@@ -800,8 +807,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               ),
             Expanded(
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                switchInCurve: Curves.easeOut,
+                duration: const Duration(milliseconds: 280),
+                switchInCurve: Curves.easeOutCubic,
                 switchOutCurve: Curves.easeIn,
                 child: KeyedSubtree(
                   key: ValueKey(store.loading ? 'loading' : tab),
@@ -942,8 +949,8 @@ class HomeNavBar extends StatelessWidget {
                   height: 32,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: on ? tealSoft : Colors.transparent,
-                    borderRadius: BorderRadius.circular(12),
+                    color: on ? sand : Colors.transparent,
+                    borderRadius: BorderRadius.circular(16),
                   ),
                   child: Icon(
                     on ? selected : icon,
@@ -971,12 +978,11 @@ class HomeNavBar extends StatelessWidget {
     }
 
     return Material(
-      color: Colors.white,
+      color: ivory,
+      elevation: 8,
+      shadowColor: const Color(0x144A3428),
       child: DecoratedBox(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: line)),
-        ),
+        decoration: const BoxDecoration(color: ivory),
         child: SafeArea(
           top: false,
           child: SizedBox(
@@ -1000,33 +1006,4 @@ class HomeNavBar extends StatelessWidget {
       ),
     );
   }
-}
-
-class RainbowPainter extends CustomPainter {
-  const RainbowPainter({this.soft = false});
-  final bool soft;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final colors = soft ? softRainbow : rainbow;
-    final w = size.height * 2;
-    final center = Offset(size.width / 2, size.height);
-    for (var i = 0; i < colors.length; i++) {
-      final r = w / 2 - 3 - i * (w / 20);
-      if (r <= 0) break;
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: r),
-        3.14159265,
-        3.14159265,
-        false,
-        Paint()
-          ..color = colors[i]
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = w / 32
-          ..strokeCap = StrokeCap.round,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant RainbowPainter old) => old.soft != soft;
 }

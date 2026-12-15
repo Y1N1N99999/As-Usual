@@ -89,7 +89,7 @@ class _JournalPageState extends State<JournalPage> {
                 style: const TextStyle(fontSize: 18, height: 1.7),
                 decoration: InputDecoration(
                   hintText: '想到什么就写什么。',
-                  fillColor: Colors.white,
+                  fillColor: ivory,
                 ),
               ),
               const SizedBox(height: 22),
@@ -100,7 +100,7 @@ class _JournalPageState extends State<JournalPage> {
                 child: TextField(
                   controller: temp,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(hintText: '不填也可以', suffixText: '℃', fillColor: Colors.white),
+                  decoration: const InputDecoration(hintText: '不填也可以', suffixText: '℃', fillColor: ivory),
                 ),
               ),
               if (old != null) Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: lightPress(busy ? null : remove), child: const Text('删除这一笔', style: TextStyle(color: rose)))),
