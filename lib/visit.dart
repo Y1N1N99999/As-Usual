@@ -200,13 +200,10 @@ class _VisitTabState extends State<VisitTab> {
             child: RefreshIndicator(
               onRefresh: store.refresh,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
                 children: [
                   Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(24),
-                    ),
+                    decoration: paperCard(radius: 24),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -322,7 +319,9 @@ class _VisitTabState extends State<VisitTab> {
                           Align(
                             alignment: Alignment.centerLeft,
                             child: TextButton(
-                              onPressed: lightPress(() => openShoot(context, store)),
+                              onPressed: lightPress(
+                                () => openShoot(context, store),
+                              ),
                               child: const Text(
                                 '去拍一份新的',
                                 style: TextStyle(color: pine),
@@ -386,10 +385,7 @@ class _VisitTabState extends State<VisitTab> {
                           ),
                         for (final medicine in medicines)
                           if (medicine.manual != null)
-                            _sheetRow(
-                              checked: true,
-                              title: medicine.text,
-                            )
+                            _sheetRow(checked: true, title: medicine.text)
                           else
                             _sheetRow(
                               checked: true,
@@ -439,7 +435,11 @@ class _VisitTabState extends State<VisitTab> {
                       padding: const EdgeInsets.only(top: 12),
                       child: Material(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          side: const BorderSide(color: line),
+                        ),
+                        clipBehavior: Clip.antiAlias,
                         child: ListTile(
                           onTap: () =>
                               openRecording(context, store, resume: pending),
@@ -477,10 +477,7 @@ class _VisitTabState extends State<VisitTab> {
                     )
                   else
                     Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(18),
-                      ),
+                      decoration: paperCard(radius: 20),
                       child: Column(
                         children: [
                           for (final v in visits)
@@ -521,7 +518,7 @@ class _VisitTabState extends State<VisitTab> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
             child: Row(
               children: [
                 Expanded(
@@ -533,7 +530,7 @@ class _VisitTabState extends State<VisitTab> {
                       foregroundColor: Colors.white,
                       minimumSize: const Size.fromHeight(54),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(controlRadius),
                       ),
                     ),
                     child: const Text(
@@ -553,10 +550,11 @@ class _VisitTabState extends State<VisitTab> {
                     onPressed: lightPress(() => openRecording(context, store)),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: pine,
+                      backgroundColor: Colors.white,
                       minimumSize: const Size.fromHeight(54),
                       side: const BorderSide(color: pine),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(controlRadius),
                       ),
                     ),
                     child: const Text(
@@ -1729,15 +1727,18 @@ Future<PendingAudio?> loadPendingAudio(String userId) async {
     final file = await _pendingFile(userId);
     if (!file.existsSync()) return null;
     final decoded = jsonDecode(await file.readAsString());
-    if (decoded is! Map || !pendingOwnedBy(Map<String, dynamic>.from(decoded), userId)) {
+    if (decoded is! Map ||
+        !pendingOwnedBy(Map<String, dynamic>.from(decoded), userId)) {
       await clearPendingAudio(userId);
       return null;
     }
     final audio = PendingAudio.fromJson(Map<String, dynamic>.from(decoded));
-    final localOk = audio.localPath.isNotEmpty &&
+    final localOk =
+        audio.localPath.isNotEmpty &&
         localRecordingOwnedBy(audio.localPath, userId) &&
         File(audio.localPath).existsSync();
-    final remoteOk = audio.remotePath != null &&
+    final remoteOk =
+        audio.remotePath != null &&
         audio.remotePath!.isNotEmpty &&
         audio.remotePath!.startsWith('$userId/');
     if (!localOk && !remoteOk) return null;
@@ -1846,7 +1847,10 @@ class _VisitPlayerState extends State<_VisitPlayer> {
       if (widget.localPath.isNotEmpty &&
           localRecordingOwnedBy(widget.localPath, widget.store.uid) &&
           File(widget.localPath).existsSync()) {
-        final play = await playableRecording(widget.localPath, widget.store.uid);
+        final play = await playableRecording(
+          widget.localPath,
+          widget.store.uid,
+        );
         if (play != widget.localPath) tempPlay = play;
         await player.setFilePath(play);
       } else {
@@ -1886,15 +1890,17 @@ class _VisitPlayerState extends State<_VisitPlayer> {
     return Row(
       children: [
         IconButton(
-          onPressed: lightPress(!ready
-              ? null
-              : () {
-                  if (playing) {
-                    player.pause();
-                  } else {
-                    player.play();
-                  }
-                }),
+          onPressed: lightPress(
+            !ready
+                ? null
+                : () {
+                    if (playing) {
+                      player.pause();
+                    } else {
+                      player.play();
+                    }
+                  },
+          ),
           icon: Icon(
             playing ? Icons.pause_circle_filled : Icons.play_circle_fill,
             color: teal,

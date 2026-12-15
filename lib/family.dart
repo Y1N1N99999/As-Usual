@@ -58,11 +58,16 @@ class MemberBar extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 18,
                   color: teal,
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               tooltip: '添加家人',
-              onPressed: () => openMemberEditor(context, store),
+              backgroundColor: Colors.white,
+              side: const BorderSide(color: line),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              onPressed: lightPress(() => openMemberEditor(context, store)),
             ),
           ),
         ],
@@ -97,11 +102,7 @@ class _Chip extends StatelessWidget {
     padding: const EdgeInsets.only(right: 8),
     child: ChoiceChip(
       avatar: person
-          ? Icon(
-              Icons.person,
-              size: 18,
-              color: selected ? Colors.white : const Color(0xff12343b),
-            )
+          ? Icon(Icons.person, size: 18, color: selected ? Colors.white : teal)
           : CircleAvatar(
               backgroundColor: color,
               child: Text(
@@ -116,16 +117,14 @@ class _Chip extends StatelessWidget {
       label: Text(label),
       labelStyle: TextStyle(
         color: selected ? Colors.white : ink,
-        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
       ),
       selected: selected,
       showCheckmark: false,
-      selectedColor: const Color(0xff12343b),
+      selectedColor: teal,
       backgroundColor: Colors.white,
-      side: BorderSide(
-        color: selected ? const Color(0xff12343b) : const Color(0xffe6e1d6),
-      ),
-      onSelected: (_) => onTap(),
+      side: BorderSide(color: selected ? teal : line),
+      onSelected: lightSelect((_) => onTap()),
     ),
   );
 }
@@ -145,10 +144,13 @@ class MembersPage extends StatelessWidget {
       body: ListenableBuilder(
         listenable: store,
         builder: (context, _) {
-          final mine = store.members
-              .where((m) => m.owner == store.uid && (m.isSelf || store.isFamily))
-              .toList()
-            ..sort((a, b) => a.isSelf ? -1 : (b.isSelf ? 1 : 0));
+          final mine =
+              store.members
+                  .where(
+                    (m) => m.owner == store.uid && (m.isSelf || store.isFamily),
+                  )
+                  .toList()
+                ..sort((a, b) => a.isSelf ? -1 : (b.isSelf ? 1 : 0));
           final shared = store.members
               .where((m) => m.owner != store.uid)
               .toList();

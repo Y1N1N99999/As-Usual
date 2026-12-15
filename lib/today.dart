@@ -168,25 +168,32 @@ class _TodayTabState extends State<TodayTab> {
                   children: [
                     Text(
                       weekdayLabel(newDay()),
-                      style: const TextStyle(color: muted, fontSize: 15),
-                    ),
-                    Text(
-                      greet,
                       style: const TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.bold,
+                        color: muted,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3,
                       ),
                     ),
+                    const SizedBox(height: 2),
+                    Text(greet, style: pageTitleStyle),
                   ],
                 ),
               ),
-              IconButton.filledTonal(
-                onPressed: lightPress(() => openSettings(context, store, widget.onReschedule)),
-                icon: const Icon(Icons.settings_outlined),
+              IconButton(
+                onPressed: lightPress(
+                  () => openSettings(context, store, widget.onReschedule),
+                ),
+                icon: const Icon(Icons.settings_outlined, size: 22),
                 tooltip: '设置',
                 style: IconButton.styleFrom(
                   backgroundColor: Colors.white,
+                  foregroundColor: ink,
+                  side: const BorderSide(color: line),
                   minimumSize: const Size(48, 48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                 ),
               ),
             ],
@@ -480,6 +487,7 @@ class _TealHeroButton extends StatelessWidget {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(14),
     );
+    final inherited = DefaultTextStyle.of(context).style;
     final style = FilledButton.styleFrom(
       backgroundColor: filled
           ? Colors.white
@@ -491,10 +499,15 @@ class _TealHeroButton extends StatelessWidget {
       side: filled
           ? null
           : BorderSide(color: Colors.white.withValues(alpha: .5), width: 1.5),
-      textStyle: const TextStyle(
+      textStyle: TextStyle(
         fontSize: 17,
         fontWeight: FontWeight.w700,
-        fontFamilyFallback: ['Noto Sans SC', 'PingFang SC'],
+        fontFamily: inherited.fontFamily,
+        fontFamilyFallback: [
+          ...?inherited.fontFamilyFallback,
+          'Noto Sans SC',
+          'PingFang SC',
+        ],
       ),
     );
     return Padding(
@@ -594,25 +607,25 @@ class _PinePanel extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 14),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(24),
           boxShadow: const [
             BoxShadow(
-              color: Color(0x1A0F4C54),
-              blurRadius: 18,
-              offset: Offset(0, 8),
+              color: Color(0x240F4C54),
+              blurRadius: 22,
+              offset: Offset(0, 10),
             ),
           ],
         ),
         child: Material(
           color: Colors.transparent,
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(24),
           clipBehavior: Clip.antiAlias,
           child: Ink(
             decoration: const BoxDecoration(
               gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xff0f4c54), Color(0xff176b72)],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xff17616a), Color(0xff0c3f46)],
               ),
             ),
             child: InkWell(
@@ -797,9 +810,9 @@ void openSettings(
               try {
                 final files = await exportAccountBundle(store);
                 if (!c.mounted) return;
-                await share_plus.Share.shareXFiles(
-                  [for (final file in files) XFile(file.path)],
-                );
+                await share_plus.Share.shareXFiles([
+                  for (final file in files) XFile(file.path),
+                ]);
               } catch (e) {
                 if (c.mounted) message(c, humanError(e));
               }

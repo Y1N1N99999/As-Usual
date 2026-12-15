@@ -48,17 +48,11 @@ class _PlanTabState extends State<PlanTab> {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(
-                showAll ? '全家日程' : '日程',
-                style: const TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              Text(showAll ? '全家日程' : '日程', style: pageTitleStyle),
               if (!showAll && store.canEdit())
                 TextButton.icon(
                   onPressed: lightPress(() => openPlanEditor(context, store)),
-                  icon: const Icon(Icons.add),
+                  icon: const Icon(Icons.add, size: 20),
                   label: const Text('加日程', style: TextStyle(fontSize: 16)),
                 ),
             ],
@@ -74,13 +68,9 @@ class _PlanTabState extends State<PlanTab> {
             Group(children: [for (final r in lateList) row(r)]),
           ],
           if (next.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(32),
-              child: Text(
-                '接下来没有安排',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: muted),
-              ),
+            const EmptyMark(
+              icon: Icons.event_available_outlined,
+              text: '接下来没有安排',
             ),
           for (final e in months.entries) ...[
             SectionLabel(
@@ -92,37 +82,42 @@ class _PlanTabState extends State<PlanTab> {
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
-                onPressed: lightPress(() => pushPage<void>(
-                  context,
-                  '做完的',
-                  (c) => ListenableBuilder(
-                    listenable: store,
-                    builder: (c, _) {
-                      final done = store.of('reminder').where(isDone).toList();
-                      return ListView(
-                        padding: const EdgeInsets.all(18),
-                        children: [
-                          if (done.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.all(32),
-                              child: Text(
-                                '还没有',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(color: muted),
+                onPressed: lightPress(
+                  () => pushPage<void>(
+                    context,
+                    '做完的',
+                    (c) => ListenableBuilder(
+                      listenable: store,
+                      builder: (c, _) {
+                        final done = store
+                            .of('reminder')
+                            .where(isDone)
+                            .toList();
+                        return ListView(
+                          padding: const EdgeInsets.all(18),
+                          children: [
+                            if (done.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.all(32),
+                                child: Text(
+                                  '还没有',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: muted),
+                                ),
                               ),
-                            ),
-                          if (done.isNotEmpty)
-                            Group(
-                              children: [
-                                for (final r in done)
-                                  ReminderRow(store: store, r: r),
-                              ],
-                            ),
-                        ],
-                      );
-                    },
+                            if (done.isNotEmpty)
+                              Group(
+                                children: [
+                                  for (final r in done)
+                                    ReminderRow(store: store, r: r),
+                                ],
+                              ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
-                )),
+                ),
                 child: const Text('看做完的', style: TextStyle(fontSize: 16)),
               ),
             ),

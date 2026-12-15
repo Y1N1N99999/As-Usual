@@ -78,63 +78,246 @@ class App extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final base = ThemeData(
-      useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: teal,
-        primary: teal,
-        surface: pageBg,
-      ),
-    );
-    final theme = base.copyWith(
-      scaffoldBackgroundColor: pageBg,
-      textTheme: base.textTheme.apply(bodyColor: ink, displayColor: ink),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: pageBg,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        foregroundColor: ink,
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: pageBg,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 14,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: line, width: 1.5),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: line, width: 1.5),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: teal, width: 2),
-        ),
-      ),
-    );
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: '如常',
       locale: const Locale('zh', 'CN'),
       supportedLocales: const [Locale('zh', 'CN')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: theme,
+      theme: appTheme(),
       home: problem != null
           ? Scaffold(
-              body: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(problem!),
+              body: SafeArea(
+                child: PageColumn(
+                  maxWidth: formMaxWidth,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(28),
+                      child: Text(
+                        problem!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          height: 1.6,
+                          color: ink,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             )
           : const AuthGate(),
     );
   }
+}
+
+OutlineInputBorder _fieldBorder(Color color, [double width = 1]) =>
+    OutlineInputBorder(
+      borderRadius: BorderRadius.circular(controlRadius),
+      borderSide: BorderSide(color: color, width: width),
+    );
+
+ThemeData appTheme() {
+  final base = ThemeData(
+    useMaterial3: true,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: teal,
+      primary: teal,
+      onPrimary: Colors.white,
+      secondary: teal,
+      onSecondary: Colors.white,
+      surface: Colors.white,
+      onSurface: ink,
+      error: rose,
+      onError: Colors.white,
+    ),
+  );
+  final text = base.textTheme.apply(bodyColor: ink, displayColor: ink);
+  final controlShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(controlRadius),
+  );
+  return base.copyWith(
+    scaffoldBackgroundColor: pageBg,
+    textTheme: text.copyWith(
+      headlineMedium: text.headlineMedium?.copyWith(
+        fontSize: 30,
+        fontWeight: FontWeight.w700,
+        height: 1.15,
+        color: ink,
+      ),
+      titleLarge: text.titleLarge?.copyWith(
+        fontSize: 20,
+        fontWeight: FontWeight.w700,
+        height: 1.3,
+        color: ink,
+      ),
+      bodyLarge: text.bodyLarge?.copyWith(
+        fontSize: 16,
+        height: 1.55,
+        color: ink,
+      ),
+      bodyMedium: text.bodyMedium?.copyWith(
+        fontSize: 15,
+        height: 1.5,
+        color: ink,
+      ),
+    ),
+    appBarTheme: AppBarTheme(
+      backgroundColor: pageBg,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      foregroundColor: ink,
+      titleTextStyle: text.titleLarge?.copyWith(
+        fontSize: 18,
+        fontWeight: FontWeight.w700,
+        color: ink,
+      ),
+    ),
+    dividerTheme: const DividerThemeData(color: line, thickness: 1, space: 1),
+    splashColor: teal.withValues(alpha: 0.08),
+    highlightColor: teal.withValues(alpha: 0.04),
+    textSelectionTheme: const TextSelectionThemeData(
+      cursorColor: teal,
+      selectionColor: tealSoft,
+      selectionHandleColor: teal,
+    ),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(color: teal),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: Colors.white,
+      hintStyle: const TextStyle(color: muted),
+      labelStyle: const TextStyle(color: muted),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: _fieldBorder(line),
+      enabledBorder: _fieldBorder(line),
+      focusedBorder: _fieldBorder(teal, 1.5),
+      errorBorder: _fieldBorder(rose),
+      focusedErrorBorder: _fieldBorder(rose, 1.5),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: teal,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: line,
+        disabledForegroundColor: muted,
+        minimumSize: const Size(64, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        shape: controlShape,
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: ink,
+        backgroundColor: Colors.white,
+        minimumSize: const Size(64, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        side: const BorderSide(color: line),
+        shape: controlShape,
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: teal),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(foregroundColor: ink),
+    ),
+    checkboxTheme: CheckboxThemeData(
+      fillColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) return teal;
+        return Colors.white;
+      }),
+      checkColor: const WidgetStatePropertyAll(Colors.white),
+      side: const BorderSide(color: muted, width: 1.5),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: Colors.white,
+      selectedColor: teal,
+      disabledColor: pageBg,
+      side: const BorderSide(color: line),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        side: const WidgetStatePropertyAll(BorderSide(color: line)),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        backgroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return teal;
+          return Colors.white;
+        }),
+        foregroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return Colors.white;
+          return ink;
+        }),
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      elevation: 2,
+      backgroundColor: const Color(0xff243038),
+      contentTextStyle: const TextStyle(
+        color: Colors.white,
+        fontSize: 15,
+        height: 1.4,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(controlRadius),
+      ),
+      insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      elevation: 8,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      titleTextStyle: const TextStyle(
+        fontSize: 20,
+        fontWeight: FontWeight.w700,
+        color: ink,
+      ),
+      contentTextStyle: const TextStyle(fontSize: 15, height: 1.5, color: ink),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+    ),
+    listTileTheme: const ListTileThemeData(
+      iconColor: muted,
+      textColor: ink,
+      titleTextStyle: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        color: ink,
+        height: 1.35,
+      ),
+      subtitleTextStyle: TextStyle(fontSize: 14, color: muted, height: 1.4),
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: teal,
+      foregroundColor: Colors.white,
+      elevation: 0,
+      highlightElevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    ),
+    cardTheme: CardThemeData(
+      color: Colors.white,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(cardRadius),
+        side: const BorderSide(color: line),
+      ),
+    ),
+  );
 }
 
 class AuthGate extends StatefulWidget {
@@ -291,110 +474,138 @@ class _LoginState extends State<Login> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: Center(
+        child: PageColumn(
+          maxWidth: formMaxWidth,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(28),
+            padding: const EdgeInsets.fromLTRB(24, 36, 24, 28),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(
-                  height: 40,
+                  height: 36,
                   child: CustomPaint(painter: RainbowPainter()),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 18),
                 const Text(
                   '如常',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+                  style: pageTitleStyle,
                 ),
                 const SizedBox(height: 8),
                 const Text(
                   '帮一家人把看病的事，整理在一个地方。',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: muted),
+                  style: TextStyle(color: muted, fontSize: 15, height: 1.5),
                 ),
                 const SizedBox(height: 28),
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(value: true, label: Text('手机号')),
-                    ButtonSegment(value: false, label: Text('邮箱')),
-                  ],
-                  selected: {byPhone},
-                  onSelectionChanged: lightSelect((v) => setState(() => byPhone = v.first)),
+                DecoratedBox(
+                  decoration: paperCard(radius: 24),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SegmentedButton<bool>(
+                          segments: const [
+                            ButtonSegment(value: true, label: Text('手机号')),
+                            ButtonSegment(value: false, label: Text('邮箱')),
+                          ],
+                          selected: {byPhone},
+                          onSelectionChanged: lightSelect(
+                            (v) => setState(() => byPhone = v.first),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        if (byPhone) ...[
+                          TextField(
+                            controller: phone,
+                            keyboardType: TextInputType.phone,
+                            maxLength: 11,
+                            decoration: const InputDecoration(
+                              labelText: '手机号',
+                              prefixText: '+86 ',
+                              counterText: '',
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: code,
+                                  keyboardType: TextInputType.number,
+                                  maxLength: 6,
+                                  decoration: const InputDecoration(
+                                    labelText: '验证码',
+                                    counterText: '',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              SizedBox(
+                                height: 54,
+                                child: OutlinedButton(
+                                  onPressed: lightPress(
+                                    busy || wait > 0 ? null : sendCode,
+                                  ),
+                                  child: Text(
+                                    wait > 0
+                                        ? '$wait 秒后重发'
+                                        : (sent ? '重新发送' : '获取验证码'),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          BigButton(
+                            busy ? '请稍候…' : '登录',
+                            onPressed: busy || !sent ? null : verifyCode,
+                          ),
+                          const Padding(
+                            padding: EdgeInsets.only(top: 6, bottom: 8),
+                            child: Text(
+                              '没有账号的手机号，验证后会自动注册。',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: 13,
+                                height: 1.45,
+                              ),
+                            ),
+                          ),
+                        ] else ...[
+                          TextField(
+                            controller: email,
+                            keyboardType: TextInputType.emailAddress,
+                            autofillHints: const [AutofillHints.email],
+                            decoration: const InputDecoration(labelText: '邮箱'),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: password,
+                            obscureText: true,
+                            decoration: const InputDecoration(
+                              labelText: '密码（至少 8 位）',
+                            ),
+                          ),
+                          BigButton(
+                            busy ? '请稍候…' : (register ? '注册' : '登录'),
+                            onPressed: busy ? null : emailSubmit,
+                          ),
+                          TextButton(
+                            onPressed: lightPress(
+                              busy
+                                  ? null
+                                  : () => setState(() => register = !register),
+                            ),
+                            child: Text(register ? '已有账号，去登录' : '没有账号，注册一个'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 16),
-                if (byPhone) ...[
-                  TextField(
-                    controller: phone,
-                    keyboardType: TextInputType.phone,
-                    maxLength: 11,
-                    decoration: const InputDecoration(
-                      labelText: '手机号',
-                      prefixText: '+86 ',
-                      counterText: '',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: code,
-                          keyboardType: TextInputType.number,
-                          maxLength: 6,
-                          decoration: const InputDecoration(
-                            labelText: '验证码',
-                            counterText: '',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      SizedBox(
-                        height: 54,
-                        child: OutlinedButton(
-                          onPressed: lightPress(busy || wait > 0 ? null : sendCode),
-                          child: Text(
-                            wait > 0 ? '$wait 秒后重发' : (sent ? '重新发送' : '获取验证码'),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  BigButton(
-                    busy ? '请稍候…' : '登录',
-                    onPressed: busy || !sent ? null : verifyCode,
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.only(top: 6),
-                    child: Text(
-                      '没有账号的手机号，验证后会自动注册。',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: muted, fontSize: 13),
-                    ),
-                  ),
-                ] else ...[
-                  TextField(
-                    controller: email,
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.email],
-                    decoration: const InputDecoration(labelText: '邮箱'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: password,
-                    obscureText: true,
-                    decoration: const InputDecoration(labelText: '密码（至少 8 位）'),
-                  ),
-                  BigButton(
-                    busy ? '请稍候…' : (register ? '注册' : '登录'),
-                    onPressed: busy ? null : emailSubmit,
-                  ),
-                  TextButton(
-                    onPressed: lightPress(busy ? null : () => setState(() => register = !register)),
-                    child: Text(register ? '已有账号，去登录' : '没有账号，注册一个'),
-                  ),
-                ],
-                const SizedBox(height: 10),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
@@ -568,9 +779,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         _ => PlanTab(store: store),
       };
     }
-    return Stack(
-      children: [
-        Scaffold(
+    final home = Scaffold(
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -578,30 +787,55 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             if (store.error != null)
               MaterialBanner(
                 content: Text(store.error!),
+                backgroundColor: amberSoft,
+                contentTextStyle: const TextStyle(color: amber, height: 1.4),
                 actions: [
                   TextButton(
-                    onPressed: lightPress(() => store.refresh().catchError((_) {})),
+                    onPressed: lightPress(
+                      () => store.refresh().catchError((_) {}),
+                    ),
                     child: const Text('重试'),
                   ),
                 ],
               ),
-            Expanded(child: body),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                switchInCurve: Curves.easeOut,
+                switchOutCurve: Curves.easeIn,
+                child: KeyedSubtree(
+                  key: ValueKey(store.loading ? 'loading' : tab),
+                  child: body,
+                ),
+              ),
+            ),
           ],
         ),
       ),
-      floatingActionButton: SizedBox(
-        width: 62,
-        height: 62,
+      floatingActionButton: Container(
+        width: 58,
+        height: 58,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x380F4C54),
+              blurRadius: 16,
+              offset: Offset(0, 6),
+            ),
+          ],
+        ),
         child: FloatingActionButton(
           onPressed: lightPress(openAdd),
+          elevation: 0,
+          highlightElevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(20),
           ),
           backgroundColor: teal,
           foregroundColor: Colors.white,
-          elevation: 2,
           tooltip: '添加',
-          child: const Icon(Icons.add, size: 30),
+          child: const Icon(Icons.add, size: 28),
         ),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
@@ -610,7 +844,16 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         onSelect: (i) => setState(() => tab = i),
         itemKeys: _tabKeys,
       ),
-    ),
+    );
+    return Stack(
+      children: [
+        const ColoredBox(color: pageBg, child: SizedBox.expand()),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: contentMaxWidth),
+            child: home,
+          ),
+        ),
         ValueListenableBuilder<bool>(
           valueListenable: tabWalkthroughVisible,
           builder: (context, show, _) {
@@ -664,7 +907,7 @@ List<Widget> addChoices(BuildContext context, RecordStore store) {
 /// 底部四个页面。高度跟着系统字号长高，避免字被底栏裁掉。
 double homeNavBarHeight(TextScaler scaler) {
   final text = scaler.scale(13) * 1.45;
-  final height = 8 + 27 + 6 + text + 12;
+  final height = 6 + 32 + 4 + text + 8;
   return height < 72 ? 72 : height;
 }
 
@@ -681,26 +924,43 @@ class HomeNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget item(int i, IconData icon, String label) {
+    Widget item(int i, IconData icon, IconData selected, String label) {
       final on = tab == i;
       return Expanded(
         child: InkWell(
           key: itemKeys?[i],
           onTap: lightPress(() => onSelect(i)),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+            padding: const EdgeInsets.symmetric(vertical: 6),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, color: on ? teal : muted, size: 27),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  width: 48,
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: on ? tealSoft : Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    on ? selected : icon,
+                    color: on ? teal : muted,
+                    size: 24,
+                  ),
+                ),
+                const SizedBox(height: 2),
                 Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 13,
+                    height: 1.15,
                     color: on ? teal : muted,
-                    fontWeight: on ? FontWeight.w600 : FontWeight.normal,
+                    fontWeight: on ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
               ],
@@ -710,25 +970,33 @@ class HomeNavBar extends StatelessWidget {
       );
     }
 
-    return BottomAppBar(
+    return Material(
       color: Colors.white,
-      height: homeNavBarHeight(MediaQuery.textScalerOf(context)),
-      padding: EdgeInsets.zero,
-      shape: const AutomaticNotchedShape(
-        RoundedRectangleBorder(),
-        RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(18)),
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: line)),
         ),
-      ),
-      notchMargin: 6,
-      child: Row(
-        children: [
-          item(0, Icons.wb_sunny_outlined, '今天'),
-          item(1, Icons.description_outlined, '报告'),
-          const SizedBox(width: 72),
-          item(2, Icons.medical_services_outlined, '就诊'),
-          item(3, Icons.event_note_outlined, '日程'),
-        ],
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: homeNavBarHeight(MediaQuery.textScalerOf(context)),
+            child: Row(
+              children: [
+                item(0, Icons.wb_sunny_outlined, Icons.wb_sunny, '今天'),
+                item(1, Icons.description_outlined, Icons.description, '报告'),
+                const SizedBox(width: 76),
+                item(
+                  2,
+                  Icons.medical_services_outlined,
+                  Icons.medical_services,
+                  '就诊',
+                ),
+                item(3, Icons.event_note_outlined, Icons.event_note, '日程'),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -753,7 +1021,7 @@ class RainbowPainter extends CustomPainter {
         Paint()
           ..color = colors[i]
           ..style = PaintingStyle.stroke
-          ..strokeWidth = w / 26
+          ..strokeWidth = w / 32
           ..strokeCap = StrokeCap.round,
       );
     }
