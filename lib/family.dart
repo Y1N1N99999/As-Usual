@@ -100,7 +100,10 @@ class _Chip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(right: 8),
-    child: DeepGreenChip(
+    child: Align(
+      alignment: Alignment.center,
+      widthFactor: 1,
+      child: DeepGreenChip(
       avatar: person
           ? Icon(Icons.person, size: 18, color: selected ? Colors.white : teal)
           : CircleAvatar(
@@ -123,6 +126,7 @@ class _Chip extends StatelessWidget {
       showCheckmark: false,
       idle: sand,
       onSelected: lightSelect((_) => onTap()),
+      ),
     ),
   );
 }

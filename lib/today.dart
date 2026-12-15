@@ -520,6 +520,7 @@ class _TealHeroButton extends StatelessWidget {
       padding: EdgeInsets.only(top: topGap ? 12 : 0),
       child: FilledButton(
         onPressed: lightPress(onPressed),
+        clipBehavior: Clip.antiAlias,
         style: style,
         child: Text(label, textAlign: TextAlign.center),
       ),
