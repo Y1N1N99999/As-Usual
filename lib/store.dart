@@ -14,12 +14,12 @@ import 'record_sync.dart';
 const originalsBucket = 'originals';
 const recordingsBucket = 'recordings';
 const memberColors = [
-  '#1E6A72',
-  '#B4613E',
-  '#4F63B0',
-  '#86569F',
-  '#3F8A5C',
-  '#9A7A2E',
+  '#4A3B2E',
+  '#4A3B2E',
+  '#4A3B2E',
+  '#4A3B2E',
+  '#4A3B2E',
+  '#4A3B2E',
 ];
 
 class Member {

@@ -374,7 +374,7 @@ class VisitNoteOrganized extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: tone.$2,
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(controlRadius),
                   ),
                   child: Text(
                     card.status,

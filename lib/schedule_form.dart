@@ -59,7 +59,7 @@ Future<DateTime?> showScheduleDatePicker(
     builder: (dialogContext) => Dialog(
       backgroundColor: Colors.white,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(cardRadius)),
       child: RepaintBoundary(
         key: const Key('schedule_date_dialog'),
         child: ColoredBox(
@@ -103,7 +103,7 @@ Future<String> showScheduleTimePicker(BuildContext context, String initial) {
     context: context,
     backgroundColor: Colors.white,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(cardRadius)),
     ),
     builder: (context) => _PickerSheet(
       boundaryKey: const Key('schedule_time_sheet'),
@@ -129,7 +129,7 @@ Future<int> showScheduleDurationPicker(BuildContext context, int initial) {
     context: context,
     backgroundColor: Colors.white,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(cardRadius)),
     ),
     builder: (context) => _DurationWheel(
       initial: selected,
