@@ -157,10 +157,12 @@ class _TodayTabState extends State<TodayTab> {
           ..sort(byDateTime);
     return JournalScaffold(
       child: SoftArrive(
-        child: RefreshIndicator(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 36),
+          child: RefreshIndicator(
       onRefresh: store.refresh,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 132),
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
         children: [
           MemberBar(store: store),
           const SizedBox(height: 10),
@@ -314,6 +316,7 @@ class _TodayTabState extends State<TodayTab> {
           ),
         ],
       ),
+          ),
         ),
       ),
     );
