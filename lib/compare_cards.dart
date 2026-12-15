@@ -24,7 +24,7 @@ class ChangePill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(controlRadius),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         label,
@@ -81,7 +81,7 @@ class LabCompareCardView extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(cardRadius),
+        borderRadius: BorderRadius.circular(22),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -193,7 +193,7 @@ class ImagingCardList extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(cardRadius),
+              borderRadius: BorderRadius.circular(22),
               border: Border.all(color: line),
             ),
             child: Column(
@@ -266,7 +266,7 @@ class ImagingCompareCardView extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(cardRadius),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(color: line),
       ),
       child: Column(

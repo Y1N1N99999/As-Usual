@@ -66,7 +66,7 @@ class _PlanTabState extends State<PlanTab> {
             for (final e in courseGroups(list).entries)
               CourseProgress(name: e.key, items: e.value),
           if (lateList.isNotEmpty) ...[
-            const SectionLabel('过了日期还没勾的', color: muted),
+            const SectionLabel('过了日期还没勾的', color: rose),
             Group(children: [for (final r in lateList) row(r)]),
           ],
           if (next.isEmpty)
@@ -182,7 +182,7 @@ class CourseProgress extends StatelessWidget {
                                       color: i == 0
                                           ? Colors.transparent
                                           : (courseDone(items[i]) || i == next
-                                                ? qingFan
+                                                ? teal
                                                 : line),
                                     ),
                                   ),
@@ -193,7 +193,7 @@ class CourseProgress extends StatelessWidget {
                                           ? Colors.transparent
                                           : (courseDone(items[i + 1]) ||
                                                     i + 1 == next
-                                                ? qingFan
+                                                ? teal
                                                 : line),
                                     ),
                                   ),
@@ -203,16 +203,24 @@ class CourseProgress extends StatelessWidget {
                                 width: 20,
                                 height: 20,
                                 decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(6),
+                                  shape: BoxShape.circle,
                                   color: courseDone(items[i])
-                                      ? qingFan
+                                      ? teal
                                       : Colors.white,
                                   border: Border.all(
                                     color: courseDone(items[i]) || i == next
-                                        ? qingFan
+                                        ? teal
                                         : line,
-                                    width: 1,
+                                    width: 2,
                                   ),
+                                  boxShadow: i == next
+                                      ? const [
+                                          BoxShadow(
+                                            color: tealSoft,
+                                            spreadRadius: 4,
+                                          ),
+                                        ]
+                                      : null,
                                 ),
                               ),
                             ],
@@ -298,7 +306,7 @@ class ReminderRow extends StatelessWidget {
           ? '${r.data['title']}'
           : '${who!.name}：${r.data['title']}',
       subtitle: when,
-      subtitleColor: isLate ? muted : null,
+      subtitleColor: isLate ? rose : null,
       onTap: () async {
         if (who != null) {
           await store.setCurrent(r.memberId);

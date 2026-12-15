@@ -124,7 +124,7 @@ Future<void> showUpsell(BuildContext context, RecordStore store, String reason) 
           Container(
             margin: const EdgeInsets.only(top: 14),
             padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(color: pageBg, borderRadius: BorderRadius.circular(cardRadius), border: Border.all(color: line)),
+            decoration: BoxDecoration(color: pageBg, borderRadius: BorderRadius.circular(18), border: Border.all(color: line)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('¥98 / 年', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
               Text(yearlySavingsLine(), style: const TextStyle(color: teal, fontWeight: FontWeight.w700)),
@@ -359,11 +359,7 @@ class GiftCardPreview extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: suXin,
-        borderRadius: BorderRadius.circular(cardRadius),
-        border: Border.all(color: line),
-      ),
+      decoration: BoxDecoration(color: tealSoft, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0x220F4C54))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(giftCardDedication(to), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
         if (note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(note, style: const TextStyle(fontSize: 16, height: 1.6))),

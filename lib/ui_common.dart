@@ -3,46 +3,26 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'domain.dart';
 
-/// 米白纸底、墨褐主色、指定的文字色。对比不够 9.6:1 的组合保持原色，不另换一版。
-const pageBg = Color(0xFFF7F2EC);
-const inkBrown = Color(0xFF4A3B2E);
-const ink = Color(0xFF3A332E);
-const muted = Color(0xFF6B6157);
-const line = Color(0xFFE5DDD2);
-
-/// 盖在米白上的白纸。撕边是这张纸的毛边。
-const ivory = Color(0xFFFFFFFF);
-
-/// 中性的第二层纸，不算彩色分区。
-const sand = Color(0xFFF3EDE6);
-
-/// 中国传统色，HSL 饱和度降到原来的 75%（落在要求的 20%–30% 之间），色相和明度不动。
-const qingShan = Color(0xFF96B0C2); // 晴山 #8FB2C9
-const qiuBo = Color(0xFF93B8C8); // 秋波 #8ABCD1
-const qingFan = Color(0xFF398972); // 青矾 #2C9678
-const wuZhi = Color(0xFF719F91); // 梧枝 #69A794
-const suXin = Color(0xFFDFBA33); // 素馨 #FCCB16
-const danJian = Color(0xFFE8CE81); // 淡茧 #F9D770
-const huPo = Color(0xFFDFAC26); // 琥珀 #FEBA07
-
-/// 旧名字还留着，避免漏改。主操作是墨褐，不再用青绿；警示不再用红。
-const teal = inkBrown;
-const tealSoft = sand;
-const rose = inkBrown;
-const roseSoft = sand;
-const blue = ink;
-const amber = ink;
-const amberSoft = sand;
-const blush = danJian;
+const teal = Color(0xff0f4c54);
+const tealSoft = Color(0xffe5efe8);
+const rose = Color(0xffb83c62);
+const roseSoft = Color(0xfff8e6ec);
+const blue = Color(0xff3557b7);
+const amber = Color(0xff8a5a0b);
+const amberSoft = Color(0xfff6e6c8);
+const ink = Color(0xff2a211c);
+const muted = Color(0xff5c4f44);
+const line = Color(0xffe6d5c4);
+const pageBg = Color(0xfff4eadf);
+const ivory = Color(0xfffffbf6);
+const sand = Color(0xfff3e4d4);
+const blush = Color(0xfff6ddd0);
 
 /// 手机上铺满，平板上收成一栏手账，不把稀疏的内容拉满。
 const contentMaxWidth = 640.0;
 const formMaxWidth = 460.0;
-const cardRadius = 16.0;
-const controlRadius = 12.0;
-
-/// 图标和文字之间。常见间隔大约 10，这里多两成。
-const iconTextGap = 12.0;
+const cardRadius = 28.0;
+const controlRadius = 18.0;
 
 const pageTitleStyle = TextStyle(
   fontSize: 34,
@@ -51,9 +31,16 @@ const pageTitleStyle = TextStyle(
   color: ink,
 );
 
-const paperSide = BorderSide(color: line, width: 1);
+const cardShadows = <BoxShadow>[
+  BoxShadow(color: Color(0x144A3428), blurRadius: 28, offset: Offset(0, 12)),
+  BoxShadow(color: Color(0x0A4A3428), blurRadius: 6, offset: Offset(0, 1)),
+];
 
-/// 平的一张纸。不投影，只用 1px 描边把纸边留出来。
+const quietShadows = <BoxShadow>[
+  BoxShadow(color: Color(0x104A3428), blurRadius: 18, offset: Offset(0, 8)),
+];
+
+/// 暖象牙色的一层。靠柔和的阴影托起来，不再描一圈细边。
 BoxDecoration paperCard({
   double radius = cardRadius,
   Color color = ivory,
@@ -61,7 +48,7 @@ BoxDecoration paperCard({
   return BoxDecoration(
     color: color,
     borderRadius: BorderRadius.circular(radius),
-    border: Border.all(color: line, width: 1),
+    boxShadow: cardShadows,
   );
 }
 
@@ -104,7 +91,7 @@ class PageColumn extends StatelessWidget {
   }
 }
 
-/// 空列表上的安静提示。只留原有的那一句。
+/// 空列表上的安静提示。只留原有的那一句，用一小道彩虹让空白不那么干。
 class EmptyMark extends StatelessWidget {
   const EmptyMark({super.key, required this.text, this.icon});
   final String text;
@@ -116,14 +103,19 @@ class EmptyMark extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          DecoratedBox(
-            decoration: paperCard(),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 28, 24, 26),
-              child: Text(
+      child: DecoratedBox(
+        decoration: paperCard(),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 26),
+          child: Column(
+            children: [
+              const SizedBox(
+                height: 34,
+                width: 92,
+                child: CustomPaint(painter: RainbowPainter(soft: true)),
+              ),
+              const SizedBox(height: 16),
+              Text(
                 text,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
@@ -133,118 +125,108 @@ class EmptyMark extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-            ),
+            ],
           ),
-          const TornEdge(),
-        ],
+        ),
       ),
     );
   }
 }
 
-int _paperHash(int n) => (n * 1103515245 + 12345) & 0x7fffffff;
+const rainbow = [
+  Color(0xffe8736c),
+  Color(0xfff0a35e),
+  Color(0xffe6be4f),
+  Color(0xff7cbf8e),
+  Color(0xff5fa8c9),
+  Color(0xff6f86c9),
+  Color(0xffa07cc5),
+];
 
-double _paperUnit(int n) => (_paperHash(n) % 1000) / 1000.0;
+/// 今天页安慰短句旁的彩虹，比原来更淡。
+const softRainbow = [
+  Color(0xffe7b4ae),
+  Color(0xffefc9a4),
+  Color(0xffe6d7a4),
+  Color(0xffb7d4c0),
+  Color(0xffb5d0dc),
+  Color(0xffc3cbe4),
+  Color(0xffd4c4e0),
+];
 
-/// 宣纸纤维。整层透明度落在 4%–6%，平时几乎看不出，放大才感到不是纯色。
-class PaperFiberPainter extends CustomPainter {
-  const PaperFiberPainter();
+/// 品牌那道彩虹。登录和安慰短句用实色，空状态和页顶用淡的。
+class RainbowPainter extends CustomPainter {
+  const RainbowPainter({this.soft = false});
+  final bool soft;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-    const step = 34.0;
-    var row = 0;
-    for (double y = 6; y < size.height; y += step) {
-      var col = 0;
-      for (double x = 4; x < size.width; x += step) {
-        final n = row * 97 + col;
-        final gate = _paperUnit(n);
-        col++;
-        if (gate < 0.42) continue;
-        final alpha = 0.04 + _paperUnit(n + 5) * 0.02;
-        paint
-          ..color = inkBrown.withValues(alpha: alpha)
-          ..strokeWidth = 0.85 + _paperUnit(n + 8) * 0.45;
-        final len = 12 + _paperUnit(n + 2) * 22;
-        final bend = (_paperUnit(n + 4) - 0.5) * 8;
-        final path = Path()..moveTo(x, y);
-        path.quadraticBezierTo(x + len * 0.45, y + bend, x + len, y + bend * 0.35);
-        canvas.drawPath(path, paint);
-      }
-      row++;
+    final colors = soft ? softRainbow : rainbow;
+    final w = size.height * 2;
+    final center = Offset(size.width / 2, size.height);
+    for (var i = 0; i < colors.length; i++) {
+      final r = w / 2 - 3 - i * (w / 20);
+      if (r <= 0) break;
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: r),
+        3.14159265,
+        3.14159265,
+        false,
+        Paint()
+          ..color = colors[i]
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w / 26
+          ..strokeCap = StrokeCap.round,
+      );
     }
   }
 
   @override
-  bool shouldRepaint(covariant PaperFiberPainter oldDelegate) => false;
+  bool shouldRepaint(covariant RainbowPainter old) => old.soft != soft;
 }
 
-/// 分区底部的水彩撕边。高 8px，横向重复；白到透明，毛边透明度在 15%–25% 之间抖动。
-class TornEdgePainter extends CustomPainter {
-  const TornEdgePainter();
-
-  /// 台阶状的毛边，宽 6–10px 里高低不齐，不是一条顺滑的线。
-  double _reach(double x, double height) {
-    final i = x.floor();
-    final step = i ~/ 3;
-    final u = _paperUnit(step);
-    final n = _paperUnit(step * 5 + 3);
-    final tooth = n > 0.84 ? 1.8 : (n < 0.16 ? -1.6 : 0.0);
-    final px = (2.4 + u * 5.4 + tooth).clamp(1.6, 8.0);
-    return px / 8 * height;
-  }
+/// 页顶的暖光。没有循环动画，避免测试里的 pumpAndSettle 停不下来。
+class AmbientWashPainter extends CustomPainter {
+  const AmbientWashPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
-    final h = size.height;
-    final paint = Paint();
-    for (double x = 0; x < size.width; x += 1) {
-      final reach = _reach(x, h);
-      // 毛边尖端的透明度在 15%–25% 之间抖，主体仍是白。
-      final tip = 0.75 + _paperUnit(x.floor() + 41) * 0.10;
-      final rect = Rect.fromLTWH(x, 0, 1.15, reach);
-      paint.shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          const Color(0xFFFFFFFF),
-          const Color(0xFFFFFFFF),
-          Color.fromRGBO(255, 255, 255, tip),
-          const Color(0x00FFFFFF),
-        ],
-        stops: const [0.0, 0.45, 0.78, 1.0],
-      ).createShader(rect);
-      canvas.drawRect(rect, paint);
+    void orb(Offset center, double radius, Color color) {
+      canvas.drawCircle(
+        center,
+        radius,
+        Paint()
+          ..color = color
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 36),
+      );
     }
-  }
 
-  @override
-  bool shouldRepaint(covariant TornEdgePainter oldDelegate) => false;
-}
-
-class TornEdge extends StatelessWidget {
-  const TornEdge({super.key, this.overlap = 6});
-
-  /// 往上盖住上一张纸的直边，毛边才像从那张纸上撕下来的。
-  final double overlap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Transform.translate(
-      offset: Offset(0, -overlap),
-      child: const SizedBox(
-        height: 8,
-        width: double.infinity,
-        child: CustomPaint(painter: TornEdgePainter()),
-      ),
+    orb(
+      Offset(size.width * 0.86, size.height * 0.22),
+      size.width * 0.42,
+      blush.withValues(alpha: 0.95),
     );
+    orb(
+      Offset(size.width * 0.08, size.height * 0.62),
+      size.width * 0.34,
+      sand.withValues(alpha: 0.9),
+    );
+    orb(
+      Offset(size.width * 0.42, size.height * 0.08),
+      size.width * 0.2,
+      tealSoft.withValues(alpha: 0.85),
+    );
+    canvas.save();
+    canvas.translate(size.width - 108, 8);
+    const RainbowPainter(soft: true).paint(canvas, const Size(84, 30));
+    canvas.restore();
   }
+
+  @override
+  bool shouldRepaint(covariant AmbientWashPainter oldDelegate) => false;
 }
 
-/// 主页面的底：米白，上面一层几乎看不出的宣纸纤维。
+/// 主页面的底：暖纸，上面一层很轻的光。
 class JournalScaffold extends StatelessWidget {
   const JournalScaffold({super.key, required this.child});
   final Widget child;
@@ -255,10 +237,14 @@ class JournalScaffold extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         const ColoredBox(color: pageBg),
-        const Positioned.fill(
+        const Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 360,
           child: IgnorePointer(
             child: CustomPaint(
-              painter: PaperFiberPainter(),
+              painter: AmbientWashPainter(),
               child: SizedBox.expand(),
             ),
           ),
@@ -410,8 +396,8 @@ class Tag extends StatelessWidget {
   const Tag(
     this.text, {
     super.key,
-    this.color = ink,
-    this.background = huPo,
+    this.color = amber,
+    this.background = amberSoft,
   });
   final String text;
   final Color color, background;
@@ -419,11 +405,10 @@ class Tag extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.only(left: 8),
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
     decoration: BoxDecoration(
       color: background,
-      borderRadius: BorderRadius.circular(controlRadius),
-      border: Border.all(color: line),
+      borderRadius: BorderRadius.circular(999),
     ),
     child: Text(
       text,
@@ -446,7 +431,7 @@ Future<T?> showSheet<T>(BuildContext context, Widget child) =>
       useSafeArea: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(cardRadius)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => child,
     );
@@ -597,21 +582,18 @@ class CardBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(cardRadius);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Material(
-            color: color,
-            shape: RoundedRectangleBorder(borderRadius: radius, side: paperSide),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: lightPress(onTap),
-              child: Padding(padding: padding, child: child),
-            ),
+      padding: const EdgeInsets.only(bottom: 14),
+      child: DecoratedBox(
+        decoration: BoxDecoration(borderRadius: radius, boxShadow: cardShadows),
+        child: Material(
+          color: color,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: lightPress(onTap),
+            child: Padding(padding: padding, child: child),
           ),
-          const TornEdge(),
-        ],
+        ),
       ),
     );
   }
@@ -624,29 +606,34 @@ class Group extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(cardRadius);
+    final radius = BorderRadius.circular(20);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Material(
-            color: ivory,
-            shape: RoundedRectangleBorder(borderRadius: radius, side: paperSide),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final child in children)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: child,
+      padding: const EdgeInsets.only(bottom: 14),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: quietShadows,
+        ),
+        child: Material(
+          color: ivory,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0)
+                  const Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: line,
+                    indent: 16,
+                    endIndent: 16,
                   ),
+                children[i],
               ],
-            ),
+            ],
           ),
-          const TornEdge(),
-        ],
+        ),
       ),
     );
   }
@@ -700,10 +687,7 @@ class Tile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
             children: [
-              if (leading != null) ...[
-                leading!,
-                const SizedBox(width: iconTextGap * 1.4),
-              ],
+              if (leading != null) ...[leading!, const SizedBox(width: 14)],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -730,10 +714,7 @@ class Tile extends StatelessWidget {
                   ],
                 ),
               ),
-              if (trailing != null) ...[
-                const SizedBox(width: iconTextGap),
-                trailing!,
-              ],
+              if (trailing != null) ...[const SizedBox(width: 10), trailing!],
             ],
           ),
         ),
@@ -795,10 +776,7 @@ class BigChoice extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: 10),
     child: Material(
       color: sand,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(cardRadius),
-        side: paperSide,
-      ),
+      borderRadius: BorderRadius.circular(22),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: lightPress(onTap),
@@ -811,12 +789,11 @@ class BigChoice extends StatelessWidget {
                 height: 48,
                 decoration: BoxDecoration(
                   color: ivory,
-                  borderRadius: BorderRadius.circular(controlRadius),
-                  border: Border.all(color: line),
+                  borderRadius: BorderRadius.circular(16),
                 ),
-                child: Icon(icon, color: inkBrown),
+                child: Icon(icon, color: teal),
               ),
-              const SizedBox(width: iconTextGap * 1.6),
+              const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -867,12 +844,15 @@ class CheckCircle extends StatelessWidget {
         width: 34,
         height: 34,
         decoration: BoxDecoration(
-          color: checked ? inkBrown : sand,
-          borderRadius: BorderRadius.circular(controlRadius),
-          border: Border.all(color: checked ? inkBrown : line, width: 1),
+          shape: BoxShape.circle,
+          color: checked ? teal : sand,
+          border: Border.all(
+            color: checked ? teal : const Color(0xffd9c6b6),
+            width: 1.6,
+          ),
         ),
         child: checked
-            ? const Icon(Icons.check, color: pageBg, size: 20)
+            ? const Icon(Icons.check, color: Colors.white, size: 20)
             : null,
       ),
     ),

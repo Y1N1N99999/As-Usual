@@ -206,20 +206,15 @@ class _VisitTabState extends State<VisitTab> {
                     padding: EdgeInsets.fromLTRB(2, 4, 2, 12),
                     child: Text('就诊', style: pageTitleStyle),
                   ),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Material(
-                        color: qiuBo,
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: BorderRadius.vertical(
-                            top: Radius.circular(cardRadius),
+                  Container(
+                    decoration: paperCard(radius: 28),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        InkWell(
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(24),
                           ),
-                          side: paperSide,
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
                           onTap: canEdit
                               ? () => openPlanEditor(
                                   context,
@@ -248,7 +243,7 @@ class _VisitTabState extends State<VisitTab> {
                                       Text(
                                         '下次看病 · $awayText',
                                         style: const TextStyle(
-                                          color: paperInk,
+                                          color: remind,
                                           fontWeight: FontWeight.w700,
                                           fontSize: 13,
                                         ),
@@ -278,21 +273,7 @@ class _VisitTabState extends State<VisitTab> {
                                   ),
                           ),
                         ),
-                      ),
-                      const TornEdge(),
-                      Material(
-                        color: ivory,
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: BorderRadius.vertical(
-                            bottom: Radius.circular(cardRadius),
-                          ),
-                          side: paperSide,
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
+                        const Divider(height: 1, color: paperLine),
                         _sheetHead(
                           '带给医生的报告',
                           canEdit
@@ -352,7 +333,7 @@ class _VisitTabState extends State<VisitTab> {
                             ),
                           ),
                         ],
-                        const TornEdge(),
+                        const Divider(height: 1, color: paperLine),
                         _sheetHead(
                           '想问医生的问题',
                           canEdit
@@ -391,7 +372,7 @@ class _VisitTabState extends State<VisitTab> {
                             }),
                             () => addQuestion = false,
                           ),
-                        const TornEdge(),
+                        const Divider(height: 1, color: paperLine),
                         _sheetHead(
                           '现在吃的药',
                           canEdit
@@ -438,7 +419,7 @@ class _VisitTabState extends State<VisitTab> {
                             }),
                             () => addMed = false,
                           ),
-                        const TornEdge(),
+                        const Divider(height: 1, color: paperLine),
                         VisitPrepPanel(
                           prep: prep,
                           questionDrafts: questionDrafts,
@@ -450,11 +431,8 @@ class _VisitTabState extends State<VisitTab> {
                           onAdd: _addPrepQuestion,
                         ),
                         const SizedBox(height: 8),
-                          ],
-                        ),
-                      ),
-                      const TornEdge(),
-                    ],
+                      ],
+                    ),
                   ),
                   if (pending != null)
                     Padding(
@@ -502,11 +480,8 @@ class _VisitTabState extends State<VisitTab> {
                       ),
                     )
                   else
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
                     Container(
-                      decoration: paperCard(color: wuZhi),
+                      decoration: paperCard(radius: 20),
                       child: Column(
                         children: [
                           for (final v in visits)
@@ -541,9 +516,6 @@ class _VisitTabState extends State<VisitTab> {
                             ),
                         ],
                       ),
-                    ),
-                        const TornEdge(),
-                      ],
                     ),
                 ],
               ),
@@ -753,9 +725,9 @@ class _DoctorViewState extends State<DoctorView> {
     margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
     padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
-      color: ivory,
-      borderRadius: BorderRadius.circular(cardRadius),
-      border: Border.all(color: line),
+      color: const Color(0xfffbfbf8),
+      borderRadius: BorderRadius.circular(12),
+      boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 6)],
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
