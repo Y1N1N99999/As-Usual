@@ -192,9 +192,9 @@ class _VisitTabState extends State<VisitTab> {
         ? ''
         : '${next.data['place'] ?? next.data['hospital'] ?? next.data['title'] ?? ''}'
               .trim();
-    return ColoredBox(
-      color: paper,
-      child: Column(
+    return JournalScaffold(
+      child: SoftArrive(
+        child: Column(
         children: [
           Expanded(
             child: RefreshIndicator(
@@ -202,8 +202,12 @@ class _VisitTabState extends State<VisitTab> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
                 children: [
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(2, 4, 2, 12),
+                    child: Text('就诊', style: pageTitleStyle),
+                  ),
                   Container(
-                    decoration: paperCard(radius: 24),
+                    decoration: paperCard(radius: 28),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -518,7 +522,7 @@ class _VisitTabState extends State<VisitTab> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 48),
             child: Row(
               children: [
                 Expanded(
@@ -550,9 +554,9 @@ class _VisitTabState extends State<VisitTab> {
                     onPressed: lightPress(() => openRecording(context, store)),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: pine,
-                      backgroundColor: Colors.white,
+                      backgroundColor: sand,
                       minimumSize: const Size.fromHeight(54),
-                      side: const BorderSide(color: pine),
+                      side: BorderSide.none,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(controlRadius),
                       ),
@@ -573,6 +577,7 @@ class _VisitTabState extends State<VisitTab> {
           ),
         ],
       ),
+        ),
     );
   }
 

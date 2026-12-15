@@ -22,7 +22,7 @@ Future<bool> showNextCheckPrompt(BuildContext context) {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: Colors.white,
+    backgroundColor: ivory,
     barrierColor: const Color.fromRGBO(20, 30, 35, 0.38),
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
     builder: (sheet) => NextCheckSheet(
@@ -70,7 +70,7 @@ Future<FirstReportNext> showFirstReportSaved(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: Colors.white,
+    backgroundColor: ivory,
     barrierColor: const Color.fromRGBO(20, 30, 35, 0.38),
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
     builder: (sheet) => FirstReportSavedSheet(
