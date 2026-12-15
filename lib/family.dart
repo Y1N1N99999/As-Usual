@@ -32,7 +32,6 @@ class MemberBar extends StatelessWidget {
               label: m.name,
               avatar: m.isSelf ? '' : m.name.characters.last,
               person: m.isSelf,
-              color: hexColor(m.color),
               selected: !allSelected && m.id == store.current.id,
               onTap: () async {
                 final changed = m.id != store.current.id || allSelected;
@@ -46,7 +45,6 @@ class MemberBar extends StatelessWidget {
             _Chip(
               label: '全家',
               avatar: '全',
-              color: muted,
               selected: allSelected,
               onTap: onAll!,
             ),
@@ -65,7 +63,7 @@ class MemberBar extends StatelessWidget {
               backgroundColor: Colors.white,
               side: const BorderSide(color: line),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(controlRadius),
               ),
               onPressed: lightPress(() => openMemberEditor(context, store)),
             ),
@@ -86,13 +84,11 @@ class _Chip extends StatelessWidget {
   const _Chip({
     required this.label,
     required this.avatar,
-    required this.color,
     required this.selected,
     required this.onTap,
     this.person = false,
   });
   final String label, avatar;
-  final Color color;
   final bool selected;
   final bool person;
   final VoidCallback onTap;
@@ -102,13 +98,19 @@ class _Chip extends StatelessWidget {
     padding: const EdgeInsets.only(right: 8),
     child: ChoiceChip(
       avatar: person
-          ? Icon(Icons.person, size: 18, color: selected ? Colors.white : teal)
-          : CircleAvatar(
-              backgroundColor: color,
+          ? Icon(Icons.person, size: 18, color: selected ? pageBg : inkBrown)
+          : Container(
+              width: 28,
+              height: 28,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: inkBrown,
+                borderRadius: BorderRadius.circular(8),
+              ),
               child: Text(
                 avatar,
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: pageBg,
                   fontSize: 13,
                   fontWeight: FontWeight.bold,
                 ),
@@ -116,14 +118,15 @@ class _Chip extends StatelessWidget {
             ),
       label: Text(label),
       labelStyle: TextStyle(
-        color: selected ? Colors.white : ink,
+        color: selected ? pageBg : ink,
         fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
       ),
       selected: selected,
       showCheckmark: false,
-      selectedColor: teal,
+      selectedColor: inkBrown,
       backgroundColor: sand,
-      side: BorderSide.none,
+      side: paperSide,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(controlRadius)),
       onSelected: lightSelect((_) => onTap()),
     ),
   );
@@ -174,11 +177,17 @@ class MembersPage extends StatelessWidget {
                 children: [
                   for (final m in mine)
                     Tile(
-                      leading: CircleAvatar(
-                        backgroundColor: hexColor(m.color),
+                      leading: Container(
+                        width: 36,
+                        height: 36,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: inkBrown,
+                          borderRadius: BorderRadius.circular(controlRadius),
+                        ),
                         child: Text(
                           m.name.characters.last,
-                          style: const TextStyle(color: Colors.white),
+                          style: const TextStyle(color: pageBg),
                         ),
                       ),
                       title: m.name,
@@ -199,11 +208,17 @@ class MembersPage extends StatelessWidget {
                   children: [
                     for (final m in shared)
                       Tile(
-                        leading: CircleAvatar(
-                          backgroundColor: hexColor(m.color),
+                        leading: Container(
+                          width: 36,
+                          height: 36,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: inkBrown,
+                            borderRadius: BorderRadius.circular(controlRadius),
+                          ),
                           child: Text(
                             m.name.characters.last,
-                            style: const TextStyle(color: Colors.white),
+                            style: const TextStyle(color: pageBg),
                           ),
                         ),
                         title: m.name,
@@ -597,7 +612,7 @@ class _InviteSheetState extends State<_InviteSheet> {
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               color: pageBg,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(cardRadius),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

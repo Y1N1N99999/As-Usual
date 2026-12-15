@@ -43,41 +43,39 @@ class _TodayTabState extends State<TodayTab> {
   Widget _quote(DateTime now, {required bool inCard}) {
     final line = Text(
       quotes[quoteIndex(now, quoteOffset)],
-      style: TextStyle(fontSize: inCard ? 17 : 18, height: 1.6),
-    );
-    final row = Row(
-      children: [
-        const SizedBox(
-          width: 44,
-          height: 24,
-          child: CustomPaint(painter: RainbowPainter(soft: true)),
-        ),
-        const SizedBox(width: 12),
-        Expanded(child: line),
-      ],
+      style: TextStyle(fontSize: inCard ? 17 : 18, height: 1.6, color: ink),
     );
     void next() => setState(() => quoteOffset++);
     if (inCard) {
       return Semantics(
         button: true,
         label: '换一句',
-        child: CardBox(color: blush, onTap: next, child: row),
+        child: CardBox(color: danJian, onTap: next, child: line),
       );
     }
     return Semantics(
       button: true,
       label: '换一句',
-      child: Material(
-        color: blush.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(22),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(22),
-          onTap: next,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: row,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Material(
+            color: danJian,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(cardRadius),
+              side: paperSide,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: next,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                child: line,
+              ),
+            ),
           ),
-        ),
+          const TornEdge(),
+        ],
       ),
     );
   }
@@ -194,11 +192,12 @@ class _TodayTabState extends State<TodayTab> {
                 icon: const Icon(Icons.settings_outlined, size: 22),
                 tooltip: '设置',
                 style: IconButton.styleFrom(
-                  backgroundColor: sand,
-                  foregroundColor: teal,
+                  backgroundColor: ivory,
+                  foregroundColor: inkBrown,
                   minimumSize: const Size(48, 48),
+                  side: paperSide,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(controlRadius),
                   ),
                 ),
               ),
@@ -212,24 +211,24 @@ class _TodayTabState extends State<TodayTab> {
             const SizedBox(height: 16),
           if (store.unseenActivity > 0)
             CardBox(
-              color: amberSoft,
+              color: qingShan,
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => ActivityPage(store: store)),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.notifications_active_outlined, color: amber),
-                  const SizedBox(width: 10),
+                  const Icon(Icons.notifications_active_outlined, color: ink),
+                  const SizedBox(width: iconTextGap),
                   Expanded(
                     child: Text(
                       '家人有 ${store.unseenActivity} 条新动态：新的报告或看病笔记',
                       style: const TextStyle(
-                        color: amber,
+                        color: ink,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
-                  const Icon(Icons.chevron_right, color: amber),
+                  const Icon(Icons.chevron_right, color: ink),
                 ],
               ),
             ),
@@ -417,8 +416,9 @@ class LatestReportHero extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: ivory.withValues(alpha: .78),
-                  borderRadius: BorderRadius.circular(999),
+                  color: ivory,
+                  borderRadius: BorderRadius.circular(controlRadius),
+                  border: Border.all(color: line),
                 ),
                 child: const Text(
                   '最近一份报告',
@@ -495,16 +495,17 @@ class _TealHeroButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(controlRadius),
+      side: filled ? BorderSide.none : paperSide,
     );
     final inherited = DefaultTextStyle.of(context).style;
     final style = FilledButton.styleFrom(
-      backgroundColor: filled ? teal : ivory,
-      foregroundColor: filled ? Colors.white : teal,
+      backgroundColor: filled ? inkBrown : ivory,
+      foregroundColor: filled ? pageBg : inkBrown,
       minimumSize: const Size.fromHeight(54),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
       shape: shape,
-      side: BorderSide.none,
+      side: filled ? BorderSide.none : paperSide,
       textStyle: TextStyle(
         fontSize: 17,
         fontWeight: FontWeight.w700,
@@ -584,7 +585,7 @@ class _Hero extends StatelessWidget {
             ),
             if (note.isNotEmpty) ...[
               const SizedBox(height: 10),
-              const Divider(color: line, height: 1),
+              const SizedBox(height: 2),
               const SizedBox(height: 10),
               Text(
                 note,
@@ -606,54 +607,21 @@ class _PinePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x244A3428),
-              blurRadius: 32,
-              offset: Offset(0, 16),
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Material(
+            color: ivory,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(cardRadius),
+              side: paperSide,
             ),
-          ],
-        ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(24),
-          clipBehavior: Clip.antiAlias,
-          child: Ink(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xffFBF6EF), Color(0xffF6E3D4), Color(0xffE7F1EA)],
-                stops: [0, 0.62, 1],
-              ),
-            ),
-            child: InkWell(
-              onTap: onTap,
-              child: Stack(
-                children: [
-                  const Positioned(
-                    right: -36,
-                    top: -48,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Color(0x33F6DDD0),
-                        ),
-                        child: SizedBox(width: 160, height: 160),
-                      ),
-                    ),
-                  ),
-                  child,
-                ],
-              ),
-            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(onTap: onTap, child: child),
           ),
-        ),
+          const TornEdge(),
+        ],
       ),
     );
   }
@@ -692,7 +660,7 @@ void openSettings(
               );
             },
           ),
-          const Divider(color: line),
+          const SizedBox(height: 8),
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Row(
@@ -710,7 +678,7 @@ void openSettings(
               );
             },
           ),
-          const Divider(color: line),
+          const SizedBox(height: 8),
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Row(
@@ -728,7 +696,7 @@ void openSettings(
               );
             },
           ),
-          const Divider(color: line),
+          const SizedBox(height: 8),
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('我们的承诺', style: TextStyle(fontSize: 17)),
@@ -741,7 +709,7 @@ void openSettings(
               ).push(MaterialPageRoute(builder: (_) => const PromisePage()));
             },
           ),
-          const Divider(color: line),
+          const SizedBox(height: 8),
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('开启日程提醒', style: TextStyle(fontSize: 17)),
@@ -775,7 +743,7 @@ void openSettings(
                 message(c, ok ? '提醒已开启$extra' : '请到手机设置里允许“如常”发送通知');
             },
           ),
-          const Divider(color: line),
+          const SizedBox(height: 8),
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('删除全部报告原件', style: TextStyle(fontSize: 17)),
@@ -796,7 +764,7 @@ void openSettings(
               }
             },
           ),
-          const Divider(color: line),
+          const SizedBox(height: 8),
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('导出全部资料', style: TextStyle(fontSize: 17)),
@@ -821,7 +789,7 @@ void openSettings(
               }
             },
           ),
-          const Divider(color: line),
+          const SizedBox(height: 8),
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text(
@@ -847,7 +815,7 @@ void openSettings(
               }
             },
           ),
-          const Divider(color: line),
+          const SizedBox(height: 8),
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text(

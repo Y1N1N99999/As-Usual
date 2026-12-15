@@ -226,15 +226,8 @@ class _TabWalkthroughState extends State<TabWalkthrough> {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: ivory,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(cardRadius),
           border: Border.all(color: line),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x2A1C2430),
-              blurRadius: 28,
-              offset: Offset(0, 12),
-            ),
-          ],
         ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 8, 4),
@@ -319,7 +312,7 @@ class _ScrimPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final shade = Path()..addRect(Offset.zero & size);
     for (final hole in holes) {
-      shade.addRRect(RRect.fromRectAndRadius(hole, const Radius.circular(18)));
+      shade.addRRect(RRect.fromRectAndRadius(hole, const Radius.circular(cardRadius)));
     }
     shade.fillType = PathFillType.evenOdd;
     canvas.drawPath(shade, Paint()..color = const Color(0x731C2430));

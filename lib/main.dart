@@ -122,15 +122,15 @@ ThemeData appTheme() {
   final base = ThemeData(
     useMaterial3: true,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xffc48b6a),
-      primary: teal,
-      onPrimary: Colors.white,
-      secondary: const Color(0xff8d5b45),
-      onSecondary: Colors.white,
+      seedColor: inkBrown,
+      primary: inkBrown,
+      onPrimary: pageBg,
+      secondary: inkBrown,
+      onSecondary: pageBg,
       surface: pageBg,
       onSurface: ink,
-      error: rose,
-      onError: Colors.white,
+      error: inkBrown,
+      onError: pageBg,
     ),
   );
   final text = base.textTheme.apply(bodyColor: ink, displayColor: ink);
@@ -175,90 +175,95 @@ ThemeData appTheme() {
         color: ink,
       ),
     ),
-    dividerTheme: const DividerThemeData(color: line, thickness: 1, space: 1),
-    splashColor: teal.withValues(alpha: 0.08),
-    highlightColor: teal.withValues(alpha: 0.04),
-    textSelectionTheme: const TextSelectionThemeData(
-      cursorColor: teal,
-      selectionColor: tealSoft,
-      selectionHandleColor: teal,
+    dividerTheme: const DividerThemeData(
+      color: Colors.transparent,
+      thickness: 0,
+      space: 0,
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(color: teal),
+    splashColor: inkBrown.withValues(alpha: 0.06),
+    highlightColor: inkBrown.withValues(alpha: 0.03),
+    textSelectionTheme: const TextSelectionThemeData(
+      cursorColor: inkBrown,
+      selectionColor: sand,
+      selectionHandleColor: inkBrown,
+    ),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(color: inkBrown),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: ivory,
-      hintStyle: const TextStyle(color: Color(0xff8a7768)),
+      hintStyle: const TextStyle(color: muted),
       labelStyle: const TextStyle(color: muted),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      border: _fieldBorder(const Color(0x00000000)),
-      enabledBorder: _fieldBorder(const Color(0x00000000)),
-      focusedBorder: _fieldBorder(teal, 1.6),
-      errorBorder: _fieldBorder(rose),
-      focusedErrorBorder: _fieldBorder(rose, 1.5),
+      border: _fieldBorder(line),
+      enabledBorder: _fieldBorder(line),
+      focusedBorder: _fieldBorder(inkBrown),
+      errorBorder: _fieldBorder(inkBrown),
+      focusedErrorBorder: _fieldBorder(inkBrown),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: teal,
-        foregroundColor: Colors.white,
+        backgroundColor: inkBrown,
+        foregroundColor: pageBg,
         disabledBackgroundColor: line,
         disabledForegroundColor: muted,
         minimumSize: const Size(64, 48),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         shape: controlShape,
+        elevation: 0,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: teal,
+        foregroundColor: ink,
         backgroundColor: sand,
         minimumSize: const Size(64, 48),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        side: BorderSide.none,
+        side: paperSide,
         shape: controlShape,
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: teal),
+      style: TextButton.styleFrom(foregroundColor: inkBrown),
     ),
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(foregroundColor: ink),
     ),
     checkboxTheme: CheckboxThemeData(
       fillColor: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.selected)) return teal;
-        return Colors.white;
+        if (states.contains(WidgetState.selected)) return inkBrown;
+        return ivory;
       }),
-      checkColor: const WidgetStatePropertyAll(Colors.white),
+      checkColor: const WidgetStatePropertyAll(pageBg),
       side: const BorderSide(color: muted, width: 1.5),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
     ),
     chipTheme: ChipThemeData(
       backgroundColor: sand,
-      selectedColor: teal,
+      selectedColor: inkBrown,
       disabledColor: sand,
-      side: BorderSide.none,
+      side: paperSide,
       padding: const EdgeInsets.symmetric(horizontal: 4),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(controlRadius)),
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
-        side: const WidgetStatePropertyAll(BorderSide(color: Color(0x00000000))),
+        side: const WidgetStatePropertyAll(paperSide),
         shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(controlRadius)),
         ),
         backgroundColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return teal;
+          if (states.contains(WidgetState.selected)) return inkBrown;
           return sand;
         }),
         foregroundColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return Colors.white;
+          if (states.contains(WidgetState.selected)) return pageBg;
           return ink;
         }),
       ),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      elevation: 2,
+      elevation: 0,
       backgroundColor: ink,
       contentTextStyle: const TextStyle(
         color: Colors.white,
@@ -273,8 +278,11 @@ ThemeData appTheme() {
     dialogTheme: DialogThemeData(
       backgroundColor: ivory,
       surfaceTintColor: Colors.transparent,
-      elevation: 8,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(cardRadius),
+        side: paperSide,
+      ),
       titleTextStyle: const TextStyle(
         fontSize: 20,
         fontWeight: FontWeight.w700,
@@ -287,12 +295,14 @@ ThemeData appTheme() {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(cardRadius)),
+        side: paperSide,
       ),
     ),
     listTileTheme: const ListTileThemeData(
       iconColor: muted,
       textColor: ink,
+      horizontalTitleGap: 19,
       titleTextStyle: TextStyle(
         fontSize: 16,
         fontWeight: FontWeight.w600,
@@ -302,11 +312,14 @@ ThemeData appTheme() {
       subtitleTextStyle: TextStyle(fontSize: 14, color: muted, height: 1.4),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: teal,
-      foregroundColor: Colors.white,
+      backgroundColor: inkBrown,
+      foregroundColor: pageBg,
       elevation: 0,
       highlightElevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(controlRadius),
+        side: paperSide,
+      ),
     ),
     cardTheme: CardThemeData(
       color: ivory,
@@ -314,6 +327,7 @@ ThemeData appTheme() {
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(cardRadius),
+        side: paperSide,
       ),
     ),
   );
@@ -481,11 +495,6 @@ class _LoginState extends State<Login> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(
-                  height: 52,
-                  child: CustomPaint(painter: RainbowPainter()),
-                ),
-                const SizedBox(height: 18),
                 const Text(
                   '如常',
                   textAlign: TextAlign.center,
@@ -505,7 +514,7 @@ class _LoginState extends State<Login> {
                 ),
                 const SizedBox(height: 28),
                 DecoratedBox(
-                  decoration: paperCard(radius: 24),
+                  decoration: paperCard(),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                     child: Column(
@@ -611,6 +620,7 @@ class _LoginState extends State<Login> {
                     ),
                   ),
                 ),
+                const TornEdge(),
                 const SizedBox(height: 16),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
@@ -819,31 +829,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           ],
         ),
       ),
-      floatingActionButton: Container(
-        width: 58,
-        height: 58,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x380F4C54),
-              blurRadius: 16,
-              offset: Offset(0, 6),
-            ),
-          ],
-        ),
-        child: FloatingActionButton(
-          onPressed: lightPress(openAdd),
-          elevation: 0,
-          highlightElevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          backgroundColor: teal,
-          foregroundColor: Colors.white,
-          tooltip: '添加',
-          child: const Icon(Icons.add, size: 28),
-        ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: lightPress(openAdd),
+        elevation: 0,
+        highlightElevation: 0,
+        tooltip: '添加',
+        child: const Icon(Icons.add, size: 28),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: HomeNavBar(
@@ -950,15 +941,16 @@ class HomeNavBar extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: on ? sand : Colors.transparent,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(controlRadius),
+                    border: on ? Border.all(color: line) : null,
                   ),
                   child: Icon(
                     on ? selected : icon,
-                    color: on ? teal : muted,
+                    color: on ? inkBrown : muted,
                     size: 24,
                   ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 5),
                 Text(
                   label,
                   maxLines: 1,
@@ -966,7 +958,7 @@ class HomeNavBar extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13,
                     height: 1.15,
-                    color: on ? teal : muted,
+                    color: on ? inkBrown : muted,
                     fontWeight: on ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
@@ -978,12 +970,15 @@ class HomeNavBar extends StatelessWidget {
     }
 
     return Material(
-      color: ivory,
-      elevation: 8,
-      shadowColor: const Color(0x144A3428),
-      child: DecoratedBox(
-        decoration: const BoxDecoration(color: ivory),
-        child: SafeArea(
+      color: pageBg,
+      elevation: 0,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const TornEdge(overlap: 0),
+          ColoredBox(
+            color: ivory,
+            child: SafeArea(
           top: false,
           child: SizedBox(
             height: homeNavBarHeight(MediaQuery.textScalerOf(context)),
@@ -1003,6 +998,8 @@ class HomeNavBar extends StatelessWidget {
             ),
           ),
         ),
+          ),
+        ],
       ),
     );
   }
