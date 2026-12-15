@@ -100,10 +100,7 @@ class _Chip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(right: 8),
-    child: Align(
-      alignment: Alignment.center,
-      widthFactor: 1,
-      child: DeepGreenChip(
+    child: ChoiceChip(
       avatar: person
           ? Icon(Icons.person, size: 18, color: selected ? Colors.white : teal)
           : CircleAvatar(
@@ -124,9 +121,10 @@ class _Chip extends StatelessWidget {
       ),
       selected: selected,
       showCheckmark: false,
-      idle: sand,
+      selectedColor: teal,
+      backgroundColor: sand,
+      side: BorderSide.none,
       onSelected: lightSelect((_) => onTap()),
-      ),
     ),
   );
 }
@@ -333,7 +331,7 @@ class _MemberEditorState extends State<_MemberEditor> {
             for (final r in relations.where(
               (r) => m?.isSelf == true || r != '本人',
             ))
-              DeepGreenChip(
+              ChoiceChip(
                 label: Text(r, style: const TextStyle(fontSize: 16)),
                 selected: relation == r,
                 onSelected: m?.isSelf == true
@@ -551,7 +549,7 @@ class _InviteSheetState extends State<_InviteSheet> {
           runSpacing: 8,
           children: [
             for (final m in mine)
-              DeepGreenChip(
+              ChoiceChip(
                 label: Text(m.name, style: const TextStyle(fontSize: 16)),
                 selected: who == m.id,
                 onSelected: code == null
@@ -575,14 +573,14 @@ class _InviteSheetState extends State<_InviteSheet> {
         Wrap(
           spacing: 8,
           children: [
-            DeepGreenChip(
+            ChoiceChip(
               label: const Text('只能看', style: TextStyle(fontSize: 16)),
               selected: perm == 'view',
               onSelected: code == null
                   ? (_) => setState(() => perm = 'view')
                   : null,
             ),
-            DeepGreenChip(
+            ChoiceChip(
               label: const Text('可以帮忙改', style: TextStyle(fontSize: 16)),
               selected: perm == 'edit',
               onSelected: code == null

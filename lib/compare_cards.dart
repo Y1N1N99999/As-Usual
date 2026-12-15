@@ -223,7 +223,7 @@ class ImagingCardList extends StatelessWidget {
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
                         ),
-                      ).copyWith(backgroundBuilder: plainButtonFace),
+                      ),
                       child: const Text(
                         '按报告里的建议加复查日程',
                         style: TextStyle(

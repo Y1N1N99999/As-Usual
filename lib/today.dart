@@ -499,7 +499,7 @@ class _TealHeroButton extends StatelessWidget {
     );
     final inherited = DefaultTextStyle.of(context).style;
     final style = FilledButton.styleFrom(
-      backgroundColor: filled ? Colors.transparent : ivory,
+      backgroundColor: filled ? teal : ivory,
       foregroundColor: filled ? Colors.white : teal,
       minimumSize: const Size.fromHeight(54),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
@@ -515,12 +515,11 @@ class _TealHeroButton extends StatelessWidget {
           'PingFang SC',
         ],
       ),
-    ).copyWith(backgroundBuilder: filled ? null : plainButtonFace);
+    );
     return Padding(
       padding: EdgeInsets.only(top: topGap ? 12 : 0),
       child: FilledButton(
         onPressed: lightPress(onPressed),
-        clipBehavior: Clip.antiAlias,
         style: style,
         child: Text(label, textAlign: TextAlign.center),
       ),

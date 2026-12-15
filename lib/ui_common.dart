@@ -18,113 +18,6 @@ const ivory = Color(0xfffffbf6);
 const sand = Color(0xfff3e4d4);
 const blush = Color(0xfff6ddd0);
 
-/// 深青绿上的一层暖光。上沿略亮、略暖，下沿回到手账原来的那支绿。
-const deepGreenGradient = LinearGradient(
-  begin: Alignment.topCenter,
-  end: Alignment.bottomCenter,
-  colors: [Color(0xFF227066), Color(0xFF16585C), Color(0xFF0F4C54)],
-  stops: [0.0, 0.48, 1.0],
-);
-
-/// 按钮自己的底色露出来。用来挡住主题里的深青绿渐变。
-Widget plainButtonFace(
-  BuildContext context,
-  Set<WidgetState> states,
-  Widget? child,
-) {
-  return child ?? const SizedBox.shrink();
-}
-
-/// 深青绿按钮的填充。停用时不盖渐变，让主题的浅色底露出来。
-///
-/// 按钮默认不裁切子组件，方块渐变会盖住圆角。调用处要把
-/// [FilledButton.clipBehavior] 设成 [Clip.antiAlias]，渐变才跟着按钮原来的圆角走。
-Widget deepGreenButtonFace(
-  BuildContext context,
-  Set<WidgetState> states,
-  Widget? child,
-) {
-  final body = child ?? const SizedBox.shrink();
-  if (states.contains(WidgetState.disabled)) return body;
-  return DecoratedBox(
-    decoration: const BoxDecoration(gradient: deepGreenGradient),
-    child: body,
-  );
-}
-
-/// 选中时本身就是深青绿渐变的胶囊。字和图标画在渐变上面，不再垫一层浅色芯片。
-class DeepGreenChip extends StatelessWidget {
-  const DeepGreenChip({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onSelected,
-    this.avatar,
-    this.labelStyle,
-    this.idle = sand,
-    this.side = BorderSide.none,
-    this.showCheckmark = true,
-  });
-
-  final Widget label;
-  final bool selected;
-  final ValueChanged<bool>? onSelected;
-  final Widget? avatar;
-  final TextStyle? labelStyle;
-  final Color idle;
-  final BorderSide side;
-  final bool showCheckmark;
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(20);
-    return Material(
-      color: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: radius),
-      clipBehavior: Clip.antiAlias,
-      child: Ink(
-        decoration: BoxDecoration(
-          gradient: selected ? deepGreenGradient : null,
-          color: selected ? null : idle,
-          borderRadius: radius,
-          border: side.style == BorderStyle.none || side.width == 0
-              ? null
-              : Border.fromBorderSide(side),
-        ),
-        child: InkWell(
-          onTap: onSelected == null ? null : () => onSelected!(!selected),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(avatar == null ? 12 : 4, 6, 12, 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (showCheckmark && selected) ...[
-                  const Icon(Icons.check, size: 18, color: Colors.white),
-                  const SizedBox(width: 2),
-                ],
-                if (avatar != null) ...[avatar!, const SizedBox(width: 4)],
-                DefaultTextStyle.merge(
-                  style:
-                      labelStyle ??
-                      TextStyle(
-                        color: selected ? Colors.white : ink,
-                        fontSize: 14,
-                        height: 1.2,
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w600,
-                      ),
-                  child: label,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// 手机上铺满，平板上收成一栏手账，不把稀疏的内容拉满。
 const contentMaxWidth = 640.0;
 const formMaxWidth = 460.0;
@@ -148,7 +41,10 @@ const quietShadows = <BoxShadow>[
 ];
 
 /// 暖象牙色的一层。靠柔和的阴影托起来，不再描一圈细边。
-BoxDecoration paperCard({double radius = cardRadius, Color color = ivory}) {
+BoxDecoration paperCard({
+  double radius = cardRadius,
+  Color color = ivory,
+}) {
   return BoxDecoration(
     color: color,
     borderRadius: BorderRadius.circular(radius),
@@ -634,7 +530,6 @@ class BigButton extends StatelessWidget {
       child: switch (tone) {
         BigTone.primary => FilledButton(
           onPressed: lightPress(onPressed),
-          clipBehavior: Clip.antiAlias,
           style: style,
           child: Text(label),
         ),
@@ -643,7 +538,6 @@ class BigButton extends StatelessWidget {
           style: style.copyWith(
             backgroundColor: const WidgetStatePropertyAll(sand),
             foregroundColor: const WidgetStatePropertyAll(teal),
-            backgroundBuilder: plainButtonFace,
           ),
           child: Text(label),
         ),
@@ -660,7 +554,6 @@ class BigButton extends StatelessWidget {
           onPressed: lightPress(onPressed),
           style: style.copyWith(
             backgroundColor: const WidgetStatePropertyAll(rose),
-            backgroundBuilder: plainButtonFace,
           ),
           child: Text(label),
         ),
@@ -952,8 +845,7 @@ class CheckCircle extends StatelessWidget {
         height: 34,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: checked ? deepGreenGradient : null,
-          color: checked ? null : sand,
+          color: checked ? teal : sand,
           border: Border.all(
             color: checked ? teal : const Color(0xffd9c6b6),
             width: 1.6,
