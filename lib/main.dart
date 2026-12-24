@@ -124,7 +124,7 @@ ThemeData appTheme() {
     useMaterial3: true,
     fontFamily: v6Sans,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xffc48b6a),
+      seedColor: v6Action,
       primary: teal,
       onPrimary: Colors.white,
       secondary: const Color(0xff8d5b45),
@@ -483,21 +483,27 @@ class _LoginState extends State<Login> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(
-                  height: 52,
-                  child: CustomPaint(painter: RainbowPainter()),
-                ),
-                const SizedBox(height: 18),
-                const Text(
-                  '如常',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 42,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 8,
-                    height: 1.1,
-                    color: ink,
+                SizedBox(
+                  height: v6MastTop(
+                    MediaQuery.sizeOf(context).height,
+                    textScale: v6TextScale(context),
                   ),
+                ),
+                const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      '如常',
+                      style: TextStyle(
+                        fontFamily: v6Kai,
+                        fontSize: 40,
+                        letterSpacing: 2.4,
+                        height: 1.32,
+                        color: v6Logo,
+                      ),
+                    ),
+                    V6SealMark(),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 const Text(
@@ -506,10 +512,8 @@ class _LoginState extends State<Login> {
                   style: TextStyle(color: muted, fontSize: 15, height: 1.5),
                 ),
                 const SizedBox(height: 28),
-                DecoratedBox(
-                  decoration: paperCard(radius: 24),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 8, 0, 8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -611,7 +615,6 @@ class _LoginState extends State<Login> {
                         ],
                       ],
                     ),
-                  ),
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -871,6 +874,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       };
     }
     final home = Scaffold(
+      extendBody: true,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -896,7 +900,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 switchOutCurve: Curves.easeIn,
                 child: KeyedSubtree(
                   key: ValueKey(store.loading ? 'loading' : tab),
-                  child: body,
+                  child: tab == 0
+                      ? body
+                      : Padding(
+                          padding: EdgeInsets.only(
+                            bottom: v6NavReserve(context),
+                          ),
+                          child: body,
+                        ),
                 ),
               ),
             ),

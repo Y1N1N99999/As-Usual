@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'domain.dart';
 import 'store.dart';
 import 'ui_common.dart';
+import 'v6.dart';
 
 /// 记点什么：没有固定的问题，想到什么写什么。体温可以顺手记一下。
 Future<void> openJournal(BuildContext context, RecordStore store, {Record? old}) =>
@@ -74,40 +75,59 @@ class _JournalPageState extends State<JournalPage> {
   Widget build(BuildContext context) {
     final old = widget.old;
     return Scaffold(
-      appBar: AppBar(title: Text(weekdayLabel(old?.data['date'] ?? newDay()), style: const TextStyle(fontSize: 16, color: muted))),
-      body: SafeArea(
+      backgroundColor: v6Paper,
+      appBar: AppBar(
+        backgroundColor: v6Paper,
+        title: Text(weekdayLabel(old?.data['date'] ?? newDay()), style: const TextStyle(fontSize: 16, color: muted)),
+      ),
+      body: PaperBackdrop(
+        child: SafeArea(
         child: PageColumn(child: Column(children: [
           Expanded(
-            child: ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 20), children: [
-              Text(old == null ? (widget.store.current.isSelf ? '今天想记点什么？' : '替${widget.store.current.name}记点什么？') : '这一笔', style: pageTitleStyle),
+            child: ListView(padding: const EdgeInsets.fromLTRB(25, 8, 25, 20), children: [
+              Text(old == null ? (widget.store.current.isSelf ? '写随记' : '替${widget.store.current.name}记点什么？') : '这一笔', style: const TextStyle(fontSize: 26, color: v6Ink, letterSpacing: 1.3)),
               const SizedBox(height: 18),
               TextField(
                 controller: text,
                 autofocus: old == null,
                 minLines: 8,
                 maxLines: 16,
-                style: const TextStyle(fontSize: 18, height: 1.7),
-                decoration: InputDecoration(
+                style: const TextStyle(fontSize: 15, height: 1.9, color: v6Ink),
+                decoration: const InputDecoration(
                   hintText: '想到什么就写什么。',
-                  fillColor: ivory,
+                  filled: false,
+                  border: InputBorder.none,
                 ),
               ),
               const SizedBox(height: 22),
-              const Text('量了体温的话，可以记一下', style: TextStyle(fontWeight: FontWeight.w600)),
+              const Text('量了体温的话，可以记一下', style: TextStyle(color: v6Sub, fontSize: 13)),
               const SizedBox(height: 8),
               SizedBox(
                 width: 220,
                 child: TextField(
                   controller: temp,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(hintText: '不填也可以', suffixText: '℃', fillColor: ivory),
+                  decoration: const InputDecoration(
+                    hintText: '不填也可以',
+                    suffixText: '℃',
+                    filled: false,
+                    border: UnderlineInputBorder(),
+                  ),
                 ),
               ),
               if (old != null) Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: lightPress(busy ? null : remove), child: const Text('删除这一笔', style: TextStyle(color: rose)))),
             ]),
           ),
-          Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 12), child: BigButton(busy ? '正在保存…' : '保存', onPressed: busy ? null : save)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            child: V6TextAction(
+              label: busy ? '正在保存…' : '记下',
+              primary: true,
+              onTap: busy ? null : save,
+            ),
+          ),
         ])),
+      ),
       ),
     );
   }

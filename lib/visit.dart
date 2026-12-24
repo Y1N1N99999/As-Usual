@@ -228,7 +228,15 @@ class _VisitTabState extends State<VisitTab> {
             child: RefreshIndicator(
               onRefresh: store.refresh,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+                padding: EdgeInsets.fromLTRB(
+                  v6Side(MediaQuery.sizeOf(context).width),
+                  v6MastTop(
+                    MediaQuery.sizeOf(context).height,
+                    textScale: v6TextScale(context),
+                  ),
+                  v6Side(MediaQuery.sizeOf(context).width),
+                  28,
+                ),
                 children: [
                   V6Mast(
                     title: '就诊',
@@ -264,8 +272,7 @@ class _VisitTabState extends State<VisitTab> {
                                     nextVisitPrompt,
                                     style: TextStyle(
                                       fontSize: 20,
-                                      fontWeight: FontWeight.w700,
-                                      color: paperInk,
+                                      color: v6Ink,
                                     ),
                                   )
                                 : Column(
@@ -537,96 +544,54 @@ class _VisitTabState extends State<VisitTab> {
                       ),
                     )
                   else
-                    Container(
-                      decoration: paperCard(radius: 20),
-                      child: Column(
-                        children: [
-                          for (final v in visits)
-                            ListTile(
-                              title: Text(
-                                briefOf(v.data).title,
-                                style: const TextStyle(
-                                  color: paperInk,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              subtitle: Text(
-                                [
-                                  monthDay(v.data['date']),
-                                  if ('${v.data['audio_path'] ?? ''}'
-                                          .isNotEmpty &&
-                                      v.data['audio_deleted'] != true)
-                                    '有录音',
-                                ].join(' · '),
-                                style: const TextStyle(color: paperMuted),
-                              ),
-                              trailing: const Icon(
-                                Icons.chevron_right,
-                                color: paperMuted,
-                              ),
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      NotePage(store: store, id: v.id),
-                                ),
+                    Column(
+                      children: [
+                        for (final v in visits)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              briefOf(v.data).title,
+                              style: const TextStyle(color: paperInk),
+                            ),
+                            subtitle: Text(
+                              [
+                                monthDay(v.data['date']),
+                                if ('${v.data['audio_path'] ?? ''}'
+                                        .isNotEmpty &&
+                                    v.data['audio_deleted'] != true)
+                                  '有录音',
+                              ].join(' · '),
+                              style: const TextStyle(color: paperMuted),
+                            ),
+                            trailing: const V6Chevron(),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    NotePage(store: store, id: v.id),
                               ),
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
                 ],
               ),
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 48),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: Row(
               children: [
                 Expanded(
-                  flex: 2,
-                  child: FilledButton(
-                    onPressed: lightPress(() => openDoctorView(context, store)),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: pine,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size.fromHeight(54),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(controlRadius),
-                      ),
-                    ),
-                    child: const Text(
-                      '给医生看',
-                      maxLines: 2,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                  child: V6TextAction(
+                    label: '录音',
+                    onTap: lightPress(() => openRecording(context, store)),
                   ),
                 ),
-                const SizedBox(width: 10),
                 Expanded(
-                  child: OutlinedButton(
-                    onPressed: lightPress(() => openRecording(context, store)),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: pine,
-                      backgroundColor: sand,
-                      minimumSize: const Size.fromHeight(54),
-                      side: BorderSide.none,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(controlRadius),
-                      ),
-                    ),
-                    child: const Text(
-                      '录音',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                  child: V6TextAction(
+                    label: '给医生看',
+                    primary: true,
+                    onTap: lightPress(() => openDoctorView(context, store)),
                   ),
                 ),
               ],

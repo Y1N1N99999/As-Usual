@@ -135,7 +135,15 @@ class _DocsTabState extends State<DocsTab> {
           child: RefreshIndicator(
       onRefresh: store.refresh,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+        padding: EdgeInsets.fromLTRB(
+          v6Side(MediaQuery.sizeOf(context).width),
+          v6MastTop(
+            MediaQuery.sizeOf(context).height,
+            textScale: v6TextScale(context),
+          ),
+          v6Side(MediaQuery.sizeOf(context).width),
+          28,
+        ),
         children: [
           V6Mast(
             title: '报告',
@@ -145,35 +153,27 @@ class _DocsTabState extends State<DocsTab> {
             ),
             onProfile: () => openArchiveMenu(context, store),
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              const SizedBox.shrink(),
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  TextButton(
-                    onPressed: lightPress(() => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => ComparePage(store: store)),
-                    )),
-                    child: const Text('异常对比', style: TextStyle(fontSize: 16)),
-                  ),
-                  TextButton(
-                    onPressed: lightPress(() => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => ClaimPage(store: store)),
-                    )),
-                    child: const Text('理赔材料', style: TextStyle(fontSize: 16)),
-                  ),
-                ],
-              ),
-            ],
+          const SizedBox(height: 18),
+          _PaperLink(
+            title: '血检对比',
+            subtitle: docs.where((d) => d.data['category'] == '血常规').isEmpty
+                ? '暂无报告'
+                : '近${docs.where((d) => d.data['category'] == '血常规').length.clamp(1, 3)}次血常规',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => ComparePage(store: store)),
+            ),
           ),
-          const SizedBox(height: 14),
+          _PaperLink(
+            title: '理赔材料',
+            subtitle: '整理已收资料',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => ClaimPage(store: store)),
+            ),
+          ),
+          const SizedBox(height: 18),
           const Text(
             '报告夹',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: ink),
+            style: TextStyle(fontSize: 15, color: v6Ink),
           ),
           const SizedBox(height: 8),
           LayoutBuilder(
@@ -181,14 +181,26 @@ class _DocsTabState extends State<DocsTab> {
               final search = TextField(
                 decoration: const InputDecoration(
                   hintText: '找一份，比如 CT、血常规',
-                    prefixIcon: Icon(Icons.search, color: muted),
+                  prefixIcon: Icon(Icons.search, color: muted),
+                  filled: false,
+                  border: UnderlineInputBorder(
+                    borderSide: BorderSide(color: v6Line),
+                  ),
+                  enabledBorder: UnderlineInputBorder(
+                    borderSide: BorderSide(color: v6Line),
+                  ),
                 ),
                 onChanged: _setQuery,
               );
               final filter = DropdownButtonFormField<String>(
                 initialValue: category,
                 isExpanded: true,
-                decoration: const InputDecoration(),
+                decoration: const InputDecoration(
+                  filled: false,
+                  border: UnderlineInputBorder(
+                    borderSide: BorderSide(color: v6Line),
+                  ),
+                ),
                 items: [
                   for (final c in cats)
                     DropdownMenuItem(value: c, child: Text(c)),
@@ -234,7 +246,6 @@ class _DocsTabState extends State<DocsTab> {
                 children: [
                   for (final d in e.value)
                     Tile(
-                      leading: _DocIcon(doc: d),
                       title: reportTitle(d.data),
                       subtitle: [
                         reportDateShort(d.data['date']),
@@ -242,7 +253,7 @@ class _DocsTabState extends State<DocsTab> {
                           '${docFlags(d).length} 项要留意',
                         if (d.data['in_pack'] == true) '已放进就诊包',
                       ].join('，'),
-                      trailing: const Icon(Icons.chevron_right, color: muted),
+                      trailing: const V6Chevron(),
                       onTap: () => openDoc(context, store, d.id),
                     ),
                 ],
@@ -264,24 +275,34 @@ class _DocsTabState extends State<DocsTab> {
   }
 }
 
-class _DocIcon extends StatelessWidget {
-  const _DocIcon({required this.doc});
-  final Record doc;
+class _PaperLink extends StatelessWidget {
+  const _PaperLink({
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final pdf = filesOf(doc).any((f) => f['mime'] == 'application/pdf');
-    return Container(
-      width: 42,
-      height: 48,
-      decoration: BoxDecoration(
-        color: pdf ? roseSoft : tealSoft,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Icon(
-        pdf ? Icons.picture_as_pdf_outlined : Icons.description_outlined,
-        color: pdf ? rose : teal,
-        size: 22,
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 56),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: v6Line)),
+        ),
+        child: Row(
+          children: [
+            Text(title, style: const TextStyle(fontSize: 15, color: v6Ink)),
+            const Spacer(),
+            Text(subtitle, style: const TextStyle(fontSize: 13, color: v6Sub)),
+            const SizedBox(width: 8),
+            const V6Chevron(),
+          ],
+        ),
       ),
     );
   }
@@ -2835,17 +2856,41 @@ class _ComparePageState extends State<ComparePage> {
             backgroundColor: v6Paper,
             foregroundColor: v6Ink,
             elevation: 0,
-            title: Text(
-              comparePageTitle(
-                segment: segment,
-                abnormalCount: abnormal.length,
+            titleSpacing: 0,
+            leadingWidth: 96,
+            leading: TextButton(
+              onPressed: () => Navigator.of(context).maybePop(),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  V6Chevron(color: v6Ink, back: true),
+                  SizedBox(width: 2),
+                  Text('返回', style: TextStyle(fontSize: 15, color: v6Ink)),
+                ],
               ),
             ),
           ),
           body: JournalScaffold(
             child: ListView(
-            padding: const EdgeInsets.fromLTRB(25, 4, 25, 40),
+            padding: EdgeInsets.fromLTRB(
+              v6Side(MediaQuery.sizeOf(context).width),
+              8,
+              v6Side(MediaQuery.sizeOf(context).width),
+              40,
+            ),
             children: [
+              Text(
+                comparePageTitle(
+                  segment: segment,
+                  abnormalCount: abnormal.length,
+                ),
+                style: const TextStyle(
+                  fontSize: 26,
+                  letterSpacing: 1.3,
+                  color: v6Ink,
+                ),
+              ),
+              const SizedBox(height: 16),
               _Segments(
                 labels: ['异常项 ${abnormal.length}', '全部 ${all.length}', '影像'],
                 index: segment,
@@ -2903,6 +2948,29 @@ class _ComparePageState extends State<ComparePage> {
                 compareDisclaimer,
                 style: TextStyle(color: paperMuted, fontSize: 13),
               ),
+              const SizedBox(height: 28),
+              Row(
+                children: [
+                  Expanded(
+                    child: V6TextAction(
+                      label: '记个问题',
+                      onTap: () => _askFromCompare(context, widget.store),
+                    ),
+                  ),
+                  Expanded(
+                    child: V6TextAction(
+                      label: '给医生看',
+                      primary: true,
+                      onTap: () {
+                        final open = openVisitPackPage;
+                        if (open != null) {
+                          open(context, widget.store);
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
           ),
@@ -2910,6 +2978,44 @@ class _ComparePageState extends State<ComparePage> {
       },
     );
   }
+}
+
+Future<void> _askFromCompare(BuildContext context, RecordStore store) async {
+  final text = TextEditingController();
+  final saved = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      backgroundColor: v6Paper,
+      title: const Text('想问医生'),
+      content: TextField(
+        controller: text,
+        autofocus: true,
+        decoration: const InputDecoration(
+          hintText: '下次见到医生，想问些什么？',
+          filled: false,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('取消'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('记下'),
+        ),
+      ],
+    ),
+  );
+  final value = text.text.trim();
+  text.dispose();
+  if (saved != true || value.isEmpty) return;
+  await store.save('question', {
+    'text': value,
+    'done': false,
+    'date': newDay(),
+  });
+  if (context.mounted) message(context, '已加进想问医生的问题');
 }
 
 class _Segments extends StatelessWidget {
@@ -2924,41 +3030,30 @@ class _Segments extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: const Color(0xFFE8E2D6),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          for (var i = 0; i < labels.length; i++)
-            Expanded(
-              child: GestureDetector(
-                onTap: () => onChanged(i),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  decoration: BoxDecoration(
-                    color: index == i ? Colors.white : Colors.transparent,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    labels[i],
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: index == i
-                          ? FontWeight.w700
-                          : FontWeight.w500,
-                      color: index == i ? paperInk : paperMuted,
-                    ),
+    return Row(
+      children: [
+        for (var i = 0; i < labels.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(right: 18),
+            child: GestureDetector(
+              onTap: () => onChanged(i),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  labels[i],
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: index == i ? v6Ink : v6Sub,
+                    decoration: index == i
+                        ? TextDecoration.underline
+                        : TextDecoration.none,
+                    decorationColor: v6Underline,
                   ),
                 ),
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }

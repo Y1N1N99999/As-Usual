@@ -1686,8 +1686,7 @@ const nextVisitMissing = '还没写下次看病是哪一天';
 /// 对比页标题。全部正常时不叫「异常」；影像页单独叫影像对比。
 String comparePageTitle({required int segment, required int abnormalCount}) {
   if (segment == 2) return '影像对比';
-  if (segment == 0 && abnormalCount > 0) return '异常指标对比';
-  return '检查对比';
+  return '血检对比';
 }
 
 /// 纸质检验单抬头，不是用户能分辨的检查名。

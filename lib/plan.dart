@@ -27,6 +27,16 @@ class PlanTab extends StatefulWidget {
 
 class _PlanTabState extends State<PlanTab> {
   bool all = false;
+  late DateTime selected = DateTime.tryParse(widget.focusDate ?? '') ??
+      DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+
+  @override
+  void didUpdateWidget(covariant PlanTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.focusDate != null && widget.focusDate != oldWidget.focusDate) {
+      selected = DateTime.tryParse(widget.focusDate!) ?? selected;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,12 +48,10 @@ class _PlanTabState extends State<PlanTab> {
     }
     final showAll = all && store.isFamily;
     final list = showAll ? store.ofVisible('reminder') : store.of('reminder');
-    final focused = widget.focusDate;
-    final dayList = focused == null
-        ? list
-        : list.where((r) => '${r.data['date']}' == focused).toList();
-    final lateList = overdue(focused == null ? list : dayList),
-        next = upcoming(focused == null ? list : dayList);
+    final focused = day(selected);
+    final dayList = list.where((r) => '${r.data['date']}' == focused).toList();
+    final lateList = overdue(list),
+        next = upcoming(list).where((r) => '${r.data['date']}' != focused);
     final months = <String, List<Record>>{};
     for (final r in next) {
       months.putIfAbsent('${r.data['date']}'.substring(0, 7), () => []).add(r);
@@ -60,7 +68,15 @@ class _PlanTabState extends State<PlanTab> {
           child: RefreshIndicator(
       onRefresh: store.refresh,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+        padding: EdgeInsets.fromLTRB(
+          v6Side(MediaQuery.sizeOf(context).width),
+          v6MastTop(
+            MediaQuery.sizeOf(context).height,
+            textScale: v6TextScale(context),
+          ),
+          v6Side(MediaQuery.sizeOf(context).width),
+          28,
+        ),
         children: [
           V6Mast(
             title: showAll ? '全家日程' : '日程',
@@ -70,16 +86,32 @@ class _PlanTabState extends State<PlanTab> {
             ),
             onProfile: () => openArchiveMenu(context, store),
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          SizedBox(
+            height: v6DateTop(
+              MediaQuery.sizeOf(context).height,
+              textScale: v6TextScale(context),
+            ),
+          ),
+          Row(
             children: [
-              Text(
-                focused == null
-                    ? (showAll ? '全家日程' : '日程')
-                    : '${focused.substring(5).replaceAll('-', '月')}日',
-                style: const TextStyle(fontSize: 15, color: ink),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    children: [
+                      Text(
+                        '${selected.month}月${selected.day}日',
+                        style: const TextStyle(fontSize: 18, color: v6Ink),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        v6Weekday(selected),
+                        style: const TextStyle(fontSize: 15, color: v6Sub),
+                      ),
+                    ],
+                  ),
+                ),
               ),
               if (store.isFamily)
                 TextButton(
@@ -87,17 +119,32 @@ class _PlanTabState extends State<PlanTab> {
                     all = !all;
                     store.familyOverview = all && store.isFamily;
                   }),
-                  child: Text(showAll ? '只看当前档案' : '全家'),
+                  child: Text(
+                    showAll ? '只看当前档案' : '全家',
+                    style: const TextStyle(color: v6Action),
+                  ),
                 ),
               if (!showAll && store.canEdit())
-                TextButton.icon(
+                TextButton(
                   onPressed: lightPress(() => openPlanEditor(context, store)),
-                  icon: const Icon(Icons.add, size: 20),
-                  label: const Text('加日程', style: TextStyle(fontSize: 16)),
+                  child: const Text(
+                    '加日程',
+                    style: TextStyle(fontSize: 15, color: v6Action),
+                  ),
                 ),
             ],
           ),
-          const SizedBox(height: 12),
+          SizedBox(
+            height: v6WeekTop(
+              MediaQuery.sizeOf(context).height,
+              textScale: v6TextScale(context),
+            ),
+          ),
+          V6WeekStrip(
+            selected: selected,
+            onSelect: (value) => setState(() => selected = value),
+          ),
+          const SizedBox(height: 16),
           if (!showAll)
             for (final e in courseGroups(list).entries)
               CourseProgress(name: e.key, items: e.value),
@@ -105,11 +152,16 @@ class _PlanTabState extends State<PlanTab> {
             const SectionLabel('过了日期还没勾的', color: rose),
             Group(children: [for (final r in lateList) row(r)]),
           ],
-          if (next.isEmpty)
-            const EmptyMark(
-              icon: Icons.event_available_outlined,
-              text: '接下来没有安排',
+          if (dayList.where((r) => !isDone(r)).isEmpty)
+            const EmptyMark(text: '这一天暂无待办。')
+          else
+            Group(
+              children: [
+                for (final r in dayList.where((r) => !isDone(r))) row(r),
+              ],
             ),
+          if (next.isNotEmpty)
+            const SectionLabel('之后的安排'),
           for (final e in months.entries) ...[
             SectionLabel(
               '${int.parse(e.key.substring(5, 7))}月${e.key.substring(0, 4) != '${DateTime.now().year}' ? ' ${e.key.substring(0, 4)}' : ''}',
@@ -148,7 +200,10 @@ class _PlanTabState extends State<PlanTab> {
                     ),
                   ),
                 ),
-                child: const Text('看做完的', style: TextStyle(fontSize: 16)),
+                child: const Text(
+                  '看做完的',
+                  style: TextStyle(fontSize: 15, color: v6Action),
+                ),
               ),
             ),
         ],

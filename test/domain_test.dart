@@ -563,9 +563,9 @@ void main() {
   );
 
   test('compare title stays natural when every result is in range', () {
-    expect(comparePageTitle(segment: 1, abnormalCount: 0), '检查对比');
-    expect(comparePageTitle(segment: 0, abnormalCount: 0), '检查对比');
-    expect(comparePageTitle(segment: 0, abnormalCount: 3), '异常指标对比');
+    expect(comparePageTitle(segment: 1, abnormalCount: 0), '血检对比');
+    expect(comparePageTitle(segment: 0, abnormalCount: 0), '血检对比');
+    expect(comparePageTitle(segment: 0, abnormalCount: 3), '血检对比');
     expect(comparePageTitle(segment: 2, abnormalCount: 3), '影像对比');
     expect(nextVisitPrompt, '下次看病是哪一天');
     expect(nextVisitMissing, '还没写下次看病是哪一天');

@@ -97,25 +97,14 @@ class EmptyMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 8),
-      child: DecoratedBox(
-        decoration: paperCard(),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 28, 24, 26),
-          child: Column(
-            children: [
-              Text(
-                text,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: ink,
-                  fontSize: 17,
-                  height: 1.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
+      padding: const EdgeInsets.fromLTRB(0, 28, 0, 16),
+      child: Text(
+        text,
+        textAlign: TextAlign.left,
+        style: const TextStyle(
+          color: muted,
+          fontSize: 15,
+          height: 1.5,
         ),
       ),
     );
@@ -552,19 +541,13 @@ class CardBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(cardRadius);
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
-      child: DecoratedBox(
-        decoration: BoxDecoration(borderRadius: radius, boxShadow: cardShadows),
-        child: Material(
-          color: color,
-          borderRadius: radius,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: lightPress(onTap),
-            child: Padding(padding: padding, child: child),
-          ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: lightPress(onTap),
+          child: Padding(padding: padding, child: child),
         ),
       ),
     );
@@ -578,34 +561,15 @@ class Group extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(20);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          boxShadow: quietShadows,
-        ),
-        child: Material(
-          color: ivory,
-          borderRadius: radius,
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0)
-                  const Divider(
-                    height: 1,
-                    thickness: 1,
-                    color: line,
-                    indent: 16,
-                    endIndent: 16,
-                  ),
-                children[i],
-              ],
-            ],
-          ),
-        ),
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) const Divider(height: 1, thickness: 1, color: line),
+            children[i],
+          ],
+        ],
       ),
     );
   }
@@ -656,7 +620,7 @@ class Tile extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 64),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 12),
           child: Row(
             children: [
               if (leading != null) ...[leading!, const SizedBox(width: 14)],
