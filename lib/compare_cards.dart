@@ -6,6 +6,7 @@ import 'compare.dart';
 import 'domain.dart';
 import 'paper.dart';
 import 'ui_common.dart';
+import 'v6.dart';
 
 class ChangePill extends StatelessWidget {
   const ChangePill(this.label, {super.key});
@@ -138,7 +139,7 @@ class LabCompareTable extends StatelessWidget {
                                           p.mark == '低了' ||
                                           p.mark == '待核对'),
                                 )
-                                ? remind
+                                ? v6Alert
                                 : paperInk,
                           ),
                         ),
@@ -153,10 +154,10 @@ class LabCompareTable extends StatelessWidget {
                     child: Row(
                       children: [
                         Text(
-                          '${p.date} · ${card.name}${p.mark == '待核对' ? '待核对' : p.mark == '低了' ? '偏低' : '偏高'}',
+                          '${p.date.length >= 10 ? '${p.date.substring(5, 7).replaceFirst(RegExp(r'^0'), '')}月${p.date.substring(8).replaceFirst(RegExp(r'^0'), '')}日' : p.date} · ${card.name}${p.mark == '待核对' ? '待核对' : p.mark == '低了' ? '偏低' : '偏高'}',
                           style: const TextStyle(
                             fontSize: 13,
-                            color: paperMuted,
+                            color: Color(0xFF765440),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -164,7 +165,14 @@ class LabCompareTable extends StatelessWidget {
                           onPressed: p.docId.isEmpty || onOpenDoc == null
                               ? null
                               : () => onOpenDoc!(p.docId),
-                          child: const Text('查看原报告'),
+                          style: TextButton.styleFrom(foregroundColor: v6Ink),
+                          child: const Row(
+                            children: [
+                              Text('查看原报告'),
+                              SizedBox(width: 4),
+                              V6Chevron(color: v6Ink),
+                            ],
+                          ),
                         ),
                       ],
                     ),

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cross_file/cross_file.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart' as share_plus;
@@ -36,6 +38,10 @@ class TodayTab extends StatefulWidget {
 
 class _TodayTabState extends State<TodayTab> {
   late DateTime selected = dateOnly(DateTime.now());
+  final _idleContentKey = GlobalKey();
+  double? _idleContentHeight;
+  Size? _idleLayoutSize;
+  double? _idleLayoutScale;
 
   void _schedule() {
     final store = widget.store;
@@ -54,36 +60,31 @@ class _TodayTabState extends State<TodayTab> {
   }
 
   List<Record> _dayItems(List<Record> reminders, String date) {
-    final list = reminders
-        .where((r) => '${r.data['date']}' == date && !isDone(r))
-        .toList()
-      ..sort((a, b) {
-        final t = '${a.data['time']}'.compareTo('${b.data['time']}');
-        return t != 0 ? t : a.id.compareTo(b.id);
-      });
+    final list =
+        reminders
+            .where((r) => '${r.data['date']}' == date && !isDone(r))
+            .toList()
+          ..sort((a, b) {
+            final t = '${a.data['time']}'.compareTo('${b.data['time']}');
+            return t != 0 ? t : a.id.compareTo(b.id);
+          });
     return list;
   }
 
   Record? _nextPlan(List<Record> reminders, String date) {
-    final future = reminders
-        .where(
-          (r) =>
-              !isDone(r) &&
-              '${r.data['date']}'.compareTo(date) > 0,
-        )
-        .toList()
-      ..sort(byDateTime);
+    final future =
+        reminders
+            .where((r) => !isDone(r) && '${r.data['date']}'.compareTo(date) > 0)
+            .toList()
+          ..sort(byDateTime);
     if (future.isEmpty) return null;
     final firstDay = '${future.first.data['date']}';
     final same = future.where((r) => '${r.data['date']}' == firstDay);
     return same.where(_isFollowUp).firstOrNull ?? same.first;
   }
 
-  Future<void> _openProfile() => openArchiveMenu(
-    context,
-    widget.store,
-    onReschedule: widget.onReschedule,
-  );
+  Future<void> _openProfile() =>
+      openArchiveMenu(context, widget.store, onReschedule: widget.onReschedule);
 
   @override
   Widget build(BuildContext context) {
@@ -101,277 +102,336 @@ class _TodayTabState extends State<TodayTab> {
         .of('doc')
         .where((d) => d.data['category'] == '血常规')
         .length;
-    final weekStartDay = selected.subtract(Duration(days: selected.weekday - 1));
-    const weekNames = ['一', '二', '三', '四', '五', '六', '日'];
-    return JournalScaffold(
-      child: RefreshIndicator(
-        onRefresh: store.refresh,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(side, 8, side, 0),
-          child: Column(
-            children: [
-              Flexible(
-                fit: idle ? FlexFit.loose : FlexFit.tight,
-                child: ListView(
-                  shrinkWrap: idle,
-                  children: [
-                    V6Mast(
-                      profileLabel: archiveLabel(
-                        self:
-                            store.current.isSelf &&
-                            store.current.owner == store.uid,
-                        name: store.displayName(store.current),
-                      ),
-                      onProfile: _openProfile,
-                    ),
-                    const SizedBox(height: 18),
-                    Row(
-                      children: [
-                        Text(
-                          '${selected.month}月${selected.day}日',
-                          style: const TextStyle(
-                            fontFamily: v6Sans,
-                            fontSize: 18,
-                            color: v6Ink,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          weekdayShort(selected),
-                          style: const TextStyle(
-                            fontFamily: v6Sans,
-                            fontSize: 15,
-                            color: v6Sub,
-                          ),
-                        ),
-                        const Spacer(),
-                        TextButton(
-                          onPressed: () => widget.onOpenPlan?.call(date: date),
-                          child: const Text(
-                            '日程',
-                            style: TextStyle(color: v6Sub, fontSize: 15),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        for (var i = 0; i < 7; i++)
-                          Expanded(
-                            child: InkWell(
-                              onTap: () => setState(
-                                () => selected = weekStartDay.add(
-                                  Duration(days: i),
-                                ),
-                              ),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    weekNames[i],
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      color: v6Sub,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '${weekStartDay.add(Duration(days: i)).day}',
-                                    style: TextStyle(
-                                      fontSize: 32,
-                                      height: 40 / 32,
-                                      fontWeight:
-                                          day(
-                                                weekStartDay.add(
-                                                  Duration(days: i),
-                                                ),
-                                              ) ==
-                                              date
-                                          ? FontWeight.w400
-                                          : FontWeight.w300,
-                                      color: v6Ink,
-                                    ),
-                                  ),
-                                  Container(
-                                    width: 21,
-                                    height: 1.5,
-                                    color:
-                                        day(
-                                              weekStartDay.add(
-                                                Duration(days: i),
-                                              ),
-                                            ) ==
-                                            date
-                                        ? v6Ink
-                                        : Colors.transparent,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 22),
-                    if (store.loading)
-                      const Text('正在同步', style: TextStyle(color: v6Sub))
-                    else if (store.error != null)
-                      Text(store.error!, style: const TextStyle(color: v6Alert))
-                    else if (items.isNotEmpty) ...[
-                      for (final r in items.take(3))
-                        _AgendaRow(
-                          reminder: r,
-                          onTap: () => store.canEdit()
-                              ? openPlanEditor(context, store, old: r)
-                              : null,
-                        ),
-                      if (items.length > 3)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton(
-                            onPressed: () =>
-                                widget.onOpenPlan?.call(date: date),
-                            child: Text(
-                              '还有 ${items.length - 3} 项',
-                              style: const TextStyle(
-                                color: v6Action,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ] else if (upcomingPlan != null)
-                      _CountdownBlock(
-                        selected: selected,
-                        today: today,
-                        plan: upcomingPlan,
-                        followUp: _isFollowUp(upcomingPlan),
-                        onOpen: () => store.canEdit()
-                            ? openPlanEditor(
-                                context,
-                                store,
-                                old: upcomingPlan,
-                              )
-                            : null,
-                        onAdd: _schedule,
-                      )
-                    else
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              date == today
-                                  ? (reminders.any(
-                                          (r) =>
-                                              '${r.data['date']}' == date &&
-                                              isDone(r),
-                                        )
-                                        ? '今天的安排已完成'
-                                        : '今天没有安排')
-                                  : '当天没有安排',
-                              style: const TextStyle(
-                                color: v6Sub,
-                                fontSize: 15,
-                              ),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: _schedule,
-                            child: const Text(
-                              '加日程',
-                              style: TextStyle(color: v6Action),
-                            ),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-              Row(
+    final size = MediaQuery.sizeOf(context);
+    final scale = v6TextScale(context);
+    final navPad = v6NavReserve(context);
+    final mastTop = v6MastTop(size.height, textScale: scale);
+    final topGap = items.isNotEmpty
+        ? v6AgendaTop(size.height, count: items.length, textScale: scale)
+        : upcomingPlan != null
+        ? v6CountdownTop(size.height, textScale: scale)
+        : v6EmptyTop(size.height, idle: idle, textScale: scale);
+    final header = <Widget>[
+      V6Mast(
+        profileLabel: archiveLabel(
+          self: store.current.isSelf && store.current.owner == store.uid,
+          name: store.displayName(store.current),
+        ),
+        onProfile: _openProfile,
+      ),
+      SizedBox(height: v6DateTop(size.height, textScale: scale)),
+      Row(
+        children: [
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
                 children: [
-                  Expanded(
-                    child: TextButton(
-                      onPressed: () => openJournal(context, store),
-                      child: const Text(
-                        '写随记',
-                        style: TextStyle(
-                          fontSize: 15,
-                          letterSpacing: 1.6,
-                          color: v6Ink,
-                        ),
-                      ),
+                  Text(
+                    '${selected.month}月${selected.day}日',
+                    style: const TextStyle(
+                      fontFamily: v6Sans,
+                      fontSize: 18,
+                      color: v6Ink,
                     ),
                   ),
-                  Container(width: 1, height: 22, color: v6Line),
-                  Expanded(
-                    child: TextButton(
-                      onPressed: () {
-                        widget.onOpenVisit?.call();
-                      },
-                      child: const Text(
-                        '想问医生',
-                        style: TextStyle(
-                          fontSize: 15,
-                          letterSpacing: 1.6,
-                          color: v6Ink,
-                        ),
-                      ),
+                  const SizedBox(width: 12),
+                  Text(
+                    v6Weekday(selected),
+                    style: const TextStyle(
+                      fontFamily: v6Sans,
+                      fontSize: 15,
+                      color: v6Sub,
                     ),
                   ),
                 ],
               ),
-              const Divider(color: v6Line, height: 1),
-              _LinkRow(
-                title: '血检对比',
-                subtitle: labs == 0 ? '暂无' : '近${labs > 3 ? 3 : labs}次血常规',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => ComparePage(store: store)),
+            ),
+          ),
+          TextButton(
+            onPressed: () => widget.onOpenPlan?.call(date: date),
+            style: TextButton.styleFrom(
+              foregroundColor: v6Sub,
+              padding: const EdgeInsets.fromLTRB(12, 8, 2, 8),
+            ),
+            child: const Row(
+              children: [
+                Text('日程', style: TextStyle(color: v6Sub, fontSize: 15)),
+                SizedBox(width: 4),
+                V6Chevron(),
+              ],
+            ),
+          ),
+        ],
+      ),
+      SizedBox(height: v6WeekTop(size.height, textScale: scale)),
+      V6WeekStrip(
+        selected: selected,
+        onSelect: (day) => setState(() => selected = day),
+      ),
+      SizedBox(height: topGap),
+      if (store.loading)
+        const Text('正在同步', style: TextStyle(color: v6Sub))
+      else if (store.error != null)
+        Text(store.error!, style: const TextStyle(color: v6Alert))
+      else if (items.isNotEmpty) ...[
+        for (final r in items.take(3))
+          _AgendaRow(
+            reminder: r,
+            onTap: () =>
+                store.canEdit() ? openPlanEditor(context, store, old: r) : null,
+          ),
+        if (items.length > 3)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => widget.onOpenPlan?.call(date: date),
+              style: TextButton.styleFrom(
+                foregroundColor: v6Sub,
+                padding: const EdgeInsets.fromLTRB(0, 8, 12, 8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '还有 ${items.length - 3} 项',
+                    style: const TextStyle(color: v6Sub, fontSize: 13),
+                  ),
+                  const SizedBox(width: 4),
+                  const V6Chevron(),
+                ],
+              ),
+            ),
+          ),
+      ] else if (upcomingPlan != null)
+        _CountdownBlock(
+          selected: selected,
+          today: today,
+          plan: upcomingPlan,
+          followUp: _isFollowUp(upcomingPlan),
+          onOpen: () => store.canEdit()
+              ? openPlanEditor(context, store, old: upcomingPlan)
+              : null,
+          onAdd: _schedule,
+        )
+      else
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                date == today
+                    ? (reminders.any(
+                            (r) => '${r.data['date']}' == date && isDone(r),
+                          )
+                          ? '今天的安排已完成'
+                          : '今天没有安排')
+                    : '当天没有安排',
+                style: const TextStyle(
+                  color: v6Sub,
+                  fontSize: 15,
+                  letterSpacing: 0.7,
                 ),
               ),
-              const Divider(color: v6Line, height: 1),
-              _LinkRow(
-                title: '给医生看',
-                subtitle: '先核对范围',
-                onTap: () {
-                  final open = openVisitPackPage;
-                  if (open != null) {
-                    open(context, store);
-                  } else {
-                    widget.onOpenVisit?.call();
-                  }
-                },
+            ),
+            TextButton(
+              onPressed: _schedule,
+              child: const Text(
+                '加日程',
+                style: TextStyle(color: v6Action, fontSize: 15),
               ),
-              if (latestNote != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 14, bottom: 8),
-                  child: InkWell(
-                    onTap: () => openJournal(context, store, old: latestNote),
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          const TextSpan(
-                            text: '最近随记  ',
-                            style: TextStyle(fontSize: 13, color: v6Sub),
-                          ),
-                          TextSpan(
-                            text: '${latestNote.data['text'] ?? ''}',
-                            style: const TextStyle(fontSize: 15, color: v6Ink),
-                          ),
-                        ],
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+    ];
+    final lower = <Widget>[
+      SizedBox(
+        height: v6ListTop(size.height, idle: idle, textScale: scale),
+      ),
+      Row(
+        children: [
+          Expanded(
+            child: TextButton(
+              onPressed: () => openJournal(context, store),
+              child: const Text(
+                '写随记',
+                style: TextStyle(
+                  fontSize: 15,
+                  letterSpacing: 1.6,
+                  color: v6Ink,
+                ),
+              ),
+            ),
+          ),
+          Container(width: 1, height: 22, color: const Color(0x455A3F1F)),
+          Expanded(
+            child: TextButton(
+              onPressed: () {
+                widget.onOpenVisit?.call();
+              },
+              child: const Text(
+                '想问医生',
+                style: TextStyle(
+                  fontSize: 15,
+                  letterSpacing: 1.6,
+                  color: v6Ink,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      const Divider(color: v6Line, height: 1),
+      _LinkRow(
+        title: '血检对比',
+        subtitle: labs == 0 ? '暂无' : '近${labs > 3 ? 3 : labs}次血常规',
+        onTap: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => ComparePage(store: store))),
+      ),
+      const Divider(color: v6Line, height: 1),
+      _LinkRow(
+        title: '给医生看',
+        subtitle: '先核对范围',
+        onTap: () {
+          final open = openVisitPackPage;
+          if (open != null) {
+            open(context, store);
+          } else {
+            widget.onOpenVisit?.call();
+          }
+        },
+      ),
+      if (latestNote != null)
+        Padding(
+          padding: EdgeInsets.only(
+            top: scale > 1.25
+                ? 8
+                : size.height >= 851
+                ? 16
+                : 10,
+          ),
+          child: InkWell(
+            onTap: () => openJournal(context, store, old: latestNote),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(
+                children: [
+                  const Text(
+                    '最近随记',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: v6NoteLabel,
+                      letterSpacing: 0.3,
                     ),
                   ),
-                )
-              else
-                const SizedBox(height: 12),
-              if (idle)
-                const Expanded(child: HalfFlowerBloom())
-              else
-                const SizedBox(height: 12),
-            ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      '${latestNote.data['text'] ?? ''}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 15, color: v6Ink),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
+        )
+      else
+        const SizedBox(height: 12),
+    ];
+    return JournalScaffold(
+      child: RefreshIndicator(
+        onRefresh: store.refresh,
+        child: idle
+            ? LayoutBuilder(
+                builder: (context, box) {
+                  final layoutSize = Size(box.maxWidth, box.maxHeight);
+                  if (_idleLayoutSize != layoutSize ||
+                      _idleLayoutScale != scale) {
+                    _idleLayoutSize = layoutSize;
+                    _idleLayoutScale = scale;
+                    _idleContentHeight = null;
+                  }
+                  final gap = v6IdleFlowerGap(size.height);
+                  final contentH = _idleContentHeight;
+                  final needed = contentH == null
+                      ? null
+                      : mastTop + contentH + 8;
+                  // 空间不够时先缩小花，再让上半区滚动，避免「最近随记」被花盖住。
+                  final flowerH = needed == null
+                      ? math.min(
+                          box.maxWidth * 0.42,
+                          math.max(navPad, box.maxHeight * 0.28),
+                        )
+                      : math.max(
+                          0.0,
+                          math.min(
+                            box.maxWidth * 0.69 + gap,
+                            box.maxHeight - needed - gap,
+                          ),
+                        );
+                  final listH = math.max(0.0, box.maxHeight - flowerH);
+                  final listBottom = flowerH < navPad ? navPad + 8 : 8.0;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    final measured =
+                        _idleContentKey.currentContext?.size?.height;
+                    if (!mounted || measured == null) return;
+                    if (_idleContentHeight == null ||
+                        (measured - _idleContentHeight!).abs() > 0.5) {
+                      setState(() => _idleContentHeight = measured);
+                    }
+                  });
+                  return Column(
+                    children: [
+                      SizedBox(
+                        height: listH,
+                        child: ClipRect(
+                          child: ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: EdgeInsets.fromLTRB(
+                              side,
+                              mastTop,
+                              side,
+                              listBottom,
+                            ),
+                            children: [
+                              KeyedSubtree(
+                                key: _idleContentKey,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [...header, ...lower],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        height: flowerH,
+                        child: const ClipRect(child: HalfFlowerBloom()),
+                      ),
+                    ],
+                  );
+                },
+              )
+            : Padding(
+                padding: EdgeInsets.fromLTRB(side, mastTop, side, navPad),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: header,
+                      ),
+                    ),
+                    ...lower,
+                  ],
+                ),
+              ),
       ),
     );
   }
@@ -466,7 +526,7 @@ class _CountdownBlock extends StatelessWidget {
     final headline = days == 1 && viewingToday
         ? '明天$title'
         : followUp
-        ? '距复查还有 $days 天'
+        ? '距复查还有 '
         : '$title · $days 天后';
     final place = '${plan.data['place'] ?? ''}'.trim();
     final note = '${plan.data['note'] ?? ''}'.trim();
@@ -478,10 +538,36 @@ class _CountdownBlock extends StatelessWidget {
             Expanded(
               child: InkWell(
                 onTap: onOpen,
-                child: Text(
-                  headline,
-                  style: const TextStyle(fontSize: 18, color: v6Ink),
-                ),
+                child: followUp && !(days == 1 && viewingToday)
+                    ? Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: headline,
+                              style: const TextStyle(
+                                fontSize: 19,
+                                letterSpacing: 0.8,
+                                color: v6Ink,
+                              ),
+                            ),
+                            TextSpan(
+                              text: '$days',
+                              style: const TextStyle(
+                                fontSize: 24,
+                                color: v6Ink,
+                              ),
+                            ),
+                            const TextSpan(
+                              text: ' 天',
+                              style: TextStyle(fontSize: 19, color: v6Ink),
+                            ),
+                          ],
+                        ),
+                      )
+                    : Text(
+                        headline,
+                        style: const TextStyle(fontSize: 19, color: v6Ink),
+                      ),
               ),
             ),
             TextButton(
@@ -502,7 +588,7 @@ class _CountdownBlock extends StatelessWidget {
                     style: const TextStyle(fontSize: 15, color: v6Ink),
                   ),
                 ),
-                const Icon(Icons.chevron_right, size: 16, color: v6Sub),
+                const V6Chevron(),
               ],
             ),
           ),
@@ -549,7 +635,8 @@ class _LinkRow extends StatelessWidget {
             Text(title, style: const TextStyle(fontSize: 15, color: v6Ink)),
             const Spacer(),
             Text(subtitle, style: const TextStyle(fontSize: 13, color: v6Sub)),
-            const Icon(Icons.chevron_right, size: 16, color: v6Sub),
+            const SizedBox(width: 8),
+            const V6Chevron(),
           ],
         ),
       ),
@@ -591,11 +678,7 @@ class FirstReportHero extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               firstReportSubtitle,
-              style: const TextStyle(
-                fontSize: 15.5,
-                height: 1.6,
-                color: muted,
-              ),
+              style: const TextStyle(fontSize: 15.5, height: 1.6, color: muted),
             ),
             _TealHeroButton(
               label: firstReportButton(self: self, name: name),
@@ -649,7 +732,10 @@ class LatestReportHero extends StatelessWidget {
             Align(
               alignment: Alignment.centerLeft,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: ivory.withValues(alpha: .78),
                   borderRadius: BorderRadius.circular(999),
@@ -677,11 +763,7 @@ class LatestReportHero extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               body,
-              style: const TextStyle(
-                fontSize: 15.5,
-                height: 1.6,
-                color: muted,
-              ),
+              style: const TextStyle(fontSize: 15.5, height: 1.6, color: muted),
             ),
             Padding(
               padding: const EdgeInsets.only(top: 12),
@@ -790,7 +872,11 @@ class _PinePanel extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xffFBF6EF), Color(0xffF6E3D4), Color(0xffE7F1EA)],
+                colors: [
+                  Color(0xffFBF6EF),
+                  Color(0xffF6E3D4),
+                  Color(0xffE7F1EA),
+                ],
                 stops: [0, 0.62, 1],
               ),
             ),
