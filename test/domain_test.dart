@@ -55,6 +55,8 @@ void main() {
     'different names for the same indicator are matched, units are not converted',
     () {
       expect(canonicalId('白细胞计数（WBC）'), 'wbc');
+      expect(canonicalId('*促甲状腺激素(TSH)'), 'tsh');
+      expect(canonicalId('甲状腺球蛋白(Tg)'), isNull);
       expect(canonicalId('CA 15-3'), 'ca153');
       expect(canonicalId('某个新指标'), isNull);
       expect(

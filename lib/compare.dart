@@ -627,6 +627,7 @@ class LabCard {
     this.high,
     this.comparable = true,
     this.anchorDocId = '',
+    this.category = '',
   });
 
   final String keyId;
@@ -640,6 +641,7 @@ class LabCard {
   final double? high;
   final bool comparable;
   final String anchorDocId;
+  final String category;
 
   String get subtitle {
     if (unit.isEmpty && reference.isEmpty) return '按报告原文';
@@ -780,9 +782,11 @@ List<LabCard> labCompareCards(
     }
   }
   final keys = sample.keys.toList()
-    ..sort(
-      (a, b) => metricOrder(sample[a]!).compareTo(metricOrder(sample[b]!)),
-    );
+    ..sort((a, b) {
+      final order = metricOrder(sample[a]!).compareTo(metricOrder(sample[b]!));
+      if (order != 0) return order;
+      return metricName(sample[a]!).compareTo(metricName(sample[b]!));
+    });
   final cards = <LabCard>[];
   for (final key in keys) {
     final entries = groups[key]!;
@@ -852,12 +856,14 @@ List<LabCard> labCompareCards(
         : '';
     final last = raws.last;
     final (lo, hi) = comparable ? boundsOf(last) : (null, null);
+    final lastDoc = entries.last.key;
+    final category = '${lastDoc.data['category'] ?? ''}'.trim();
     cards.add(
       LabCard(
         keyId: key,
         name: metricName(last),
         unit: '${last['unit'] ?? ''}'.trim(),
-        reference: comparable ? rangeText(last) : '',
+        reference: rangeText(last),
         points: points,
         change: change,
         trend: comparable ? trend : const [],
@@ -865,10 +871,30 @@ List<LabCard> labCompareCards(
         high: hi,
         comparable: comparable || raws.length < 2,
         anchorDocId: anchor?.id ?? '',
+        category: category.isNotEmpty ? category : metricGroup(last),
       ),
     );
   }
   return cards;
+}
+
+/// 对比表按报告本身的类型分组，甲状腺、尿常规不会被写成血常规。
+List<MapEntry<String, List<LabCard>>> groupLabCards(List<LabCard> cards) {
+  final grouped = <String, List<LabCard>>{};
+  for (final card in cards) {
+    final key = card.category.trim().isEmpty ? '化验' : card.category.trim();
+    grouped.putIfAbsent(key, () => []).add(card);
+  }
+  final keys = grouped.keys.toList()
+    ..sort((a, b) {
+      final ia = labCategories.indexOf(a);
+      final ib = labCategories.indexOf(b);
+      if (ia < 0 && ib < 0) return a.compareTo(b);
+      if (ia < 0) return 1;
+      if (ib < 0) return -1;
+      return ia.compareTo(ib);
+    });
+  return [for (final key in keys) MapEntry(key, grouped[key]!)];
 }
 
 bool hasPriorLabs(List<Record> docs) =>

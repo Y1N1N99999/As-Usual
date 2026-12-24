@@ -14,25 +14,13 @@ class ChangePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (color, background) = switch (label) {
-      '已记下' => (good, goodSoft),
-      '待核对' || '两次参考范围不同' => (remind, remindSoft),
-      _ => (paperMuted, paper),
+    final color = switch (label) {
+      '待核对' || '两次参考范围不同' => v6Alert,
+      _ => paperMuted,
     };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.w700,
-          fontSize: 13,
-        ),
-      ),
+    return Text(
+      label,
+      style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 13),
     );
   }
 }
@@ -54,124 +42,165 @@ class LabCompareTable extends StatelessWidget {
     }
     final cols = dates.toList()..sort();
     final recent = cols.length > 3 ? cols.sublist(cols.length - 3) : cols;
+    final groups = groupLabCards(cards);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('血常规', style: TextStyle(fontSize: 17, color: paperInk)),
-        const SizedBox(height: 12),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        for (var g = 0; g < groups.length; g++) ...[
+          if (g > 0) const SizedBox(height: 22),
+          Text(
+            groups[g].key,
+            style: const TextStyle(fontSize: 17, color: paperInk),
+          ),
+          const SizedBox(height: 10),
+          Row(
             children: [
-              Row(
-                children: [
-                  const SizedBox(
-                    width: 108,
-                    child: Text('项目', style: TextStyle(color: paperMuted)),
-                  ),
-                  for (final d in recent)
-                    SizedBox(
-                      width: 72,
-                      child: InkWell(
-                        onTap: docByDate[d] == null || onOpenDoc == null
-                            ? null
-                            : () => onOpenDoc!(docByDate[d]!),
-                        child: Text(
-                          d.length >= 10
-                              ? d.substring(5).replaceAll('-', '.')
-                              : d,
-                          textAlign: TextAlign.right,
-                          style: const TextStyle(
-                            color: paperMuted,
-                            decoration: TextDecoration.underline,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+              const Expanded(
+                child: Text('项目', style: TextStyle(color: paperMuted)),
               ),
-              for (final card in cards) ...[
-                const Divider(color: paperLine),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: 108,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            card.name,
-                            style: const TextStyle(color: paperInk),
-                          ),
-                          Text(
-                            card.unit,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: paperMuted,
-                            ),
-                          ),
-                        ],
+              for (final d in recent)
+                SizedBox(
+                  width: recent.length == 1 ? 88 : 72,
+                  child: InkWell(
+                    onTap: docByDate[d] == null || onOpenDoc == null
+                        ? null
+                        : () => onOpenDoc!(docByDate[d]!),
+                    child: Text(
+                      monthDay(d),
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        color: paperMuted,
+                        decoration: TextDecoration.underline,
+                        decorationColor: v6Underline,
                       ),
-                    ),
-                    for (final d in recent)
-                      SizedBox(
-                        width: 72,
-                        child: Text(
-                          () {
-                            final point = card.points
-                                .where((p) => p.date == d)
-                                .firstOrNull;
-                            if (point == null) return '—';
-                            return '${point.value}${point.printedFlag}';
-                          }(),
-                          textAlign: TextAlign.right,
-                          style: const TextStyle(color: paperInk),
-                        ),
-                      ),
-                  ],
-                ),
-                for (final p in card.points.where(
-                  (p) => p.printedFlag.isNotEmpty || p.mark == '待核对',
-                ))
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6, bottom: 4),
-                    child: Row(
-                      children: [
-                        Text(
-                          '${p.date.length >= 10 ? '${p.date.substring(5, 7).replaceFirst(RegExp(r'^0'), '')}月${p.date.substring(8).replaceFirst(RegExp(r'^0'), '')}日' : p.date} · ${card.name} ${p.value}${card.unit.isEmpty ? '' : ' ${card.unit}'}${p.reference.isEmpty ? '' : '，参考 ${p.reference}'}${p.printedFlag.isEmpty ? '' : '，原单标记 ${p.printedFlag}'}${p.mark == '待核对' ? '，待核对' : ''}',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFF765440),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        TextButton(
-                          onPressed: p.docId.isEmpty || onOpenDoc == null
-                              ? null
-                              : () => onOpenDoc!(p.docId),
-                          style: TextButton.styleFrom(foregroundColor: v6Ink),
-                          child: const Row(
-                            children: [
-                              Text('查看原报告'),
-                              SizedBox(width: 4),
-                              V6Chevron(color: v6Ink),
-                            ],
-                          ),
-                        ),
-                      ],
                     ),
                   ),
-              ],
+                ),
             ],
           ),
-        ),
-        const SizedBox(height: 8),
+          for (final card in groups[g].value) ...[
+            const Divider(color: v6Line, height: 18),
+            _LabCompareRow(card: card, dates: recent, onOpenDoc: onOpenDoc),
+          ],
+        ],
+        const SizedBox(height: 10),
         const Text(
           '箭头沿用原报告标记。点日期也能直接查看原件。',
           style: TextStyle(fontSize: 13, color: paperMuted),
         ),
+      ],
+    );
+  }
+}
+
+class _LabCompareRow extends StatelessWidget {
+  const _LabCompareRow({
+    required this.card,
+    required this.dates,
+    this.onOpenDoc,
+  });
+  final LabCard card;
+  final List<String> dates;
+  final void Function(String docId)? onOpenDoc;
+
+  @override
+  Widget build(BuildContext context) {
+    final range = card.reference.isNotEmpty
+        ? card.reference
+        : (card.points.isEmpty ? '' : card.points.last.reference);
+    final meta = [
+      if (card.unit.isNotEmpty) card.unit,
+      if (range.isNotEmpty) '参考 $range',
+    ].join('  ·  ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Text(
+                keepLabNameTogether(card.name),
+                style: const TextStyle(
+                  fontSize: 16,
+                  height: 1.35,
+                  color: paperInk,
+                ),
+              ),
+            ),
+            for (final d in dates)
+              SizedBox(
+                width: dates.length == 1 ? 88 : 72,
+                child: Text(
+                  () {
+                    final point = card.points
+                        .where((p) => p.date == d)
+                        .firstOrNull;
+                    if (point == null) return '—';
+                    final mark = point.printedFlag;
+                    return mark.isEmpty ? point.value : '${point.value} $mark';
+                  }(),
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: paperInk,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        if (meta.isNotEmpty) ...[
+          const SizedBox(height: 3),
+          Text(
+            meta,
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.35,
+              color: paperMuted,
+            ),
+          ),
+        ],
+        for (final p in card.points.where(
+          (p) => p.printedFlag.isNotEmpty || p.mark == '待核对',
+        ))
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${monthDay(p.date)} · ${card.name} ${p.value}${card.unit.isEmpty ? '' : ' ${card.unit}'}${p.reference.isEmpty ? '' : '，参考 ${p.reference}'}${p.printedFlag.isEmpty ? '' : '，原单标记 ${p.printedFlag}'}${p.mark == '待核对' ? '，待核对' : ''}',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    height: 1.4,
+                    color: v6Sub,
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: p.docId.isEmpty || onOpenDoc == null
+                        ? null
+                        : () => onOpenDoc!(p.docId),
+                    style: TextButton.styleFrom(
+                      foregroundColor: v6Ink,
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      minimumSize: const Size(44, 36),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('查看原报告'),
+                        SizedBox(width: 4),
+                        V6Chevron(color: v6Ink),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -223,10 +252,9 @@ class LabCompareCardView extends StatelessWidget {
         card.trend.length < 3;
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
+      padding: const EdgeInsets.fromLTRB(0, 12, 0, 12),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: v6Line)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -345,18 +373,16 @@ class ImagingCardList extends StatelessWidget {
         if (follow.isNotEmpty)
           Container(
             margin: const EdgeInsets.only(bottom: 14),
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: line),
+            padding: const EdgeInsets.fromLTRB(0, 12, 0, 8),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: v6Line)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
                   '报告里写的复查建议',
-                  style: TextStyle(color: muted, fontSize: 13),
+                  style: TextStyle(color: paperMuted, fontSize: 13),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -364,6 +390,7 @@ class ImagingCardList extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w600,
+                    color: paperInk,
                   ),
                 ),
                 if (onSchedule != null)
@@ -412,11 +439,9 @@ class ImagingCompareCardView extends StatelessWidget {
     final pill = card.baseline ? '已记下' : '';
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: line),
+      padding: const EdgeInsets.fromLTRB(0, 12, 0, 12),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: v6Line)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -647,7 +672,7 @@ class _RangePainter extends CustomPainter {
           y + 5,
           const Radius.circular(5),
         ),
-        Paint()..color = goodSoft,
+        Paint()..color = const Color(0x336E8B5A),
       );
     }
     canvas.drawLine(

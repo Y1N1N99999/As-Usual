@@ -92,6 +92,43 @@ void main() {
     expect(labChangeLabel({'value': '阳性'}, {'value': '阴性'}), '两次参考范围不同');
   });
 
+  test(
+    'compare groups keep the report type instead of calling everything 血常规',
+    () {
+      final cards = labCompareCards(
+        [
+          doc('thy', '2026-12-08', {
+            'category': '甲状腺功能',
+            'items': [
+              {
+                'name': '*三碘甲状腺原氨酸(T3)',
+                'value': '1.26',
+                'unit': 'nmol/L',
+                'reference': '1.30-3.10',
+                'flag': '↓',
+              },
+            ],
+          }),
+          doc('urine', '2026-12-08', {
+            'category': '尿常规',
+            'items': [
+              {
+                'name': '*隐血(BLD)',
+                'value': '20(1+)',
+                'reference': '阴性',
+                'flag': '↑',
+              },
+            ],
+          }),
+        ],
+        {'2026-12-08'},
+      );
+      expect(cards.map((c) => c.category), ['甲状腺功能', '尿常规']);
+      expect(groupLabCards(cards).map((e) => e.key), ['甲状腺功能', '尿常规']);
+      expect(groupLabCards(cards).map((e) => e.key), isNot(contains('血常规')));
+    },
+  );
+
   test('imaging follow-up stays on the same site and does not look ahead', () {
     final first = doc('old', '2026-06-01', {
       'category': '影像',

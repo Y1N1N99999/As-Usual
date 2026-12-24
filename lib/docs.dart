@@ -1487,9 +1487,11 @@ class UnsupportedReportNotice extends StatelessWidget {
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      decoration: BoxDecoration(
-        color: remindSoft,
-        borderRadius: BorderRadius.circular(18),
+      decoration: const BoxDecoration(
+        border: Border(
+          top: BorderSide(color: v6Line),
+          bottom: BorderSide(color: v6Line),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1589,24 +1591,17 @@ class ReportItemTiles extends StatelessWidget {
               style: TextStyle(color: paperMuted, fontSize: 13, height: 1.4),
             ),
           ),
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (var i = 0; i < items.length; i++)
-                _ReportItemTile(
-                  item: items[i],
-                  onOpen: itemOpensComparison(items[i])
-                      ? () => onOpen(items[i])
-                      : null,
-                  showDivider: i < items.length - 1,
-                ),
-            ],
-          ),
+        Column(
+          children: [
+            for (var i = 0; i < items.length; i++)
+              _ReportItemTile(
+                item: items[i],
+                onOpen: itemOpensComparison(items[i])
+                    ? () => onOpen(items[i])
+                    : null,
+                showDivider: i < items.length - 1,
+              ),
+          ],
         ),
       ],
     );
@@ -1629,51 +1624,75 @@ class _ReportItemTile extends StatelessWidget {
     final flag = sourcePrintedMark(item);
     final opens = onOpen != null;
     final name = '${item['name']}';
+    final unit = '${item['unit'] ?? ''}'.trim();
+    final range = rangeText(item);
+    final value = '${item['value'] ?? ''}'.trim();
     final row = Container(
       decoration: BoxDecoration(
-        color: Colors.white,
         border: showDivider
-            ? const Border(bottom: BorderSide(color: paperLine))
+            ? const Border(bottom: BorderSide(color: v6Line))
             : null,
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Text(
-              name,
-              style: const TextStyle(fontSize: 16, color: paperInk),
-            ),
-          ),
-          Text(
-            '${item['value']}',
-            style: const TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              color: paperInk,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Flexible(
-            child: Text(
-              rangeText(item),
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: paperMuted, fontSize: 13),
-            ),
-          ),
-          if (flag.isNotEmpty) ...[
-            const SizedBox(width: 6),
-            Text(
-              flag,
-              style: const TextStyle(
-                color: paperMuted,
-                fontWeight: FontWeight.w700,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  keepLabNameTogether(name),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    height: 1.35,
+                    color: paperInk,
+                  ),
+                ),
               ),
+              const SizedBox(width: 12),
+              Text(
+                flag.isEmpty ? value : '$value $flag',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: paperInk,
+                ),
+              ),
+              if (opens) ...[
+                const SizedBox(width: 2),
+                const Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: V6Chevron(),
+                ),
+              ],
+            ],
+          ),
+          if (unit.isNotEmpty || range.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    unit,
+                    style: const TextStyle(
+                      color: paperMuted,
+                      fontSize: 13,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+                if (range.isNotEmpty)
+                  Text(
+                    '参考 $range',
+                    style: const TextStyle(
+                      color: paperMuted,
+                      fontSize: 13,
+                      height: 1.35,
+                    ),
+                  ),
+              ],
             ),
-          ],
-          if (opens) ...[
-            const SizedBox(width: 2),
-            const Icon(Icons.chevron_right, color: paperMuted, size: 20),
           ],
         ],
       ),
@@ -1706,13 +1725,27 @@ class DocPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: paper,
+      backgroundColor: v6Paper,
       appBar: AppBar(
-        backgroundColor: paper,
-        foregroundColor: paperInk,
-        title: const Text('报告详情'),
+        backgroundColor: v6Paper,
+        foregroundColor: v6Ink,
+        elevation: 0,
+        titleSpacing: 0,
+        leadingWidth: 96,
+        leading: TextButton(
+          onPressed: () => Navigator.of(context).maybePop(),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              V6Chevron(color: v6Ink, back: true),
+              SizedBox(width: 2),
+              Text('返回', style: TextStyle(fontSize: 15, color: v6Ink)),
+            ],
+          ),
+        ),
       ),
-      body: ListenableBuilder(
+      body: JournalScaffold(
+        child: ListenableBuilder(
         listenable: store,
         builder: (context, _) {
           final d = store.byId(id);
@@ -1733,74 +1766,61 @@ class DocPage extends StatelessWidget {
               : labCategories.contains(d.data['category'])
               ? labFollowLine(d, docs)
               : '打开对比，看这位家人记下的报告';
+          final side = v6Side(MediaQuery.sizeOf(context).width);
           return ListView(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 40),
+            padding: EdgeInsets.fromLTRB(side, 4, side, 40),
             children: [
-              Container(
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(22),
+              const Text(
+                '报告详情',
+                style: TextStyle(
+                  fontSize: 15,
+                  color: v6Sub,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      reportTitle(d.data),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                keepLabNameTogether(
+                  reportTitle(d.data)
+                      .replaceAll('，', '，\u200B')
+                      .replaceAll(',', ',\u200B'),
+                ),
+                style: const TextStyle(
+                  fontSize: 26,
+                  letterSpacing: 1.3,
+                  height: 1.35,
+                  color: v6Ink,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${reportDateLabel(d.data['date'])}${hospital.isEmpty ? '' : ' · $hospital'}',
+                style: const TextStyle(color: v6Sub, height: 1.4),
+              ),
+              if (items.isNotEmpty || printedCount > 0 || pendingCount > 0) ...[
+                const SizedBox(height: 8),
+                Text(
+                  [
+                    if (items.isNotEmpty) '记下 ${items.length} 项',
+                    if (printedCount > 0) '原单标记 $printedCount',
+                    if (pendingCount > 0) '待核对 $pendingCount',
+                  ].join('  ·  '),
+                  style: const TextStyle(color: v6Sub, fontSize: 13),
+                ),
+              ],
+              if (recognizedDetailLines(d.data).isNotEmpty) ...[
+                const SizedBox(height: 16),
+                for (final line in recognizedDetailLines(d.data))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      line,
                       style: const TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                        height: 1.5,
                         color: paperInk,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${reportDateLabel(d.data['date'])}${hospital.isEmpty ? '' : ' · $hospital'}',
-                      style: const TextStyle(color: paperMuted),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        if (items.isNotEmpty)
-                          _CountPill('共 ${items.length} 项', paperInk, paper),
-                        if (printedCount > 0)
-                          _CountPill('原单标记 $printedCount', paperInk, paper),
-                        if (pendingCount > 0)
-                          _CountPill('待核对 $pendingCount', remind, remindSoft),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              if (recognizedDetailLines(d.data).isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final line in recognizedDetailLines(d.data))
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(
-                            line,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              height: 1.5,
-                              color: paperInk,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
               ],
               const SizedBox(height: 12),
               if (filesOf(d).isNotEmpty)
@@ -1879,65 +1899,52 @@ class DocPage extends StatelessWidget {
               if (d.data['support'] == 'unsupported')
                 const SizedBox(height: 12)
               else ...[
-                const SizedBox(height: 12),
-                Material(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(18),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => ComparePage(
-                          store: store,
-                          initialSegment: d.data['category'] == '影像' ? 2 : 0,
-                          anchorDocId: d.id,
-                        ),
+                const SizedBox(height: 8),
+                InkWell(
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ComparePage(
+                        store: store,
+                        initialSegment: d.data['category'] == '影像' ? 2 : 0,
+                        anchorDocId: d.id,
                       ),
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 36,
-                            height: 36,
-                            decoration: const BoxDecoration(
-                              color: goodSoft,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.north_east,
-                              color: good,
-                              size: 18,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  '和上次比',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 16,
-                                    color: paperInk,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  follow,
-                                  style: const TextStyle(
-                                    color: paperMuted,
-                                    height: 1.35,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const Icon(Icons.chevron_right, color: paperMuted),
-                        ],
+                  ),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 56),
+                    decoration: const BoxDecoration(
+                      border: Border(
+                        top: BorderSide(color: v6Line),
+                        bottom: BorderSide(color: v6Line),
                       ),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                '和上次比',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  color: paperInk,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                follow,
+                                style: const TextStyle(
+                                  color: paperMuted,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const V6Chevron(),
+                      ],
                     ),
                   ),
                 ),
@@ -2020,6 +2027,7 @@ class DocPage extends StatelessWidget {
             ],
           );
         },
+        ),
       ),
     );
   }
@@ -2035,32 +2043,6 @@ String _imagingFollowLine(Record current, List<Record> docs) {
     ],
   ];
   return bits.isEmpty ? '和上次是同一部位' : bits.take(2).join(' · ');
-}
-
-class _CountPill extends StatelessWidget {
-  const _CountPill(this.text, this.color, this.background);
-  final String text;
-  final Color color;
-  final Color background;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.w700,
-          fontSize: 13,
-        ),
-      ),
-    );
-  }
 }
 
 class OriginalEntry extends StatefulWidget {
@@ -2122,22 +2104,20 @@ class _OriginalEntryState extends State<OriginalEntry> {
     final n = pages;
     final label = n == null ? '原件 · 点开看每一页' : '原件 $n 页 · 点开看每一页';
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Material(
-        color: const Color(0xFFF3EFE6),
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => Scaffold(
-                backgroundColor: paper,
-                appBar: AppBar(
-                  backgroundColor: paper,
-                  foregroundColor: paperInk,
-                  title: const Text('原件'),
-                ),
-                body: ListView(
+      padding: const EdgeInsets.only(top: 14),
+      child: InkWell(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => Scaffold(
+              backgroundColor: v6Paper,
+              appBar: AppBar(
+                backgroundColor: v6Paper,
+                foregroundColor: v6Ink,
+                elevation: 0,
+                title: const Text('原件'),
+              ),
+              body: JournalScaffold(
+                child: ListView(
                   padding: const EdgeInsets.fromLTRB(18, 8, 18, 32),
                   children: [
                     OriginalViewer(
@@ -2150,39 +2130,46 @@ class _OriginalEntryState extends State<OriginalEntry> {
               ),
             ),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    width: 48,
-                    height: 60,
-                    color: Colors.white,
-                    child: thumb == null
-                        ? const Center(
-                            child: Text(
-                              'PDF',
-                              style: TextStyle(
-                                color: high,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 12,
-                              ),
-                            ),
-                          )
-                        : Image.memory(thumb!, fit: BoxFit.cover),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: const TextStyle(color: paperInk, fontSize: 15),
-                  ),
-                ),
-              ],
+        ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: const BoxDecoration(
+            border: Border(
+              top: BorderSide(color: v6Line),
+              bottom: BorderSide(color: v6Line),
             ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 68,
+                decoration: BoxDecoration(
+                  color: v6Paper,
+                  border: Border.all(color: v6Line),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: thumb == null
+                    ? const Center(
+                        child: Text(
+                          '原件',
+                          style: TextStyle(
+                            color: v6Sub,
+                            fontSize: 12,
+                          ),
+                        ),
+                      )
+                    : Image.memory(thumb!, fit: BoxFit.cover),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(color: paperInk, fontSize: 15),
+                ),
+              ),
+              const V6Chevron(),
+            ],
           ),
         ),
       ),
@@ -2418,9 +2405,8 @@ class _OriginalViewerState extends State<OriginalViewer> {
             maxHeight: widget.tall ? 640 : 460,
           ),
           decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: line),
+            color: v6Paper,
+            border: Border.all(color: v6Line),
           ),
           clipBehavior: Clip.antiAlias,
           child: sheets.isEmpty
@@ -2704,7 +2690,7 @@ class TrendPainter extends CustomPainter {
       final p = points[i];
       final o = Offset(x(p.date), y(p.value));
       const c = teal;
-      canvas.drawCircle(o, 5, Paint()..color = Colors.white);
+      canvas.drawCircle(o, 5, Paint()..color = v6Paper);
       canvas.drawCircle(
         o,
         5,
