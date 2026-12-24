@@ -234,6 +234,19 @@ Future<List<File>> buildClaimPdf(RecordStore store, List<Record> docs, String in
       throw StateError('本版本暂不能生成理赔材料，已存资料不受影响');
     }
     font = pw.Font.ttf(data);
+    final probe = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: font));
+    probe.addPage(
+      pw.Page(
+        build: (_) => pw.Text(
+          '如常理赔材料，姓名与标点。',
+          style: pw.TextStyle(font: font, fontSize: 14),
+        ),
+      ),
+    );
+    final laidOut = await probe.save();
+    if (laidOut.length < 200) {
+      throw StateError('本版本暂不能生成理赔材料，已存资料不受影响');
+    }
   } catch (_) {
     throw StateError('本版本暂不能生成理赔材料，已存资料不受影响');
   }

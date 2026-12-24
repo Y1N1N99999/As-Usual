@@ -12,7 +12,11 @@ PUBSPEC = ROOT / "pubspec.yaml"
 
 def main() -> int:
     errors: list[str] = []
-    if not FONT.is_file():
+    font_dir = FONT.parent
+    names = {p.name for p in font_dir.iterdir()} if font_dir.is_dir() else set()
+    if FONT.name not in names:
+        errors.append(f"missing {FONT.relative_to(ROOT)}")
+    elif not FONT.is_file():
         errors.append(f"missing {FONT.relative_to(ROOT)}")
     else:
         size = FONT.stat().st_size

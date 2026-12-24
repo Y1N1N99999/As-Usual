@@ -18,6 +18,7 @@ class TobiasWeb extends TobiasPlatform {
   }
 
   /// Returns a [String] containing the version of the platform.
+  @override
   Future<String?> getPlatformVersion() async {
     final version = html.window.navigator.userAgent;
     return version;

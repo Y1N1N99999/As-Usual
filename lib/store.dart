@@ -809,7 +809,11 @@ class RecordStore extends ChangeNotifier {
       final recordId = '${task['record_id'] ?? ''}';
       final path = '${task['path'] ?? ''}';
       final record = records.where((r) => r.id == recordId).firstOrNull;
-      if (record == null || path.isEmpty) continue;
+      if (path.isEmpty) continue;
+      if (record == null) {
+        left.add(task);
+        continue;
+      }
       final files = filesOf(record);
       if (!files.any((f) => '${f['path']}' == path)) continue;
       try {

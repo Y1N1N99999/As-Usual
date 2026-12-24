@@ -48,6 +48,16 @@ flutter {
     source = "../.."
 }
 
+val checkClaimFont by tasks.registering(Exec::class) {
+    workingDir = rootProject.projectDir.parentFile
+    val python = if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3"
+    commandLine(python, "tools/check_claim_font.py")
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(checkClaimFont)
+}
+
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

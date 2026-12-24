@@ -19,10 +19,16 @@ class RecognizeException implements Exception {
 }
 
 class RecognizeResult {
-  RecognizeResult(this.draft, this.notes, this.quality);
+  RecognizeResult(
+    this.draft,
+    this.notes,
+    this.quality, {
+    this.pageStatuses = const [],
+  });
   final Json draft;
   final List<String> notes;
   final String quality;
+  final List<String> pageStatuses;
 }
 
 String? functionCode(FunctionException e) {
@@ -269,7 +275,15 @@ Future<RecognizeResult> recognizeStoredFiles(
     final quality = pages
         .map((page) => page.quality)
         .firstWhere((value) => value != 'ok', orElse: () => 'ok');
-    return RecognizeResult(mergeRecognizedPages(drafts), notes, quality);
+    return RecognizeResult(
+      mergeRecognizedPages(drafts),
+      notes,
+      quality,
+      pageStatuses: [
+        for (final page in pages) page.ok ? 'ok' : 'failed',
+        for (var i = 0; i < skipped; i++) 'skipped',
+      ],
+    );
   } finally {
     if (temps.isNotEmpty) {
       try {

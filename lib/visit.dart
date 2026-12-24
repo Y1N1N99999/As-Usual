@@ -199,6 +199,8 @@ class _VisitTabState extends State<VisitTab> {
       store.of('med'),
       reminders: store.of('reminder'),
     );
+    final stoppedMeds = stoppedVisitMedicines(store.of('med'));
+    final notStartedMeds = notStartedVisitMedicines(store.of('med'));
     final visits = store.of('visit');
     final canEdit = store.canEdit();
     final prep = buildVisitPrep(
@@ -443,17 +445,12 @@ class _VisitTabState extends State<VisitTab> {
                             ),
                           ),
                         for (final medicine in confirmedMeds)
-                          _sheetRow(
-                            checked: true,
-                            title:
-                                '${medicine.text}${medicine.manual?.data['confirmed_on'] == null ? '' : ' · 核对于 ${monthDay(medicine.manual!.data['confirmed_on'])}'}',
-                            onOpen: canEdit && medicine.manual != null
-                                ? () => store.save('med', {
-                                    ...medicine.manual!.data,
-                                    'status': 'stopped',
-                                    'confirmed_on': newDay(),
-                                  }, old: medicine.manual)
-                                : null,
+                          _medStatusRow(
+                            store: store,
+                            medicine: medicine,
+                            status: 'active',
+                            canEdit: canEdit,
+                            medicines: medicines,
                           ),
                         if (medicines.any(
                           (m) =>
@@ -475,47 +472,16 @@ class _VisitTabState extends State<VisitTab> {
                         for (final medicine in medicines.where(
                           (m) => m.fromSchedule,
                         ))
-                          _sheetRow(
-                            checked: false,
-                            title: medicine.text,
-                            onOpen: canEdit && medicine.reminder != null
-                                ? () => openPlanEditor(
-                                    context,
-                                    store,
-                                    old: medicine.reminder,
-                                  )
-                                : null,
-                            onCheck: canEdit
-                                ? () {
-                                    final conflict = medicines.any(
-                                      (other) =>
-                                          other.text != medicine.text &&
-                                          medicineTextsConflict(
-                                            medicine.text,
-                                            other.text,
-                                          ),
-                                    );
-                                    if (conflict) {
-                                      message(context, '有用药说明互相冲突，请先核对');
-                                      return;
-                                    }
-                                    store.save('med', {
-                                      'text': medicine.text,
-                                      'status': 'active',
-                                      'confirmed_on': newDay(),
-                                      'source_id': medicine.reminder?.id,
-                                      'source_text':
-                                          '${medicine.reminder?.data['title'] ?? medicine.text}',
-                                      'date': newDay(),
-                                    });
-                                  }
-                                : null,
+                          _medStatusRow(
+                            store: store,
+                            medicine: medicine,
+                            status: 'pending',
+                            canEdit: canEdit,
+                            medicines: medicines,
                           ),
                         for (final medicine in [
                           ...medicines.where(
-                            (m) =>
-                                m.manual != null &&
-                                m.manual!.data['status'] != 'active',
+                            (m) => m.manual != null && medNeedsReview(m.manual!),
                           ),
                           for (final med in store.of('med'))
                             if (medConfirmedActive(med) &&
@@ -525,17 +491,35 @@ class _VisitTabState extends State<VisitTab> {
                                 manual: med,
                               ),
                         ])
-                          _sheetRow(
-                            checked: false,
-                            title: medicine.text,
-                            onCheck: canEdit
-                                ? () => store.save('med', {
-                                    ...medicine.manual!.data,
-                                    'status': 'active',
-                                    'confirmed_on': newDay(),
-                                  }, old: medicine.manual)
-                                : null,
+                          _medStatusRow(
+                            store: store,
+                            medicine: medicine,
+                            status: 'pending',
+                            canEdit: canEdit,
+                            medicines: medicines,
                           ),
+                        if (notStartedMeds.isNotEmpty) ...[
+                          _sheetHead('未开始', null),
+                          for (final medicine in notStartedMeds)
+                            _medStatusRow(
+                              store: store,
+                              medicine: medicine,
+                              status: 'not_started',
+                              canEdit: canEdit,
+                              medicines: medicines,
+                            ),
+                        ],
+                        if (stoppedMeds.isNotEmpty) ...[
+                          _sheetHead('已停用药', null),
+                          for (final medicine in stoppedMeds)
+                            _medStatusRow(
+                              store: store,
+                              medicine: medicine,
+                              status: 'stopped',
+                              canEdit: canEdit,
+                              medicines: medicines,
+                            ),
+                        ],
                         if (addMed && canEdit)
                           _adder(
                             med,
@@ -783,6 +767,88 @@ class _VisitTabState extends State<VisitTab> {
       ],
     ),
   );
+
+  Widget _medStatusRow({
+    required RecordStore store,
+    required VisitMedicine medicine,
+    required String status,
+    required bool canEdit,
+    required List<VisitMedicine> medicines,
+  }) {
+    final confirmed = medicine.manual?.data['confirmed_on'];
+    final label = switch (status) {
+      'active' => '在用',
+      'stopped' => '已停',
+      'not_started' => '未开始',
+      _ => '待核对',
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            medicine.text,
+            style: const TextStyle(fontSize: 16, height: 1.4),
+          ),
+          Text(
+            '$label${confirmed == null ? '' : ' · 核对于 ${monthDay(confirmed)}'}',
+            style: const TextStyle(color: paperMuted, fontSize: 13, height: 1.4),
+          ),
+          if (canEdit)
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final choice in const [
+                  ('active', '在用'),
+                  ('stopped', '已停'),
+                  ('not_started', '未开始'),
+                ])
+                  TextButton(
+                    onPressed: status == choice.$1
+                        ? null
+                        : () async {
+                            if (choice.$1 == 'active') {
+                              final conflict = medicines.any(
+                                (other) =>
+                                    other.text != medicine.text &&
+                                    medicineTextsConflict(
+                                      medicine.text,
+                                      other.text,
+                                    ),
+                              );
+                              if (conflict) {
+                                message(context, '有用药说明互相冲突，请先核对');
+                                return;
+                              }
+                            }
+                            final data = {
+                              ...?medicine.manual?.data,
+                              'text': medicine.text,
+                              'status': choice.$1,
+                              'confirmed_on': newDay(),
+                              'date':
+                                  medicine.manual?.data['date'] ?? newDay(),
+                              if (medicine.reminder != null)
+                                'source_id': medicine.reminder!.id,
+                              if (medicine.reminder != null)
+                                'source_text':
+                                    '${medicine.reminder!.data['title'] ?? medicine.text}',
+                            };
+                            await store.save(
+                              'med',
+                              data,
+                              old: medicine.manual,
+                            );
+                          },
+                    child: Text(choice.$2),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 // ───────────────────────── 给医生看 ─────────────────────────

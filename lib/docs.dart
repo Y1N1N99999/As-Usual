@@ -737,13 +737,35 @@ Future<void> _saveRecognizedBatch(
     );
     return;
   }
-  final retry = await confirm(
+  final retryId = await showSheet<String>(
     context,
-    '完整 $saved 份、失败 ${failed.length} 份',
-    '只补失败的这几份，不会重复上传已经存好的报告。$extra',
-    ok: '只补失败的',
+    SheetFrame(
+      title: '完整 $saved 份、失败 ${failed.length} 份',
+      children: [
+        Text(
+          '只补失败的报告，不会重复上传已经存好的报告。$extra',
+          style: const TextStyle(height: 1.45),
+        ),
+        for (var i = 0; i < failed.length; i++)
+          ListTile(
+            title: Text(reportTitle(failed[i].draft)),
+            subtitle: const Text('只补这一份'),
+            onTap: () => Navigator.pop(context, 'one:$i'),
+          ),
+        if (failed.length > 1)
+          BigButton(
+            '补全部失败的',
+            onPressed: () => Navigator.pop(context, 'all'),
+          ),
+        TextButton(
+          onPressed: lightPress(() => Navigator.pop(context)),
+          child: const Text('先不补了', style: TextStyle(color: muted)),
+        ),
+      ],
+    ),
   );
-  if (retry && context.mounted) {
+  if (!context.mounted) return;
+  if (retryId == 'all') {
     await _saveRecognizedBatch(
       context,
       store,
@@ -751,6 +773,19 @@ Future<void> _saveRecognizedBatch(
       0,
       memberId: memberId,
     );
+    return;
+  }
+  if (retryId != null && retryId.startsWith('one:')) {
+    final index = int.tryParse(retryId.substring(4));
+    if (index != null && index >= 0 && index < failed.length) {
+      await _saveRecognizedBatch(
+        context,
+        store,
+        [failed[index]],
+        0,
+        memberId: memberId,
+      );
+    }
   }
 }
 
@@ -2377,7 +2412,12 @@ Future<void> rerecognizeDoc(
     if (!context.mounted) return;
     final incoming = Map<String, dynamic>.from(result.draft);
     normalizeRecognizedReport(incoming);
-    final diff = diffRecognized(snapshot, incoming, notes: result.notes);
+    final diff = diffRecognized(
+      snapshot,
+      incoming,
+      notes: result.notes,
+      pageStatuses: result.pageStatuses,
+    );
     final picked = await showSheet<Set<String>>(
       context,
       _RecognizePickSheet(diff: diff, notes: result.notes),

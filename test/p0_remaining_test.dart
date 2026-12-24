@@ -93,10 +93,11 @@ void main() {
           {'name': '白细胞', 'value': '4.2', 'page': 1},
         ],
       },
-      notes: const ['第 2 页识别超时'],
+      notes: const ['第 2 页没认出来，其他页已经放在一起。原件都留着。'],
+      pageStatuses: const ['ok', 'failed'],
     );
-    expect(diff.pageNotes.first, contains('已识别'));
-    expect(diff.pageNotes, contains('第 2 页识别超时'));
+    expect(diff.pageNotes.first, '已识别 1/2 页，其余保留原记录');
+    expect(diff.pageNotes, contains('第 2 页未识别成功，原记录保留'));
   });
 
   test('08 deleting a middle row keeps later source fields', () {
@@ -144,6 +145,17 @@ void main() {
       }, 1),
     ];
     expect(confirmedVisitMedicines(meds).map((m) => m.text), ['降压药']);
+    expect(stoppedVisitMedicines(meds).map((m) => m.text), ['降压药已停']);
+    expect(
+      visitMedicines(reminders: const [], meds: meds).map((m) => m.text),
+      ['降压药'],
+    );
+    expect(
+      notStartedVisitMedicines([
+        Record('c', 'med', {'text': '下周才吃', 'status': 'not_started'}, 1),
+      ]).map((m) => m.text),
+      ['下周才吃'],
+    );
     expect(
       confirmedVisitMedicines(
         meds,

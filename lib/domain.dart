@@ -749,11 +749,18 @@ bool _activeMedSchedule(Record reminder) {
 bool medConfirmedActive(Record med) =>
     med.kind == 'med' && med.data['status'] == 'active';
 
+bool medStopped(Record med) =>
+    med.kind == 'med' && med.data['status'] == 'stopped';
+
+bool medNotStarted(Record med) =>
+    med.kind == 'med' && med.data['status'] == 'not_started';
+
 bool medNeedsReview(Record med) =>
     med.kind == 'med' &&
     '${med.data['text'] ?? ''}'.trim().isNotEmpty &&
     med.data['status'] != 'active' &&
-    med.data['status'] != 'stopped';
+    med.data['status'] != 'stopped' &&
+    med.data['status'] != 'not_started';
 
 /// 还在用的用药日程，按药名收成就诊页的一行。
 /// 同一天多个时间点的片数相加；重复的每一天不累加。各天不一致时不编一个每天片数。
@@ -837,10 +844,23 @@ List<VisitMedicine> visitMedicines({
   return [
     ...scheduled,
     for (final med in meds)
-      if ('${med.data['text'] ?? ''}'.trim().isNotEmpty)
+      if (medNeedsReview(med) ||
+          (medConfirmedActive(med) && '${med.data['text'] ?? ''}'.trim().isNotEmpty))
         VisitMedicine(text: '${med.data['text']}'.trim(), manual: med),
   ];
 }
+
+List<VisitMedicine> stoppedVisitMedicines(List<Record> meds) => [
+  for (final med in meds)
+    if (medStopped(med) && '${med.data['text'] ?? ''}'.trim().isNotEmpty)
+      VisitMedicine(text: '${med.data['text']}'.trim(), manual: med),
+];
+
+List<VisitMedicine> notStartedVisitMedicines(List<Record> meds) => [
+  for (final med in meds)
+    if (medNotStarted(med) && '${med.data['text'] ?? ''}'.trim().isNotEmpty)
+      VisitMedicine(text: '${med.data['text']}'.trim(), manual: med),
+];
 
 /// 医生页只展示已经确认在用的药。
 List<VisitMedicine> confirmedVisitMedicines(

@@ -16,25 +16,34 @@ class RecognizeDiff {
 String _itemKey(Json m) =>
     '${m['name'] ?? ''}|${m['unit'] ?? ''}|${m['page'] ?? ''}';
 
-List<String> recognizePageNotes(Json original, Json incoming, List<String> notes) {
-  final pages = <int>{};
-  for (final m in (original['items'] as List? ?? const [])) {
-    if (m is Map && m['page'] is num) pages.add((m['page'] as num).toInt());
-  }
-  for (final m in (incoming['items'] as List? ?? const [])) {
-    if (m is Map && m['page'] is num) pages.add((m['page'] as num).toInt());
-  }
+List<String> recognizePageNotes(
+  Json original,
+  Json incoming,
+  List<String> notes, {
+  List<String> pageStatuses = const [],
+}) {
   final files = original['files'] as List? ?? incoming['files'] as List? ?? const [];
-  final total = files.isEmpty ? pages.length : files.length;
-  final failed = notes.where((n) => n.contains('失败') || n.contains('超时')).length;
-  final ok = total == 0 ? 0 : (total - failed).clamp(0, total);
+  final total = pageStatuses.isNotEmpty
+      ? pageStatuses.length
+      : (files.isEmpty ? 0 : files.length);
+  final ok = pageStatuses.where((s) => s == 'ok').length;
+  final failedPages = [
+    for (var i = 0; i < pageStatuses.length; i++)
+      if (pageStatuses[i] != 'ok') i + 1,
+  ];
   return [
     if (total > 0) '已识别 $ok/$total 页，其余保留原记录',
+    for (final page in failedPages) '第 $page 页未识别成功，原记录保留',
     ...notes,
   ];
 }
 
-RecognizeDiff diffRecognized(Json original, Json incoming, {List<String> notes = const []}) {
+RecognizeDiff diffRecognized(
+  Json original,
+  Json incoming, {
+  List<String> notes = const [],
+  List<String> pageStatuses = const [],
+}) {
   final oldItems = [
     for (final m in (original['items'] as List? ?? const []))
       if (m is Map) Map<String, dynamic>.from(m),
@@ -65,7 +74,12 @@ RecognizeDiff diffRecognized(Json original, Json incoming, {List<String> notes =
       if (!newBy.containsKey(entry.key)) entry.value,
   ];
   return RecognizeDiff(
-    pageNotes: recognizePageNotes(original, incoming, notes),
+    pageNotes: recognizePageNotes(
+      original,
+      incoming,
+      notes,
+      pageStatuses: pageStatuses,
+    ),
     added: added,
     changed: changed,
     missing: missing,
