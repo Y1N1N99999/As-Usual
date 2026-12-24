@@ -499,7 +499,9 @@ class _VisitTabState extends State<VisitTab> {
                                 !pendingScheduled.any(
                                   (row) =>
                                       row.reminder?.id ==
-                                      '${med.data['source_id'] ?? ''}',
+                                          '${med.data['source_id'] ?? ''}' &&
+                                      medicineNameOf(row.text) ==
+                                          medSourceName(med),
                                 ))
                               VisitMedicine(
                                 text: '${med.data['text']}'.trim(),
@@ -844,6 +846,9 @@ class _VisitTabState extends State<VisitTab> {
                                     : medLinkedToSource(
                                         medicine.reminder!.id,
                                         store.of('med'),
+                                        medicineName: medicineNameOf(
+                                          medicine.text,
+                                        ),
                                       ));
                             final data = {
                               ...?linked?.data,
@@ -854,8 +859,9 @@ class _VisitTabState extends State<VisitTab> {
                               if (medicine.reminder != null)
                                 'source_id': medicine.reminder!.id,
                               if (medicine.reminder != null)
-                                'source_text':
-                                    '${medicine.reminder!.data['title'] ?? medicine.text}',
+                                'source_name': medicineNameOf(medicine.text),
+                              if (medicine.reminder != null)
+                                'source_text': medicine.text,
                             };
                             await store.save(
                               'med',

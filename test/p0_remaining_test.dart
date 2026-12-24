@@ -201,11 +201,83 @@ void main() {
     );
     final changed = Record('r1', 'reminder', {
       ...reminder.data,
-      'title': '氨氯地平 10mg',
+      'title': '氨氯地平',
+      'slots': [
+        {
+          'time': '08:00',
+          'meds': [
+            {'name': '氨氯地平', 'dose': '10mg', 'count': 1},
+          ],
+        },
+      ],
     }, 2);
     expect(
       pendingScheduleMedicines(reminders: [changed], meds: [stopped]),
       isNotEmpty,
+    );
+  });
+
+  test('13 two medicines on one schedule keep separate statuses', () {
+    final reminder = Record('r2', 'reminder', {
+      'type': '用药',
+      'title': '氨氯地平、阿托伐他汀',
+      'date': '2026-12-12',
+      'slots': [
+        {
+          'time': '08:00',
+          'meds': [
+            {'name': '氨氯地平', 'dose': '5mg', 'count': 1},
+            {'name': '阿托伐他汀', 'dose': '10mg', 'count': 1},
+          ],
+        },
+      ],
+    }, 1);
+    final stopped = Record('m-stop', 'med', {
+      'text': '氨氯地平，每片 5mg，每天 1 片',
+      'status': 'stopped',
+      'source_id': 'r2',
+      'source_name': '氨氯地平',
+      'source_text': '氨氯地平，每片 5mg，每天 1 片',
+    }, 1);
+    final pending = pendingScheduleMedicines(
+      reminders: [reminder],
+      meds: [stopped],
+    );
+    expect(pending.map((m) => medicineNameOf(m.text)), ['阿托伐他汀']);
+    expect(
+      stoppedVisitMedicines([stopped], reminders: [reminder]).map((m) => m.text),
+      ['氨氯地平，每片 5mg，每天 1 片'],
+    );
+    final confirmed = Record('m-active', 'med', {
+      'text': pending.single.text,
+      'status': 'active',
+      'source_id': 'r2',
+      'source_name': '阿托伐他汀',
+      'source_text': pending.single.text,
+    }, 1);
+    expect(
+      pendingScheduleMedicines(
+        reminders: [reminder],
+        meds: [stopped, confirmed],
+      ),
+      isEmpty,
+    );
+    expect(stopped.data['status'], 'stopped');
+    expect(
+      medLinkedToSource(
+        'r2',
+        [stopped, confirmed],
+        medicineName: '阿托伐他汀',
+      )?.id,
+      'm-active',
+    );
+    expect(
+      medLinkedToSource(
+        'r2',
+        [stopped, confirmed],
+        medicineName: '氨氯地平',
+      )?.id,
+      'm-stop',
     );
   });
 

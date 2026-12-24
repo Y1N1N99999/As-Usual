@@ -850,21 +850,47 @@ List<VisitMedicine> visitMedicines({
   ];
 }
 
-Record? medLinkedToSource(String sourceId, List<Record> meds) {
+String medicineNameOf(String text) {
+  final cut = text.split('，').first.trim();
+  return cut.isEmpty ? text.trim() : cut;
+}
+
+String medSourceName(Record med) {
+  final named = '${med.data['source_name'] ?? ''}'.trim();
+  if (named.isNotEmpty) return named;
+  return medicineNameOf('${med.data['text'] ?? ''}');
+}
+
+Record? medLinkedToSource(
+  String sourceId,
+  List<Record> meds, {
+  required String medicineName,
+}) {
   final id = sourceId.trim();
-  if (id.isEmpty) return null;
+  final name = medicineName.trim();
+  if (id.isEmpty || name.isEmpty) return null;
   return meds
-      .where((m) => m.kind == 'med' && '${m.data['source_id'] ?? ''}' == id)
+      .where(
+        (m) =>
+            m.kind == 'med' &&
+            '${m.data['source_id'] ?? ''}' == id &&
+            medSourceName(m) == name,
+      )
       .firstOrNull;
 }
 
-/// 日程药如果已经核对过，就跟那条 med 记录的状态走。方案变了则回到待核对。
+/// 日程里的某一种药如果已经核对过，就跟那条 med 记录的状态走。方案变了则回到待核对。
 String linkedScheduleMedStatus(
   Record reminder,
   List<Record> meds,
-  List<Record> reminders,
-) {
-  final linked = medLinkedToSource(reminder.id, meds);
+  List<Record> reminders, {
+  required String medicineText,
+}) {
+  final linked = medLinkedToSource(
+    reminder.id,
+    meds,
+    medicineName: medicineNameOf(medicineText),
+  );
   if (linked == null) return 'pending';
   if (medRegimenChanged(linked, reminders)) return 'pending';
   final status = '${linked.data['status'] ?? ''}';
@@ -880,12 +906,21 @@ List<VisitMedicine> pendingScheduleMedicines({
 }) => [
   for (final medicine in scheduledVisitMedicines(reminders))
     if (medicine.reminder != null &&
-        linkedScheduleMedStatus(medicine.reminder!, meds, reminders) ==
+        linkedScheduleMedStatus(
+              medicine.reminder!,
+              meds,
+              reminders,
+              medicineText: medicine.text,
+            ) ==
             'pending')
       VisitMedicine(
         text: medicine.text,
         reminder: medicine.reminder,
-        manual: medLinkedToSource(medicine.reminder!.id, meds),
+        manual: medLinkedToSource(
+          medicine.reminder!.id,
+          meds,
+          medicineName: medicineNameOf(medicine.text),
+        ),
       ),
 ];
 
@@ -928,9 +963,13 @@ bool medRegimenChanged(Record med, List<Record> reminders) {
   if (sourceId.isEmpty) return false;
   final source = reminders.where((r) => r.id == sourceId).firstOrNull;
   if (source == null) return false;
-  final previous = '${med.data['source_text'] ?? med.data['text'] ?? ''}'.trim();
-  final current = '${source.data['title'] ?? ''}'.trim();
-  return previous.isNotEmpty && current.isNotEmpty && previous != current;
+  final name = medSourceName(med);
+  final current = scheduledVisitMedicines([source])
+      .where((line) => medicineNameOf(line.text) == name)
+      .firstOrNull;
+  if (current == null) return true;
+  final previous = '${med.data['text'] ?? ''}'.trim();
+  return previous.isNotEmpty && previous != current.text;
 }
 
 /// 「今天」主卡片。优先级见 [todayCardFor]。
