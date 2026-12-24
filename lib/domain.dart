@@ -850,15 +850,64 @@ List<VisitMedicine> visitMedicines({
   ];
 }
 
-List<VisitMedicine> stoppedVisitMedicines(List<Record> meds) => [
+Record? medLinkedToSource(String sourceId, List<Record> meds) {
+  final id = sourceId.trim();
+  if (id.isEmpty) return null;
+  return meds
+      .where((m) => m.kind == 'med' && '${m.data['source_id'] ?? ''}' == id)
+      .firstOrNull;
+}
+
+/// 日程药如果已经核对过，就跟那条 med 记录的状态走。方案变了则回到待核对。
+String linkedScheduleMedStatus(
+  Record reminder,
+  List<Record> meds,
+  List<Record> reminders,
+) {
+  final linked = medLinkedToSource(reminder.id, meds);
+  if (linked == null) return 'pending';
+  if (medRegimenChanged(linked, reminders)) return 'pending';
+  final status = '${linked.data['status'] ?? ''}';
+  if (status == 'active' || status == 'stopped' || status == 'not_started') {
+    return status;
+  }
+  return 'pending';
+}
+
+List<VisitMedicine> pendingScheduleMedicines({
+  required List<Record> reminders,
+  required List<Record> meds,
+}) => [
+  for (final medicine in scheduledVisitMedicines(reminders))
+    if (medicine.reminder != null &&
+        linkedScheduleMedStatus(medicine.reminder!, meds, reminders) ==
+            'pending')
+      VisitMedicine(
+        text: medicine.text,
+        reminder: medicine.reminder,
+        manual: medLinkedToSource(medicine.reminder!.id, meds),
+      ),
+];
+
+List<VisitMedicine> stoppedVisitMedicines(
+  List<Record> meds, {
+  List<Record> reminders = const [],
+}) => [
   for (final med in meds)
-    if (medStopped(med) && '${med.data['text'] ?? ''}'.trim().isNotEmpty)
+    if (medStopped(med) &&
+        '${med.data['text'] ?? ''}'.trim().isNotEmpty &&
+        !medRegimenChanged(med, reminders))
       VisitMedicine(text: '${med.data['text']}'.trim(), manual: med),
 ];
 
-List<VisitMedicine> notStartedVisitMedicines(List<Record> meds) => [
+List<VisitMedicine> notStartedVisitMedicines(
+  List<Record> meds, {
+  List<Record> reminders = const [],
+}) => [
   for (final med in meds)
-    if (medNotStarted(med) && '${med.data['text'] ?? ''}'.trim().isNotEmpty)
+    if (medNotStarted(med) &&
+        '${med.data['text'] ?? ''}'.trim().isNotEmpty &&
+        !medRegimenChanged(med, reminders))
       VisitMedicine(text: '${med.data['text']}'.trim(), manual: med),
 ];
 

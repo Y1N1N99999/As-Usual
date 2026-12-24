@@ -167,6 +167,48 @@ void main() {
     );
   });
 
+  test('13 stopping a scheduled medicine leaves only the stopped history', () {
+    final reminder = Record('r1', 'reminder', {
+      'type': '用药',
+      'title': '氨氯地平',
+      'date': '2026-12-12',
+      'slots': [
+        {
+          'time': '08:00',
+          'meds': [
+            {'name': '氨氯地平', 'dose': '5mg', 'count': 1},
+          ],
+        },
+      ],
+    }, 1);
+    final stopped = Record('m1', 'med', {
+      'text': '氨氯地平，每片 5mg，每天 1 片',
+      'status': 'stopped',
+      'source_id': 'r1',
+      'source_text': '氨氯地平',
+    }, 1);
+    expect(
+      pendingScheduleMedicines(reminders: [reminder], meds: [stopped]),
+      isEmpty,
+    );
+    expect(
+      stoppedVisitMedicines([stopped], reminders: [reminder]).map((m) => m.text),
+      ['氨氯地平，每片 5mg，每天 1 片'],
+    );
+    expect(
+      confirmedVisitMedicines([stopped], reminders: [reminder]),
+      isEmpty,
+    );
+    final changed = Record('r1', 'reminder', {
+      ...reminder.data,
+      'title': '氨氯地平 10mg',
+    }, 2);
+    expect(
+      pendingScheduleMedicines(reminders: [changed], meds: [stopped]),
+      isNotEmpty,
+    );
+  });
+
   test('14 note reminders keep an empty clock until the user picks one', () {
     expect(
       reminderDate(

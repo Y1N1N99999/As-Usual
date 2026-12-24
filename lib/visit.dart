@@ -199,8 +199,18 @@ class _VisitTabState extends State<VisitTab> {
       store.of('med'),
       reminders: store.of('reminder'),
     );
-    final stoppedMeds = stoppedVisitMedicines(store.of('med'));
-    final notStartedMeds = notStartedVisitMedicines(store.of('med'));
+    final stoppedMeds = stoppedVisitMedicines(
+      store.of('med'),
+      reminders: store.of('reminder'),
+    );
+    final notStartedMeds = notStartedVisitMedicines(
+      store.of('med'),
+      reminders: store.of('reminder'),
+    );
+    final pendingScheduled = pendingScheduleMedicines(
+      reminders: store.of('reminder'),
+      meds: store.of('med'),
+    );
     final visits = store.of('visit');
     final canEdit = store.canEdit();
     final prep = buildVisitPrep(
@@ -469,9 +479,7 @@ class _VisitTabState extends State<VisitTab> {
                             ),
                           ),
                         _sheetHead('日程中的药，待核对', null),
-                        for (final medicine in medicines.where(
-                          (m) => m.fromSchedule,
-                        ))
+                        for (final medicine in pendingScheduled)
                           _medStatusRow(
                             store: store,
                             medicine: medicine,
@@ -484,8 +492,15 @@ class _VisitTabState extends State<VisitTab> {
                             (m) => m.manual != null && medNeedsReview(m.manual!),
                           ),
                           for (final med in store.of('med'))
-                            if (medConfirmedActive(med) &&
-                                medRegimenChanged(med, store.of('reminder')))
+                            if (medRegimenChanged(med, store.of('reminder')) &&
+                                (medConfirmedActive(med) ||
+                                    medStopped(med) ||
+                                    medNotStarted(med)) &&
+                                !pendingScheduled.any(
+                                  (row) =>
+                                      row.reminder?.id ==
+                                      '${med.data['source_id'] ?? ''}',
+                                ))
                               VisitMedicine(
                                 text: '${med.data['text']}'.trim(),
                                 manual: med,
@@ -822,13 +837,20 @@ class _VisitTabState extends State<VisitTab> {
                                 return;
                               }
                             }
+                            final linked =
+                                medicine.manual ??
+                                (medicine.reminder == null
+                                    ? null
+                                    : medLinkedToSource(
+                                        medicine.reminder!.id,
+                                        store.of('med'),
+                                      ));
                             final data = {
-                              ...?medicine.manual?.data,
+                              ...?linked?.data,
                               'text': medicine.text,
                               'status': choice.$1,
                               'confirmed_on': newDay(),
-                              'date':
-                                  medicine.manual?.data['date'] ?? newDay(),
+                              'date': linked?.data['date'] ?? newDay(),
                               if (medicine.reminder != null)
                                 'source_id': medicine.reminder!.id,
                               if (medicine.reminder != null)
@@ -838,7 +860,7 @@ class _VisitTabState extends State<VisitTab> {
                             await store.save(
                               'med',
                               data,
-                              old: medicine.manual,
+                              old: linked,
                             );
                           },
                     child: Text(choice.$2),
