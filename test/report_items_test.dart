@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:as_usual/docs.dart';
 import 'package:as_usual/domain.dart';
 import 'package:as_usual/paper.dart';
+import 'package:as_usual/v6.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -80,8 +81,10 @@ void main() {
     );
 
     expect(find.text('点开一项，看历次记下的数字和参考范围。'), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_right), findsNWidgets(4));
+    expect(find.byType(V6Chevron), findsNWidgets(4));
     expect(find.byType(InkWell), findsNWidgets(4));
+    expect(find.text('参考 3.50–9.50'), findsOneWidget);
+    expect(find.textContaining('↓'), findsOneWidget);
 
     await tester.tap(find.text('白细胞'));
     await tester.tap(find.text('血小板'));

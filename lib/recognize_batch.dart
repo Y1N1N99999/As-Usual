@@ -149,7 +149,8 @@ Json mergeRecognizedPages(List<Json> pages) {
     'date': () {
       final dates = <String>{
         for (final page in usable)
-          if ('${page['date'] ?? ''}'.trim().isNotEmpty) '${page['date']}'.trim(),
+          if ('${page['date'] ?? ''}'.trim().isNotEmpty)
+            '${page['date']}'.trim(),
       };
       if (dates.length > 1) return '';
       return firstOf('date');
@@ -213,10 +214,10 @@ Json mergeRecognizedPages(List<Json> pages) {
 List<String> recognizedDetailLines(Json data) {
   if (data['support'] == 'unsupported') return const [];
   final lines = <String>[];
-  final head = [
-    data['site'],
-    data['modality'],
-  ].map((part) => '$part'.trim()).where((part) => part.isNotEmpty).join(' · ');
+  final head = [data['site'], data['modality']]
+      .map((part) => '${part ?? ''}'.trim())
+      .where((part) => part.isNotEmpty)
+      .join(' · ');
   if (head.isNotEmpty) lines.add(head);
   final lesions = data['lesions'];
   var showedLesion = false;

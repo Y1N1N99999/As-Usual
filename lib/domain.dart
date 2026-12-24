@@ -1259,6 +1259,15 @@ List<Json> docPendingItems(Record r) =>
 
 String rangeText(Json m) => effectiveRangeText(m);
 
+/// 项目名里的括号缩写保持在一起，避免 (T3) 被拆到下一行中间。
+String keepLabNameTogether(String name) {
+  return name.replaceAllMapped(RegExp(r'[\(（]([^\)）]+)[\)）]'), (m) {
+    final raw = m.group(0)!;
+    final inner = m.group(1)!.split('').join('\u2060');
+    return '${raw[0]}\u2060$inner\u2060${raw[raw.length - 1]}';
+  });
+}
+
 /// 一项化验的客观记录：名称、数值、单位、原单参考范围、原单标记。
 String labFactLine(Json m) {
   final name = '${m['name'] ?? ''}'.trim();
@@ -1480,17 +1489,27 @@ final Map<String, String> _aliasIndex = {
 };
 
 /// 把报告上的项目名映射到统一的指标 id；认不出时返回 null。
+/// 左边已是完整中文名时，不拿括号里的缩写去套另一个指标，例如 Tg 不是甘油三酯。
 String? canonicalId(String name) {
   final n = _norm(name);
   if (n.isEmpty) return null;
-  final candidates = <String>[n];
-  final m = RegExp(r'^(.*?)\((.*?)\)$').firstMatch(n);
-  if (m != null) candidates.addAll([m.group(1)!, m.group(2)!]);
-  for (final c in candidates) {
-    final id = _aliasIndex[c];
-    if (id != null) return id;
+  String? hit(String raw) {
+    final key = raw.replaceFirst(RegExp(r'^[*＊]+'), '');
+    if (key.isEmpty) return null;
+    return _aliasIndex[key];
   }
-  return null;
+
+  final direct = hit(n);
+  if (direct != null) return direct;
+  final m = RegExp(r'^(.*?)\((.*?)\)$').firstMatch(n);
+  if (m == null) return hit(n);
+  final leftId = hit(m.group(1)!);
+  if (leftId != null) return leftId;
+  final abbrId = hit(m.group(2)!);
+  if (abbrId == null) return null;
+  final left = m.group(1)!.replaceFirst(RegExp(r'^[*＊]+'), '');
+  if (RegExp(r'[\u4e00-\u9fa5]{2,}').hasMatch(left)) return null;
+  return abbrId;
 }
 
 MetricDef? metricById(String id) =>
