@@ -47,4 +47,6 @@ Deno.test('new notes do not depend on sentence marks', () => {
   assert(!words.includes('这句重要'));
   assert(words.includes('一段对话'));
   assert(words.includes('不编造'));
+  assert(words.includes('不要自己评价病情'));
+  assert(words.includes('好转'));
 });

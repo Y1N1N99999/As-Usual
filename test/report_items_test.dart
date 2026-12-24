@@ -57,7 +57,7 @@ void main() {
     },
   ].map((item) => Map<String, dynamic>.from(item)).toList();
 
-  testWidgets('abnormal blood items open comparison and normal items do not', (
+  testWidgets('blood items open comparison and show recorded values', (
     tester,
   ) async {
     final opened = <String>[];
@@ -79,19 +79,19 @@ void main() {
       ),
     );
 
-    expect(find.text('超出参考范围的项可以点开看对比。'), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_right), findsNWidgets(2));
-    expect(find.byType(InkWell), findsNWidgets(2));
+    expect(find.text('点开一项，看历次记下的数字和参考范围。'), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_right), findsNWidgets(4));
+    expect(find.byType(InkWell), findsNWidgets(4));
 
     await tester.tap(find.text('白细胞'));
     await tester.tap(find.text('血小板'));
     await tester.pump();
-    expect(opened, isEmpty);
+    expect(opened, ['白细胞', '血小板']);
 
     await tester.tap(find.text('血红蛋白'));
     await tester.tap(find.text('红细胞压积'));
     await tester.pump();
-    expect(opened, ['血红蛋白', '红细胞压积']);
+    expect(opened, ['白细胞', '血小板', '血红蛋白', '红细胞压积']);
     expect(itemOpensComparison(items[2]), isTrue);
     expect(canonicalId('红细胞压积'), isNull);
   });

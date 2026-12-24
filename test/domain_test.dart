@@ -23,23 +23,27 @@ void main() {
   });
 
   test('flags come only from the report itself', () {
-    expect(abnormal({'value': '4', 'low': '5', 'high': '10'}), '↓');
+    expect(abnormal({'value': '4', 'low': '5', 'high': '10'}), '');
     expect(abnormal({'value': '4'}), '');
-    expect(abnormal({'value': '108', 'reference': '115-150'}), '↓');
+    expect(abnormal({'value': '108', 'reference': '115-150'}), '');
     expect(abnormal({'value': '<0.1', 'reference': '<5', 'high': '5'}), '');
     expect(parseReference('阴性'), (null, null));
-    expect(itemFlag({'value': '±'}), '+');
+    expect(itemFlag({'value': '±'}), '');
     expect(itemFlag({'value': '阴性'}), '');
     expect(itemFlag({'value': '12.2', 'flag': '↑'}), '↑');
-    expect(itemFlag({'value': '5', 'low': '3', 'high': '10', 'flag': '↑'}), '');
+    expect(
+      itemFlag({'value': '5', 'low': '3', 'high': '10', 'flag': '↑'}),
+      '↑',
+    );
     expect(itemFlag({'value': '12.5↑'}), '↑');
+    expect(sourcePrintedMark({'value': '108', 'flag': '偏高'}), '偏高');
     expect(
       itemOpensComparison({'value': '108', 'low': '115', 'high': '150'}),
       isTrue,
     );
     expect(
       itemOpensComparison({'value': '4.4', 'low': '3.5', 'high': '9.5'}),
-      isFalse,
+      isTrue,
     );
     expect(
       itemOpensComparison({'name': '红细胞压积', 'value': '32', 'flag': '↓'}),
@@ -71,15 +75,20 @@ void main() {
         {'name': '白细胞', 'value': '4.4', 'low': '3.5', 'high': '9.5'},
       ],
     });
-    expect(plainSummary(ok).first, contains('都在报告写的参考范围内'));
+    expect(plainSummary(ok).first, contains('白细胞 4.4'));
+    expect(plainSummary(ok).first, contains('参考'));
+    expect(plainSummary(ok).join(), isNot(contains('都在报告写的参考范围内')));
     final low = rec('doc', {
       'category': '血常规',
       'items': [
         {'name': '血红蛋白', 'value': '114', 'low': '115', 'high': '150'},
       ],
     });
-    expect(plainSummary(low).first, contains('低于参考范围'));
-    expect(plainSummary(low).last, contains('请问医生'));
+    expect(plainSummary(low).first, contains('血红蛋白 114'));
+    expect(plainSummary(low).first, contains('参考'));
+    expect(plainSummary(low).join(), isNot(contains('低于参考范围')));
+    expect(plainSummary(low).join(), isNot(contains('偏高')));
+    expect(plainSummary(low).join(), isNot(contains('偏低')));
   });
 
   test('speaks times the way people say them', () {
@@ -288,7 +297,10 @@ void main() {
       giftCardShareText(to: '沐宝', message: '如鱼得水', code: 'AB12'),
       '这份心意送给你\n如鱼得水\n如常家庭版，一年。下载 App 后，在“设置 → 家庭版 → 兑换码”里输入：AB12',
     );
-    expect(giftCardShareText(to: '沐宝', message: '如鱼得水', code: 'AB12'), isNot(contains('沐宝')));
+    expect(
+      giftCardShareText(to: '沐宝', message: '如鱼得水', code: 'AB12'),
+      isNot(contains('沐宝')),
+    );
     expect(
       giftCardShareText(to: '  ', message: '', code: 'X'),
       '这份心意送给你\n如常家庭版，一年。下载 App 后，在“设置 → 家庭版 → 兑换码”里输入：X',
@@ -319,16 +331,19 @@ void main() {
     expect(findReminder({'reminder_id': 'r1'}, rs)?.id, 'r1');
   });
 
-  test('courses group by name and do not count past unconfirmed dates as done', () {
-    final g = courseGroups([
-      rec('reminder', {'course': '透析', 'date': rel(-3)}, 'a'),
-      rec('reminder', {'course': '透析', 'date': rel(4)}, 'b'),
-      rec('reminder', {'date': rel(1)}, 'c'),
-    ]);
-    expect(g.keys, ['透析']);
-    expect(g['透析']!.where(courseDone).length, 0);
-    expect(g['透析']!.where(coursePending).length, 1);
-  });
+  test(
+    'courses group by name and do not count past unconfirmed dates as done',
+    () {
+      final g = courseGroups([
+        rec('reminder', {'course': '透析', 'date': rel(-3)}, 'a'),
+        rec('reminder', {'course': '透析', 'date': rel(4)}, 'b'),
+        rec('reminder', {'date': rel(1)}, 'c'),
+      ]);
+      expect(g.keys, ['透析']);
+      expect(g['透析']!.where(courseDone).length, 0);
+      expect(g['透析']!.where(coursePending).length, 1);
+    },
+  );
 
   test('invoice summary shows the total', () {
     final r = rec('doc', {
@@ -383,7 +398,10 @@ void main() {
     final m = Map.fromEntries(lines);
     expect(m['康复理疗'], contains('已做 0 次'));
     expect(m['康复理疗'], contains('待确认 1 次'));
-    expect(m['最近化验'], contains('血红蛋白 114↓'));
+    expect(m['最近化验'], contains('血红蛋白 114'));
+    expect(m['最近化验'], contains('参考'));
+    expect(m['最近化验'], isNot(contains('↓')));
+    expect(m['最近化验'], isNot(contains('均在参考范围内')));
     expect(m['最近记下的']!.split('\n').first, contains('晚一点'));
     expect(m['最高体温'], contains('36.8'));
     expect(m['想问的'], '能洗头吗');
@@ -648,10 +666,7 @@ void main() {
       hasTodos: false,
       todoTexts: const ['两周后来复查'],
     );
-    expect(
-      discussed.title,
-      '12月11日 血常规比上次好，这个药继续吃，两周后来复查',
-    );
+    expect(discussed.title, '12月11日 血常规比上次好，这个药继续吃，两周后来复查');
     expect(discussed.title, isNot(contains(visitDialogueTitle)));
   });
 

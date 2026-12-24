@@ -543,7 +543,7 @@ Json schedulePayload(ScheduleInput input, [Json previous = const {}]) {
         ..remove('slots')
         ..remove('place')
         ..remove('minutes');
-    if (slots.isNotEmpty) {
+  if (slots.isNotEmpty) {
     final previousSlots = previous['slots'];
     data['slots'] = [
       for (var i = 0; i < slots.length; i++)
@@ -850,7 +850,8 @@ List<VisitMedicine> visitMedicines({
 /// 医生页只展示已经确认在用的药。
 List<VisitMedicine> confirmedVisitMedicines(List<Record> meds) => [
   for (final med in meds)
-    if (medConfirmedActive(med) && '${med.data['text'] ?? ''}'.trim().isNotEmpty)
+    if (medConfirmedActive(med) &&
+        '${med.data['text'] ?? ''}'.trim().isNotEmpty)
       VisitMedicine(text: '${med.data['text']}'.trim(), manual: med),
 ];
 
@@ -949,7 +950,8 @@ List<LocalNotice> localNotices(
           .where((r) => !isDone(r) && _nextOpenMoment(r, now) != null)
           .toList()
         ..sort(
-          (a, b) => _nextOpenMoment(a, now)!.compareTo(_nextOpenMoment(b, now)!),
+          (a, b) =>
+              _nextOpenMoment(a, now)!.compareTo(_nextOpenMoment(b, now)!),
         );
   final all = <LocalNotice>[];
   for (final r in upcoming) {
@@ -1214,51 +1216,40 @@ double? numeric(dynamic v) => double.tryParse('$v'.trim());
   return (b.low, b.high);
 }
 
-String abnormal(Json m) => computedArrow(m);
+/// 只复述原单上印着的标记。没有印标记时返回空，不按参考范围另写箭头。
+String abnormal(Json m) => sourcePrintedMark(m);
 
-/// 报告上印的高低标记。数字上下限能判断时不用它，避免和参考范围打架。
-String printedFlag(dynamic raw) {
-  final s = '$raw'.trim().toLowerCase();
-  if (s.isEmpty || s == '正常' || s == 'n') return '';
-  if (s.contains('↓') || s == 'l' || s.contains('偏低') || s.contains('降低')) {
-    return '↓';
+/// 原单印着的标记原文。没有印就空着，不把参考范围换算成偏高、偏低。
+String sourcePrintedMark(Json m) {
+  final raw = '${m['flag'] ?? ''}'.trim();
+  if (raw.isNotEmpty) return raw;
+  final value = '${m['value'] ?? ''}'.trim();
+  if (value.endsWith('↓') || value.endsWith('偏低')) {
+    return value.endsWith('偏低') ? '偏低' : '↓';
   }
-  if (s.contains('↑') ||
-      s == 'h' ||
-      s.contains('偏高') ||
-      s.contains('增高') ||
-      s.contains('升高')) {
-    return '↑';
+  if (value.endsWith('↑') || value.endsWith('偏高')) {
+    return value.endsWith('偏高') ? '偏高' : '↑';
   }
-  if (s == '+' || s == '±' || s.contains('阳性') || s == '异常') return '+';
+  if (RegExp(r'\d(?:H|h)$').hasMatch(value)) {
+    return value.substring(value.length - 1);
+  }
+  if (RegExp(r'\d(?:L|l)$').hasMatch(value)) {
+    return value.substring(value.length - 1);
+  }
   return '';
 }
 
-/// 结果末尾的箭头。数值本身仍由 [numeric] 决定，这里只认标记。
-String _valueMark(dynamic raw) {
-  final s = '$raw'.trim();
-  if (s.endsWith('↓') || s.endsWith('偏低')) return '↓';
-  if (s.endsWith('↑') || s.endsWith('偏高')) return '↑';
-  if (RegExp(r'\d(?:H|h)$').hasMatch(s)) return '↑';
-  if (RegExp(r'\d(?:L|l)$').hasMatch(s)) return '↓';
-  return '';
-}
-
-/// 要留意的项目：超出报告写的参考范围，定性阳性，或报告自己标了高低。
-/// 缺依据时返回空，但 [judgeItem] 会标成待核对，不能当成正常。
+/// 界面上只展示原单标记。缺依据时返回空，但 [judgeItem] 会标成待核对。
 String itemFlag(Json m) {
-  final j = judgeItem(m);
-  if (j.kind == LabKind.high) return '↑';
-  if (j.kind == LabKind.low) return '↓';
-  if (j.flag == '+') return '+';
+  final printed = sourcePrintedMark(m);
+  if (printed.isNotEmpty) return printed;
   return '';
 }
 
 bool itemNeedsReview(Json m) => judgeItem(m).needsReview;
 
-/// 超出参考范围、定性不是阴性、或缺依据待核对的项都可以打开对比或原件。
-bool itemOpensComparison(Json m) =>
-    itemFlag(m).isNotEmpty || itemNeedsReview(m);
+/// 记下的化验项都可以打开对比，看历次数字和参考范围。
+bool itemOpensComparison(Json m) => '${m['value'] ?? ''}'.trim().isNotEmpty;
 
 List<Json> docFlags(Record r) =>
     itemsOf(r).where((m) => itemFlag(m).isNotEmpty).toList();
@@ -1268,7 +1259,28 @@ List<Json> docPendingItems(Record r) =>
 
 String rangeText(Json m) => effectiveRangeText(m);
 
-/// 一句大白话说结果，只复述，不解读。
+/// 一项化验的客观记录：名称、数值、单位、原单参考范围、原单标记。
+String labFactLine(Json m) {
+  final name = '${m['name'] ?? ''}'.trim();
+  final value = '${m['value'] ?? ''}'.trim();
+  final unit = '${m['unit'] ?? ''}'.trim();
+  final range = rangeText(m);
+  final mark = sourcePrintedMark(m);
+  final head = [
+    if (name.isNotEmpty) name,
+    if (value.isNotEmpty) value,
+    if (unit.isNotEmpty) unit,
+  ].join(' ');
+  final extra = [
+    if (range.isNotEmpty) '参考 $range',
+    if (mark.isNotEmpty) '原单标记 $mark',
+  ];
+  if (head.isEmpty) return extra.join('，');
+  if (extra.isEmpty) return head;
+  return '$head，${extra.join('，')}';
+}
+
+/// 一句大白话说结果，只复述记下的数字、单位、参考范围和原单标记。
 List<String> plainSummary(Record r) {
   final items = itemsOf(r);
   if (r.data['category'] == '费用票据') {
@@ -1284,18 +1296,11 @@ List<String> plainSummary(Record r) {
     return [f.isEmpty ? '原件已保存。' : f];
   }
   if (items.isEmpty) return ['原件已保存。'];
-  final flags = docFlags(r);
-  final pending = docPendingItems(r);
-  if (flags.isEmpty && pending.isEmpty) {
-    return ['这份报告的 ${items.length} 项，都在报告写的参考范围内。'];
-  }
   return [
-    for (final m in flags)
-      itemFlag(m) == '+'
-          ? '${m['name']} ${m['value']}，这一项不是阴性。'
-          : '${m['name']} ${m['value']}，${itemFlag(m) == '↓' ? '低于' : '高于'}参考范围（${rangeText(m)}）。',
-    for (final m in pending) '${m['name']} ${m['value']}，${judgeItem(m).note}。',
-    '具体什么意思，请问医生。',
+    for (final m in items) labFactLine(m),
+    for (final m in docPendingItems(r))
+      if (judgeItem(m).note.isNotEmpty)
+        '${m['name']} ${m['value']}，${judgeItem(m).note}。',
   ];
 }
 
@@ -1607,7 +1612,6 @@ List<MapEntry<String, String>> doctorSummary({
         ..sort(byDateTime);
   final latestDate = labs.isEmpty ? null : '${labs.last.data['date']}';
   final latest = labs.where((d) => d.data['date'] == latestDate).toList();
-  final flags = [for (final d in latest) ...docFlags(d)];
   final today = newDay();
   final recent = notesBetween(
     notes,
@@ -1622,7 +1626,9 @@ List<MapEntry<String, String>> doctorSummary({
     for (final e in courses.entries)
       MapEntry(e.key, () {
         final next = e.value
-            .where((r) => !courseDone(r) && !courseMissed(r) && !coursePending(r))
+            .where(
+              (r) => !courseDone(r) && !courseMissed(r) && !coursePending(r),
+            )
             .firstOrNull;
         return '已做 ${e.value.where(courseDone).length} 次 · 待确认 ${coursePendingCount(e.value)} 次 · 待进行 ${courseUpcomingCount(e.value)} 次${next == null ? '' : '；下次 ${monthDay(next.data['date'])}'}';
       }()),
@@ -1631,15 +1637,9 @@ List<MapEntry<String, String>> doctorSummary({
       latestDate == null
           ? '未记录'
           : '${monthDay(latestDate)}：${() {
-              final pending = [for (final d in latest) ...docPendingItems(d)];
-              if (flags.isEmpty && pending.isEmpty) return '均在参考范围内';
-              return [
-                ...flags.map(
-                  (m) =>
-                      '${m['name']} ${m['value']}${itemFlag(m) == '+' ? '' : itemFlag(m)}',
-                ),
-                ...pending.map((m) => '${m['name']} ${m['value']} 待核对'),
-              ].join('，');
+              final items = [for (final d in latest) ...itemsOf(d)];
+              if (items.isEmpty) return '未分条记下';
+              return items.map(labFactLine).join('；');
             }()}',
     ),
     MapEntry(
@@ -1651,14 +1651,11 @@ List<MapEntry<String, String>> doctorSummary({
                 .join('\n'),
     ),
     MapEntry('最高体温', t == null ? '未记录' : '$t℃（近两周记录）'),
-    MapEntry(
-      '在用的药',
-      () {
-        final confirmed = confirmedVisitMedicines(meds);
-        if (confirmed.isEmpty) return '尚未核对';
-        return confirmed.map((m) => m.text).join('；');
-      }(),
-    ),
+    MapEntry('在用的药', () {
+      final confirmed = confirmedVisitMedicines(meds);
+      if (confirmed.isEmpty) return '尚未核对';
+      return confirmed.map((m) => m.text).join('；');
+    }()),
     MapEntry(
       '想问的',
       questions
@@ -1683,7 +1680,7 @@ const nextVisitPrompt = '下次看病是哪一天';
 /// 就诊包里同一件事的空状态。
 const nextVisitMissing = '还没写下次看病是哪一天';
 
-/// 对比页标题。全部正常时不叫「异常」；影像页单独叫影像对比。
+/// 对比页标题。影像页单独叫影像对比。
 String comparePageTitle({required int segment, required int abnormalCount}) {
   if (segment == 2) return '影像对比';
   return '血检对比';

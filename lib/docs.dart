@@ -249,8 +249,8 @@ class _DocsTabState extends State<DocsTab> {
                       title: reportTitle(d.data),
                       subtitle: [
                         reportDateShort(d.data['date']),
-                        if (docFlags(d).isNotEmpty)
-                          '${docFlags(d).length} 项要留意',
+                        if (itemsOf(d).isNotEmpty)
+                          '记下 ${itemsOf(d).length} 项',
                         if (d.data['in_pack'] == true) '已放进就诊包',
                       ].join('，'),
                       trailing: const V6Chevron(),
@@ -812,10 +812,6 @@ class _ShootConfirm extends StatelessWidget {
       );
     }
     final items = (data['items'] as List?) ?? const [];
-    final flags = items
-        .whereType<Map>()
-        .where((m) => itemFlag(Map<String, dynamic>.from(m)).isNotEmpty)
-        .length;
     final hospital = '${data['hospital'] ?? ''}'.trim();
     final imaging = data['category'] == '影像' ? imagingBlurb(data) : '';
     final compareLabel = offer == 'imaging_new' ? '保存并查看这次记下的内容' : '保存并看对比';
@@ -872,9 +868,7 @@ class _ShootConfirm extends StatelessWidget {
                     ),
                     if (items.isNotEmpty)
                       Text(
-                        flags > 0
-                            ? '识别出 ${items.length} 项，其中 $flags 项超出参考范围'
-                            : '识别出 ${items.length} 项结果',
+                        '识别出 ${items.length} 项结果',
                         style: const TextStyle(color: muted),
                       ),
                     if (recognizedDetailLines(data).isNotEmpty) ...[
@@ -1327,7 +1321,7 @@ class _DocEditorState extends State<DocEditor> {
           const SizedBox(height: 16),
           const Text('报告上的各项结果', style: TextStyle(fontWeight: FontWeight.w600)),
           const Text(
-            '参考范围空着时，不会判断高低。',
+            '参考范围按报告原文记下。',
             style: TextStyle(color: muted, fontSize: 13),
           ),
           for (var i = 0; i < rows.length; i++) _rowCard(i),
@@ -1574,7 +1568,7 @@ class ReportDeclineSheet extends StatelessWidget {
   }
 }
 
-/// 化验单上的每一项。超出参考范围的可以点开看对比，正常项不能点。
+/// 化验单上的每一项。点开可以看历次记下的数字和参考范围。
 class ReportItemTiles extends StatelessWidget {
   const ReportItemTiles({super.key, required this.items, required this.onOpen});
 
@@ -1583,15 +1577,15 @@ class ReportItemTiles extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final abnormal = items.where(itemOpensComparison).length;
+    final openable = items.where(itemOpensComparison).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (abnormal > 0)
+        if (openable > 0)
           const Padding(
             padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
             child: Text(
-              '超出参考范围的项可以点开看对比。',
+              '点开一项，看历次记下的数字和参考范围。',
               style: TextStyle(color: paperMuted, fontSize: 13, height: 1.4),
             ),
           ),
@@ -1632,16 +1626,12 @@ class _ReportItemTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final flag = itemFlag(item);
+    final flag = sourcePrintedMark(item);
     final opens = onOpen != null;
     final name = '${item['name']}';
     final row = Container(
       decoration: BoxDecoration(
-        color: flag == '↑' || flag == '+'
-            ? highSoft
-            : flag == '↓'
-            ? lowSoft
-            : Colors.white,
+        color: Colors.white,
         border: showDivider
             ? const Border(bottom: BorderSide(color: paperLine))
             : null,
@@ -1657,14 +1647,10 @@ class _ReportItemTile extends StatelessWidget {
           ),
           Text(
             '${item['value']}',
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w700,
-              color: flag == '↑' || flag == '+'
-                  ? high
-                  : flag == '↓'
-                  ? lowBlue
-                  : paperInk,
+              color: paperInk,
             ),
           ),
           const SizedBox(width: 10),
@@ -1678,13 +1664,9 @@ class _ReportItemTile extends StatelessWidget {
           if (flag.isNotEmpty) ...[
             const SizedBox(width: 6),
             Text(
-              flag == '↓'
-                  ? '↓'
-                  : flag == '+'
-                  ? '+'
-                  : '↑',
-              style: TextStyle(
-                color: flag == '↓' ? lowBlue : high,
+              flag,
+              style: const TextStyle(
+                color: paperMuted,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -1742,17 +1724,15 @@ class DocPage extends StatelessWidget {
           final inPack = d.data['in_pack'] == true;
           final hospital = reportHospital(d.data);
           final items = itemsOf(d);
-          final counts = countItems(items);
-          final highCount = counts.high;
-          final lowCount = counts.low;
-          final normalCount = counts.inRange;
-          final pendingCount = counts.pending;
-          final qualitativeCount = counts.qualitative;
+          final pendingCount = items.where(itemNeedsReview).length;
+          final printedCount = items
+              .where((m) => sourcePrintedMark(m).isNotEmpty)
+              .length;
           final follow = d.data['category'] == '影像'
               ? _imagingFollowLine(d, docs)
               : labCategories.contains(d.data['category'])
               ? labFollowLine(d, docs)
-              : '打开对比，看这位家人的异常项';
+              : '打开对比，看这位家人记下的报告';
           return ListView(
             padding: const EdgeInsets.fromLTRB(18, 0, 18, 40),
             children: [
@@ -1783,14 +1763,10 @@ class DocPage extends StatelessWidget {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        if (highCount > 0)
-                          _CountPill('偏高 $highCount', high, highSoft),
-                        if (lowCount > 0)
-                          _CountPill('偏低 $lowCount', lowBlue, lowSoft),
-                        if (normalCount > 0)
-                          _CountPill('范围内 $normalCount', good, goodSoft),
-                        if (qualitativeCount > 0)
-                          _CountPill('定性 $qualitativeCount', remind, remindSoft),
+                        if (items.isNotEmpty)
+                          _CountPill('共 ${items.length} 项', paperInk, paper),
+                        if (printedCount > 0)
+                          _CountPill('原单标记 $printedCount', paperInk, paper),
                         if (pendingCount > 0)
                           _CountPill('待核对 $pendingCount', remind, remindSoft),
                       ],
@@ -2538,7 +2514,7 @@ class SparkPainter extends CustomPainter {
     canvas.drawCircle(
       Offset(x(points.length - 1), y(last.value)),
       3.5,
-      Paint()..color = last.flag.isEmpty ? teal : rose,
+      Paint()..color = teal,
     );
   }
 
@@ -2612,7 +2588,7 @@ class TrendPage extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 36,
                                 fontWeight: FontWeight.bold,
-                                color: flagColor(pts.last.flag),
+                                color: paperInk,
                               ),
                             ),
                             TextSpan(
@@ -2624,11 +2600,7 @@ class TrendPage extends StatelessWidget {
                       ),
                       if (pts.length >= 2)
                         Text(
-                          '上次 ${_fmt(pts[pts.length - 2].value)}（${monthDay(day(pts[pts.length - 2].date))}），${pts.last.value > pts[pts.length - 2].value
-                              ? '这次高一些'
-                              : pts.last.value < pts[pts.length - 2].value
-                              ? '这次低一些'
-                              : '一样'}',
+                          '上次 ${_fmt(pts[pts.length - 2].value)}（${monthDay(day(pts[pts.length - 2].date))}），这次 ${_fmt(pts.last.value)}（${monthDay(day(pts.last.date))}）',
                           style: const TextStyle(color: muted),
                         ),
                       const SizedBox(height: 8),
@@ -2651,12 +2623,12 @@ class TrendPage extends StatelessWidget {
                       title: '${e.value['value']} ${e.value['unit'] ?? ''}',
                       subtitle:
                           '${weekdayLabel(e.key.data['date'])}${rangeText(e.value).isEmpty ? '' : '，参考 ${rangeText(e.value)}'}',
-                      trailing: abnormal(e.value).isEmpty
+                      trailing: sourcePrintedMark(e.value).isEmpty
                           ? null
                           : Text(
-                              abnormal(e.value),
-                              style: TextStyle(
-                                color: flagColor(abnormal(e.value)),
+                              sourcePrintedMark(e.value),
+                              style: const TextStyle(
+                                color: paperMuted,
                                 fontSize: 20,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -2731,7 +2703,7 @@ class TrendPainter extends CustomPainter {
     for (var i = 0; i < points.length; i++) {
       final p = points[i];
       final o = Offset(x(p.date), y(p.value));
-      final c = flagColor(p.flag) == ink ? teal : flagColor(p.flag);
+      const c = teal;
       canvas.drawCircle(o, 5, Paint()..color = Colors.white);
       canvas.drawCircle(
         o,
@@ -2830,9 +2802,6 @@ class _ComparePageState extends State<ComparePage> {
           onlyAbnormal: false,
           anchorDocId: widget.anchorDocId,
         );
-        final abnormal = all
-            .where((c) => c.points.any((p) => p.mark != '范围内'))
-            .toList();
         final imagingDocs = docs
             .where((d) => d.data['category'] == '影像')
             .toList();
@@ -2846,10 +2815,7 @@ class _ComparePageState extends State<ComparePage> {
           if (!seen.add(key)) continue;
           imaging.addAll(imagingCards(doc, imagingDocs));
         }
-        final shown = switch (segment) {
-          1 => all,
-          _ => abnormal,
-        };
+        final shown = all;
         return Scaffold(
           backgroundColor: v6Paper,
           appBar: AppBar(
@@ -2882,7 +2848,7 @@ class _ComparePageState extends State<ComparePage> {
               Text(
                 comparePageTitle(
                   segment: segment,
-                  abnormalCount: abnormal.length,
+                  abnormalCount: all.length,
                 ),
                 style: const TextStyle(
                   fontSize: 26,
@@ -2892,7 +2858,7 @@ class _ComparePageState extends State<ComparePage> {
               ),
               const SizedBox(height: 16),
               _Segments(
-                labels: ['异常项 ${abnormal.length}', '全部 ${all.length}', '影像'],
+                labels: ['化验 ${all.length}', '全部 ${all.length}', '影像'],
                 index: segment,
                 onChanged: (i) => setState(() => segment = i),
               ),
@@ -2938,7 +2904,7 @@ class _ComparePageState extends State<ComparePage> {
                   child: Text(
                     labs.isEmpty
                         ? '还没有化验报告'
-                        : '这几次里没有超出参考范围的项目。\n参考范围空着的，会标成待核对。',
+                        : '这几次记下的化验项目会列在这里。',
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: paperMuted, height: 1.5),
                   ),

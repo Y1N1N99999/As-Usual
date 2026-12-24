@@ -28,7 +28,7 @@ const _maxQuestions = 3;
 const _maxPrompts = 2;
 
 final _draftForbidden = RegExp(
-  r'诊断|严重|建议挂|挂.{0,8}科|哪家医院|推荐.{0,12}医院|你得了|这是癌|恶性|转移|'
+  r'诊断|严重|好转|恶化|改善|变好|变差|加重|减轻|恢复|偏高|偏低|异常|建议挂|挂.{0,8}科|哪家医院|推荐.{0,12}医院|你得了|这是癌|恶性|转移|'
   r'停药|停止治疗|减量|加量|换药|改成|调成|不要再吃|别再吃|'
   r'\d+\s*(?:mg|毫克|毫升|ml|μg|ug|片|粒|袋|支|单位)\b|'
   r'每天|每晚|每次|每日|一日|'
@@ -522,8 +522,8 @@ String _shiftText(_Shift shift) {
   final earlierValue =
       '${monthDay(shift.earlier.data['date'])} ${shift.earlierItem['value']}${earlierUnit.isEmpty ? '' : ' $earlierUnit'}';
   final extra = [
-    _deltaPhrase(shift.earlierItem, shift.laterItem),
-    _rangePhrase(shift.laterItem),
+    _rangePhrase(shift.earlierItem, prefix: '上次'),
+    _rangePhrase(shift.laterItem, prefix: '这次'),
   ].where((s) => s.isNotEmpty).join('，');
   final body = extra.isEmpty
       ? '$laterValue，$earlierValue'
@@ -531,35 +531,19 @@ String _shiftText(_Shift shift) {
   return '$name：$body。';
 }
 
-String _deltaPhrase(Json earlier, Json later) {
-  final a = numeric(earlier['value']);
-  final b = numeric(later['value']);
-  if (a == null || b == null || a == b) return '';
-  final unit = '${later['unit'] ?? ''}'.trim();
-  final unitText = unit.isEmpty ? '' : ' $unit';
-  final diff = _numText((b - a).abs());
-  return b > a ? '比上次高了 $diff$unitText' : '比上次低了 $diff$unitText';
-}
-
-String _rangePhrase(Json item) {
-  switch (itemFlag(item)) {
-    case '↑':
-      return '这次高于参考范围';
-    case '↓':
-      return '这次低于参考范围';
-    case '+':
-      return '这次不是阴性';
+String _rangePhrase(Json item, {required String prefix}) {
+  final range = rangeText(item);
+  final mark = sourcePrintedMark(item);
+  final bits = [
+    if (range.isNotEmpty) '参考 $range',
+    if (mark.isNotEmpty) '原单标记 $mark',
+  ];
+  if (bits.isEmpty) {
+    final j = judgeItem(item);
+    if (j.needsReview && j.note.isNotEmpty) return '$prefix${j.note}';
+    return '';
   }
-  final j = judgeItem(item);
-  if (j.needsReview) return j.note;
-  if (j.kind == LabKind.inRange) return '这次在参考范围内';
-  return '';
-}
-
-String _numText(double v) {
-  if (v == v.roundToDouble()) return v.toInt().toString();
-  final s = v < 10 ? v.toStringAsFixed(2) : v.toStringAsFixed(1);
-  return s.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+  return '$prefix${bits.join('，')}';
 }
 
 class RecordingNotice extends StatelessWidget {

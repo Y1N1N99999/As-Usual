@@ -887,7 +887,7 @@ class _DoctorViewState extends State<DoctorView> {
                           style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w600,
-                            color: flagColor(itemFlag(m)),
+                            color: ink,
                           ),
                         ),
                       ),
