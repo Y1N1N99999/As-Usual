@@ -23,6 +23,7 @@
 ```bat
 flutter create --platforms=android,ios --org com.example --project-name as_usual .
 python tools\configure_platforms.py
+python tools/check_claim_font.py
 flutter pub get
 flutter analyze
 flutter test

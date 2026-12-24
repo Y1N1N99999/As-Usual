@@ -34,7 +34,14 @@ void main() {
         {'value': '12', 'reference': '3-10'},
         {'value': '13', 'reference': '3-10'},
       ),
-      '增加',
+      '方法或来源待核对',
+    );
+    expect(
+      labChangeLabel(
+        {'value': '12', 'reference': '3-10', 'method': '酶法'},
+        {'value': '13', 'reference': '3-10', 'method': '酶法'},
+      ),
+      '',
     );
   });
 

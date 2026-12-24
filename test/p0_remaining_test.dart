@@ -1,0 +1,170 @@
+import 'package:as_usual/compare.dart';
+import 'package:as_usual/domain.dart';
+import 'package:as_usual/lab_judge.dart';
+import 'package:as_usual/recognize_batch.dart';
+import 'package:as_usual/rerecognize.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Record doc(String id, String date, Map<String, dynamic> data) =>
+    Record(id, 'doc', {'date': date, ...data}, 1, 'm1');
+
+void main() {
+  test('01 pending rows stay pending without a range', () {
+    expect(itemNeedsReview({'name': '白细胞', 'value': '13'}), isTrue);
+    expect(judgeItem({'name': '白细胞', 'value': '13'}).note, contains('参考信息不全'));
+  });
+
+  test('02 unknown method does not connect two reports', () {
+    expect(
+      labsComparable(
+        {'value': '12', 'reference': '3-10'},
+        {'value': '13', 'reference': '3-10'},
+      ),
+      isFalse,
+    );
+    expect(
+      labsComparable(
+        {'value': '12', 'reference': '3-10', 'method': '酶法'},
+        {'value': '13', 'reference': '3-10', 'method': '酶法'},
+      ),
+      isTrue,
+    );
+  });
+
+  test('03 same-day candidates are listed instead of guessed', () {
+    final docs = [
+      doc('am', '2026-02-12', {
+        'category': '血常规',
+        'hospital': '甲医院',
+        'items': [
+          {'name': '白细胞', 'value': '5', 'unit': '10^9/L'},
+        ],
+      }),
+      doc('pm', '2026-02-12', {
+        'category': '血常规',
+        'hospital': '乙医院',
+        'items': [
+          {'name': '白细胞', 'value': '6', 'unit': '10^9/L'},
+        ],
+      }),
+      doc('now', '2026-02-12', {
+        'category': '血常规',
+        'hospital': '丙医院',
+        'items': [
+          {'name': '白细胞', 'value': '7', 'unit': '10^9/L'},
+        ],
+      }),
+    ];
+    expect(sameDayPreviousChoices(docs[2], docs).map((d) => d.id), ['am', 'pm']);
+    expect(labFollowLine(docs[2], docs), contains('请选择上次'));
+    expect(
+      labCompareCards(
+        docs,
+        {'2026-02-12'},
+        anchorDocId: 'gone',
+      ),
+      isEmpty,
+    );
+  });
+
+  test('05 conflicting page dates stay as candidates', () {
+    final merged = mergeRecognizedPages([
+      {'page': 1, 'date': '2026-01-12', 'category': '血常规', 'items': []},
+      {'page': 2, 'date': '2026-02-12', 'category': '血常规', 'items': []},
+    ]);
+    expect(merged['date'], '');
+    expect(merged['date_status'], 'pending');
+    expect(dateCandidateLines(merged), ['第1页：2026-01-12', '第2页：2026-02-12']);
+  });
+
+  test('07 page notes and restore snapshot stay available', () {
+    final diff = diffRecognized(
+      {
+        'items': [
+          {'name': '白细胞', 'value': '4.1', 'page': 1},
+        ],
+        'files': [
+          {'path': 'a.jpg'},
+          {'path': 'b.jpg'},
+        ],
+      },
+      {
+        'items': [
+          {'name': '白细胞', 'value': '4.2', 'page': 1},
+        ],
+      },
+      notes: const ['第 2 页识别超时'],
+    );
+    expect(diff.pageNotes.first, contains('已识别'));
+    expect(diff.pageNotes, contains('第 2 页识别超时'));
+  });
+
+  test('08 deleting a middle row keeps later source fields', () {
+    final kept = [
+      {
+        'name': '白细胞',
+        'value': '4.1',
+        'page': 1,
+        'flag': '↑',
+        'reference': '3-10',
+      },
+      {
+        'name': '血红蛋白',
+        'value': '120',
+        'page': 2,
+        'flag': '',
+        'reference': '115-150',
+      },
+    ];
+    kept.removeAt(0);
+    expect(kept.single['page'], 2);
+    expect(kept.single['reference'], '115-150');
+  });
+
+  test('12 missed course is not counted done', () {
+    final missed = Record('c', 'reminder', {
+      'course': '化疗',
+      'date': '2020-01-01',
+      'outcome': 'missed',
+    }, 1);
+    expect(courseDone(missed), isFalse);
+    expect(courseMissed(missed), isTrue);
+    expect(coursePending(missed), isFalse);
+  });
+
+  test('13 stopped and conflicting medicine texts stay visible', () {
+    expect(medicineTextsConflict('降压药', '降压药已停'), isTrue);
+    final meds = [
+      Record('a', 'med', {'text': '降压药已停', 'status': 'stopped'}, 1),
+      Record('b', 'med', {
+        'text': '降压药',
+        'status': 'active',
+        'source_id': 'r1',
+        'source_text': '降压药 5mg',
+      }, 1),
+    ];
+    expect(confirmedVisitMedicines(meds).map((m) => m.text), ['降压药']);
+    expect(
+      confirmedVisitMedicines(
+        meds,
+        reminders: [
+          Record('r1', 'reminder', {'title': '降压药 10mg'}, 1),
+        ],
+      ),
+      isEmpty,
+    );
+  });
+
+  test('14 note reminders keep an empty clock until the user picks one', () {
+    expect(
+      reminderDate(
+        Record('n', 'reminder', {
+          'date': '2026-12-02',
+          'time': '',
+          'from_note': true,
+        }, 1),
+      ),
+      isNull,
+    );
+  });
+}

@@ -54,7 +54,7 @@ void main() {
       '癌胚抗原|ng/mL',
     ]);
     expect(cards.first.points.map((p) => p.date), ['2026-06-01', '2026-12-01']);
-    expect(cards.first.change, '增加');
+    expect(cards.first.change, '方法或来源待核对');
     expect(cards.every((c) => c.points.every((p) => p.value != '0.1')), isTrue);
 
     final recovered = labCompareCards(
@@ -75,19 +75,26 @@ void main() {
       ],
       {'2026-06-01', '2026-12-08'},
     );
-    expect(recovered.firstWhere((c) => c.unit == 'g/L').change, '增加');
+    expect(recovered.firstWhere((c) => c.unit == 'g/L').change, '方法或来源待核对');
 
     final worse = labChangeLabel(
       {'value': '108', 'low': '115', 'high': '150'},
       {'value': '100', 'low': '115', 'high': '150'},
     );
-    expect(worse, '减少');
+    expect(worse, '方法或来源待核对');
     expect(
       labChangeLabel(
         {'value': '160', 'low': '115', 'high': '150'},
         {'value': '100', 'low': '115', 'high': '150'},
       ),
-      '减少',
+      '方法或来源待核对',
+    );
+    expect(
+      labChangeLabel(
+        {'value': '108', 'low': '115', 'high': '150', 'method': '比色'},
+        {'value': '128', 'low': '115', 'high': '150', 'method': '比色'},
+      ),
+      '',
     );
     expect(labChangeLabel({'value': '阳性'}, {'value': '阴性'}), '两次参考范围不同');
   });

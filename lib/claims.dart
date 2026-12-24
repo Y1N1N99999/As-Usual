@@ -8,6 +8,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart' as share_plus;
 import 'package:cross_file/cross_file.dart';
 import 'domain.dart';
+import 'lab_judge.dart';
 import 'pro.dart';
 import 'store.dart';
 import 'ui_common.dart';
@@ -58,10 +59,16 @@ class _ClaimPageState extends State<ClaimPage> {
   }
 
   List<Record> docsInRange() => widget.store.of('doc').where((d) {
+        if (examDatePending(d.data)) return false;
         final x = '${d.data['date']}';
         return x.compareTo(day(from)) >= 0 && x.compareTo(day(to)) <= 0;
       }).toList()
         ..sort(byDateTime);
+
+  List<Record> undatedDocs() => [
+        for (final d in widget.store.of('doc'))
+          if (examDatePending(d.data)) d,
+      ];
 
   void setRange(DateTime f, DateTime t, String l) => setState(() {
         from = f;
@@ -123,6 +130,7 @@ class _ClaimPageState extends State<ClaimPage> {
   Widget build(BuildContext context) {
     final store = widget.store;
     final docs = docsInRange();
+    final undated = undatedDocs();
     selected ??= <String>{};
     final stay = lastStay();
     final now = dateOnly(DateTime.now());
@@ -134,7 +142,14 @@ class _ClaimPageState extends State<ClaimPage> {
     final history = store.of('claim');
     Future<void> pick(bool isFrom) async {
       final d = await showDatePicker(context: context, initialDate: isFrom ? from : to, firstDate: DateTime(2000), lastDate: now);
-      if (d != null) setRange(isFrom ? d : from, isFrom ? to : d, '');
+      if (d == null) return;
+      final nextFrom = isFrom ? d : from;
+      final nextTo = isFrom ? to : d;
+      if (nextFrom.isAfter(nextTo)) {
+        message(context, '开始日期不能晚于结束日期');
+        return;
+      }
+      setRange(nextFrom, nextTo, '');
     }
 
     return Scaffold(
@@ -159,7 +174,22 @@ class _ClaimPageState extends State<ClaimPage> {
             ]),
           ]),
         ),
+        if (from.isAfter(to))
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Text('开始日期不能晚于结束日期', style: TextStyle(color: rose)),
+          ),
         if (docs.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('这段时间没有报告和票据', textAlign: TextAlign.center, style: TextStyle(color: muted))),
+        if (undated.isNotEmpty) ...[
+          const SectionLabel('日期待补'),
+          Group(children: [
+            for (final d in undated)
+              ListTile(
+                title: Text(reportTitle(d.data)),
+                subtitle: const Text('检查日期待核对，补日期后才能勾选'),
+              ),
+          ]),
+        ],
         for (final g in groups.entries)
           if (docs.any(g.value)) ...[
             SectionLabel(g.key),
@@ -268,9 +298,9 @@ Future<List<File>> buildClaimPdf(RecordStore store, List<Record> docs, String in
       }
     } else if (filesOf(d).isEmpty) {
       final items = itemsOf(d);
-      doc.addPage(pw.Page(
+      doc.addPage(pw.MultiPage(
         pageTheme: pageTheme,
-        build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        build: (_) => [
           pw.Text(title, style: const pw.TextStyle(fontSize: 14)),
           pw.SizedBox(height: 10),
           if ('${d.data['findings'] ?? ''}'.isNotEmpty) pw.Text('${d.data['findings']}'),
@@ -283,7 +313,7 @@ Future<List<File>> buildClaimPdf(RecordStore store, List<Record> docs, String in
             ),
           pw.SizedBox(height: 8),
           pw.Text('（根据报告整理，原件请以医院出具的为准）', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
-        ]),
+        ],
       ));
     }
   }

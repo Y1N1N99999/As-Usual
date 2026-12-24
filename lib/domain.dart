@@ -370,15 +370,6 @@ List<DateTime> scheduleMoments(Record reminder) {
   return at == null ? const [] : [at];
 }
 
-DateTime? _nextMoment(Record reminder, DateTime now) {
-  DateTime? next;
-  for (final moment in scheduleMoments(reminder)) {
-    if (!moment.isAfter(now)) continue;
-    if (next == null || moment.isBefore(next)) next = moment;
-  }
-  return next;
-}
-
 DateTime? _nextOpenMoment(Record reminder, DateTime now) {
   final slots = medSlotsOf(reminder.data['slots']);
   final moments = scheduleMoments(reminder);
@@ -536,7 +527,9 @@ Json schedulePayload(ScheduleInput input, [Json previous = const {}]) {
           'date': input.date,
           'time': slots.isNotEmpty
               ? slots.first.time
-              : normalizeClock(input.time),
+              : (input.time.trim().isEmpty && previous['from_note'] == true
+                    ? ''
+                    : normalizeClock(input.time)),
           'note': note,
           'done': previous['done'] == true,
         }
@@ -606,7 +599,9 @@ List<Json> scheduleCopies(ScheduleInput input, [Json previous = const {}]) {
 }
 
 DateTime? reminderDate(Record r) {
-  final t = '${r.data['time'] ?? ''}'.isEmpty ? '09:00' : '${r.data['time']}';
+  final raw = '${r.data['time'] ?? ''}'.trim();
+  if (raw.isEmpty && r.data['from_note'] == true) return null;
+  final t = raw.isEmpty ? '09:00' : raw;
   return DateTime.tryParse('${r.data['date']}T$t:00');
 }
 
@@ -848,17 +843,25 @@ List<VisitMedicine> visitMedicines({
 }
 
 /// 医生页只展示已经确认在用的药。
-List<VisitMedicine> confirmedVisitMedicines(List<Record> meds) => [
+List<VisitMedicine> confirmedVisitMedicines(
+  List<Record> meds, {
+  List<Record> reminders = const [],
+}) => [
   for (final med in meds)
     if (medConfirmedActive(med) &&
-        '${med.data['text'] ?? ''}'.trim().isNotEmpty)
+        '${med.data['text'] ?? ''}'.trim().isNotEmpty &&
+        !medRegimenChanged(med, reminders))
       VisitMedicine(text: '${med.data['text']}'.trim(), manual: med),
 ];
 
-String _medicineName(VisitMedicine item) {
-  final text = item.text;
-  final cut = text.split('，').first.trim();
-  return cut.isEmpty ? text : cut;
+bool medRegimenChanged(Record med, List<Record> reminders) {
+  final sourceId = '${med.data['source_id'] ?? ''}'.trim();
+  if (sourceId.isEmpty) return false;
+  final source = reminders.where((r) => r.id == sourceId).firstOrNull;
+  if (source == null) return false;
+  final previous = '${med.data['source_text'] ?? med.data['text'] ?? ''}'.trim();
+  final current = '${source.data['title'] ?? ''}'.trim();
+  return previous.isNotEmpty && current.isNotEmpty && previous != current;
 }
 
 /// 「今天」主卡片。优先级见 [todayCardFor]。

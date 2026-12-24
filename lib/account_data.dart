@@ -12,28 +12,43 @@ class ExportBundle {
     required this.expected,
     required this.got,
     required this.failed,
+    this.failedKeys = const [],
+    this.folder = '',
   });
   final List<File> files;
   final int expected;
   final int got;
   final List<String> failed;
+  final List<String> failedKeys;
+  final String folder;
 }
 
 /// 用户点按后导出自己的云端资料，以及这台手机上的日程模板。
-Future<ExportBundle> exportAccountBundle(RecordStore store) async {
+Future<ExportBundle> exportAccountBundle(
+  RecordStore store, {
+  Set<String>? onlyKeys,
+  ExportBundle? previous,
+}) async {
   final raw = await store.client.rpc('export_my_data');
   final data = Map<String, dynamic>.from(raw as Map);
   final templates = <String, List<Map<String, dynamic>>>{};
+  final templateErrors = <String>[];
   for (final member in store.members.where((m) => m.owner == store.uid)) {
-    final items = await store.loadScheduleTemplates(member.id);
-    if (items.isEmpty) continue;
-    templates[member.id] = [for (final item in items) item.toJson()];
+    try {
+      final items = await store.loadScheduleTemplates(member.id);
+      if (items.isEmpty) continue;
+      templates[member.id] = [for (final item in items) item.toJson()];
+    } catch (_) {
+      templateErrors.add('本机日程模板读取失败：${store.displayName(member)}');
+    }
   }
   data['schedule_templates'] = templates;
 
-  final folder = Directory(
-    '${(await getTemporaryDirectory()).path}/as_usual_export_${DateTime.now().millisecondsSinceEpoch}',
-  );
+  final folder = previous != null && previous.folder.isNotEmpty
+      ? Directory(previous.folder)
+      : Directory(
+          '${(await getTemporaryDirectory()).path}/as_usual_export_${DateTime.now().millisecondsSinceEpoch}',
+        );
   await folder.create(recursive: true);
   final files = <File>[
     File('${folder.path}/如常资料.json'),
@@ -48,10 +63,16 @@ Future<ExportBundle> exportAccountBundle(RecordStore store) async {
 
   final listed = data['files'];
   final seen = <String>{};
-  final failed = <String>[];
+  final failed = <String>[...templateErrors];
+  final failedKeys = <String>[];
   var expected = 0;
-  var got = 0;
-  var index = 0;
+  var got = previous?.got ?? 0;
+  var index = previous?.files.length ?? 0;
+  if (previous != null) {
+    files
+      ..clear()
+      ..addAll(previous.files);
+  }
   if (listed is List) {
     for (final item in listed) {
       if (item is! Map) continue;
@@ -65,6 +86,8 @@ Future<ExportBundle> exportAccountBundle(RecordStore store) async {
       final key = '$bucket|$path';
       if (!seen.add(key)) continue;
       expected++;
+      if (onlyKeys != null && !onlyKeys.contains(key)) continue;
+      if (previous != null && !previous.failedKeys.contains(key)) continue;
       index++;
       try {
         final bytes = await store.download(bucket, path);
@@ -76,6 +99,7 @@ Future<ExportBundle> exportAccountBundle(RecordStore store) async {
         got++;
       } catch (_) {
         failed.add('$bucket/${nameSafe(path)}');
+        failedKeys.add(key);
       }
     }
   }
@@ -84,7 +108,15 @@ Future<ExportBundle> exportAccountBundle(RecordStore store) async {
     expected: expected,
     got: got,
     failed: failed,
+    failedKeys: failedKeys,
+    folder: folder.path,
   );
+}
+
+Future<void> cleanupExportFolder(String folder) async {
+  if (folder.trim().isEmpty) return;
+  final dir = Directory(folder);
+  if (await dir.exists()) await dir.delete(recursive: true);
 }
 
 String nameSafe(String path) =>

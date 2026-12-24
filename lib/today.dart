@@ -844,9 +844,8 @@ class _TealHeroButton extends StatelessWidget {
 }
 
 class _PinePanel extends StatelessWidget {
-  const _PinePanel({required this.child, this.onTap});
+  const _PinePanel({required this.child});
   final Widget child;
-  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -881,7 +880,6 @@ class _PinePanel extends StatelessWidget {
               ),
             ),
             child: InkWell(
-              onTap: onTap,
               child: Stack(
                 children: [
                   const Positioned(
@@ -1072,10 +1070,15 @@ void openSettings(
             title: const Text('删除全部报告原件', style: TextStyle(fontSize: 17)),
             subtitle: const Text('照片和 PDF 会从云端删除，识别出的文字和数字保留'),
             onTap: () async {
+              final stats = store.ownedOriginalStats();
+              final names = [
+                for (final m in store.members.where((m) => m.owner == store.uid))
+                  store.displayName(m),
+              ].join('、');
               if (!await confirm(
                 c,
                 '删除全部报告原件？',
-                '照片和 PDF 会从云端删除，不能恢复。识别出的文字和数字会保留。',
+                '将处理自管档案：$names。共 ${stats.files} 件原件。照片和 PDF 会从云端删除，不能恢复。识别出的文字和数字会保留。受邀档案不会改动。',
                 ok: '删除',
               ))
                 return;
@@ -1107,20 +1110,40 @@ void openSettings(
                 return;
               }
               try {
-                final bundle = await exportAccountBundle(store);
+                var bundle = await exportAccountBundle(store);
                 if (!c.mounted) return;
-                if (bundle.failed.isNotEmpty) {
+                while (bundle.failed.isNotEmpty) {
+                  final retry = await confirm(
+                    c,
+                    '已备好 ${bundle.got}/${bundle.expected} 件，${bundle.failed.length} 件未完成',
+                    '${bundle.failed.join('\n')}\n可先补取失败项，或仅分享已备好的文件。',
+                    ok: '补取失败项',
+                  );
+                  if (retry) {
+                    bundle = await exportAccountBundle(
+                      store,
+                      onlyKeys: bundle.failedKeys.toSet(),
+                      previous: bundle,
+                    );
+                    if (!c.mounted) return;
+                    continue;
+                  }
                   final sharePartial = await confirm(
                     c,
-                    '已备好 ${bundle.got}/${bundle.expected} 件，${bundle.failed.length} 件下载失败',
-                    bundle.failed.join('\n'),
+                    '仅分享已备好的 ${bundle.got} 件？',
+                    '这不是完整备份。',
                     ok: '仅分享已备好的文件',
                   );
-                  if (!sharePartial) return;
+                  if (!sharePartial) {
+                    await cleanupExportFolder(bundle.folder);
+                    return;
+                  }
+                  break;
                 }
                 await share_plus.Share.shareXFiles([
                   for (final file in bundle.files) XFile(file.path),
                 ]);
+                await cleanupExportFolder(bundle.folder);
               } catch (e) {
                 if (c.mounted) message(c, humanError(e));
               }
