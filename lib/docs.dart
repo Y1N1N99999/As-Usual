@@ -493,7 +493,13 @@ Future<void> openShoot(
     return;
   }
   if (fresh.length > 1) {
-    await _saveRecognizedBatch(context, store, fresh, duplicates.length);
+    await _saveRecognizedBatch(
+      context,
+      store,
+      fresh,
+      duplicates.length,
+      memberId: target,
+    );
     return;
   }
   final ready = fresh.first;
@@ -504,12 +510,12 @@ Future<void> openShoot(
   }
   final files = ready.files;
   final recognized = ready.recognized;
-  final data = <String, dynamic>{
-    ...ready.draft,
+    final data = <String, dynamic>{
+      ...ready.draft,
     'files': files,
     'source_hash': ready.hash,
     'in_pack': false,
-    'reviewed': true,
+    'reviewed': recognized,
   };
   stampExamDate(data);
   normalizeRecognizedReport(data);
@@ -523,6 +529,9 @@ Future<void> openShoot(
       recognized: recognized,
       warning: ready.warning,
       offer: offer,
+      memberName: store.displayName(
+        store.memberById(target) ?? store.current,
+      ),
     ),
   );
   // 点了「对，保存」之后，即使页面刚好被关掉，也要把报告留下。放弃或去修改时，页面没了就清掉临时原件。
@@ -545,6 +554,10 @@ Future<void> openShoot(
   Json? savedData;
   try {
     if (choice == 'save' || choice == 'save_compare') {
+      if (store.client.auth.currentUser == null ||
+          !store.canEdit(saveMemberId)) {
+        throw StateError('登录或权限已变化，请重新确认后再保存');
+      }
       await store.save('doc', data, id: recordId, memberId: saveMemberId);
       saved = true;
       savedDirectly = choice == 'save';
@@ -665,9 +678,15 @@ Future<void> _saveRecognizedBatch(
   BuildContext context,
   RecordStore store,
   List<CaptureReady> items,
-  int duplicates,
-) async {
-  final choice = await showSheet<String>(context, _BatchConfirm(items: items));
+  int duplicates, {
+  required String memberId,
+}) async {
+  final member = store.memberById(memberId);
+  final memberName = member == null ? '当前家人' : store.displayName(member);
+  final choice = await showSheet<String>(
+    context,
+    _BatchConfirm(items: items, memberName: memberName),
+  );
   final paths = [
     for (final item in items)
       for (final file in item.files) '${file['path']}',
@@ -676,12 +695,12 @@ Future<void> _saveRecognizedBatch(
     await _cleanupUploadedFiles(store, paths);
     return;
   }
-  var saved = 0;
-  final memberId = store.current.id;
-  if (!store.canEdit(memberId)) {
-    message(context, '你只能看，不能改');
+  if (store.client.auth.currentUser == null || !store.canEdit(memberId)) {
+    message(context, '登录或权限已变化，请重新确认后再保存');
     return;
   }
+  var saved = 0;
+  final failed = <CaptureReady>[];
   for (final item in items) {
     final recordId = const Uuid().v4();
     final data = <String, dynamic>{
@@ -689,7 +708,7 @@ Future<void> _saveRecognizedBatch(
       'files': item.files,
       'source_hash': item.hash,
       'in_pack': false,
-      'reviewed': true,
+      'reviewed': item.recognized,
     };
     stampExamDate(data);
     normalizeRecognizedReport(data);
@@ -701,25 +720,79 @@ Future<void> _saveRecognizedBatch(
         recordId: recordId,
         paths: item.files.map((file) => '${file['path']}').toList(),
       );
+      failed.add(item);
       if (context.mounted)
         message(context, humanError(RecordSaveOutcomeUnknown(recordId)));
     } catch (e) {
-      await _cleanupUploadedFiles(
-        store,
-        item.files.map((file) => '${file['path']}').toList(),
-        recordId: recordId,
-      );
+      failed.add(item);
       if (context.mounted) message(context, humanError(e));
     }
   }
   if (!context.mounted) return;
   final extra = duplicates > 0 ? '有 $duplicates 份以前存过，没有重复保存。' : '';
-  message(context, saved == 0 ? '这次没有存下来。$extra' : '存好了 $saved 份。$extra');
+  if (failed.isEmpty) {
+    message(
+      context,
+      saved == 0 ? '这次没有存下来。$extra' : '已存入$memberName的报告 $saved 份。$extra',
+    );
+    return;
+  }
+  final retryId = await showSheet<String>(
+    context,
+    SheetFrame(
+      title: '完整 $saved 份、失败 ${failed.length} 份',
+      children: [
+        Text(
+          '只补失败的报告，不会重复上传已经存好的报告。$extra',
+          style: const TextStyle(height: 1.45),
+        ),
+        for (var i = 0; i < failed.length; i++)
+          ListTile(
+            title: Text(reportTitle(failed[i].draft)),
+            subtitle: const Text('只补这一份'),
+            onTap: () => Navigator.pop(context, 'one:$i'),
+          ),
+        if (failed.length > 1)
+          BigButton(
+            '补全部失败的',
+            onPressed: () => Navigator.pop(context, 'all'),
+          ),
+        TextButton(
+          onPressed: lightPress(() => Navigator.pop(context)),
+          child: const Text('先不补了', style: TextStyle(color: muted)),
+        ),
+      ],
+    ),
+  );
+  if (!context.mounted) return;
+  if (retryId == 'all') {
+    await _saveRecognizedBatch(
+      context,
+      store,
+      failed,
+      0,
+      memberId: memberId,
+    );
+    return;
+  }
+  if (retryId != null && retryId.startsWith('one:')) {
+    final index = int.tryParse(retryId.substring(4));
+    if (index != null && index >= 0 && index < failed.length) {
+      await _saveRecognizedBatch(
+        context,
+        store,
+        [failed[index]],
+        0,
+        memberId: memberId,
+      );
+    }
+  }
 }
 
 class _BatchConfirm extends StatelessWidget {
-  const _BatchConfirm({required this.items});
+  const _BatchConfirm({required this.items, required this.memberName});
   final List<CaptureReady> items;
+  final String memberName;
 
   @override
   Widget build(BuildContext context) {
@@ -739,9 +812,16 @@ class _BatchConfirm extends StatelessWidget {
         ? '认出来 $recognized 份'
         : '认出来 $recognized 份，其余留下原件';
     return SheetFrame(
-      title: title,
+      title: '$memberName的报告',
       children: [
+        Text(title, style: const TextStyle(color: muted, height: 1.4)),
+        const SizedBox(height: 8),
         for (final item in items) ...[
+          if (dateCandidateLines(item.draft).isNotEmpty)
+            Text(
+              '检查日期待核对：${dateCandidateLines(item.draft).join('；')}',
+              style: const TextStyle(color: amber, height: 1.4),
+            ),
           if (item.draft['support'] == 'unsupported')
             UnsupportedReportNotice(data: item.draft)
           else ...[
@@ -775,7 +855,7 @@ class _BatchConfirm extends StatelessWidget {
           const SizedBox(height: 14),
         ],
         BigButton(
-          recognized == 0 ? '留下原件' : '对，都保存',
+          recognized == 0 ? '留下原件，存入$memberName的报告' : '存入$memberName的报告',
           onPressed: () => Navigator.pop(context, 'save'),
         ),
         TextButton(
@@ -792,12 +872,14 @@ class _ShootConfirm extends StatelessWidget {
     required this.data,
     required this.previews,
     required this.recognized,
+    required this.memberName,
     this.warning,
     this.offer,
   });
   final Json data;
   final List<Uint8List> previews;
   final bool recognized;
+  final String memberName;
   final String? warning;
   final String? offer;
 
@@ -816,8 +898,20 @@ class _ShootConfirm extends StatelessWidget {
     final imaging = data['category'] == '影像' ? imagingBlurb(data) : '';
     final compareLabel = offer == 'imaging_new' ? '保存并查看这次记下的内容' : '保存并看对比';
     return SheetFrame(
-      title: recognized ? '认出来了' : '还未保存，未能识别内容',
+      title: recognized ? '$memberName的报告' : '还未保存，未能识别内容',
       children: [
+        Text(
+          '将存入$memberName的报告',
+          style: const TextStyle(color: muted, height: 1.4),
+        ),
+        if (dateCandidateLines(data).isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              '检查日期待核对：${dateCandidateLines(data).join('；')}',
+              style: const TextStyle(color: amber, height: 1.4),
+            ),
+          ),
         if (previews.isNotEmpty)
           SizedBox(
             height: 260,
@@ -913,7 +1007,7 @@ class _ShootConfirm extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: BigButton(
-                  offer == null ? '对，保存' : '只保存',
+                  '存入$memberName的报告',
                   tone: offer == null ? BigTone.primary : BigTone.outline,
                   onPressed: () => Navigator.pop(context, 'save'),
                 ),
@@ -922,7 +1016,7 @@ class _ShootConfirm extends StatelessWidget {
           ),
         ] else
           BigButton(
-            '只存原件',
+            '只存原件，存入$memberName的报告',
             onPressed: () => Navigator.pop(context, 'save'),
           ),
           BigButton(
@@ -1019,7 +1113,7 @@ class _DocEditorState extends State<DocEditor> {
   late final terms = TextEditingController(
     text: initialTermsText(widget.initial),
   );
-  final rows = <Map<String, TextEditingController>>[];
+  final rows = <_EditorRow>[];
   bool busy = false;
 
   @override
@@ -1030,14 +1124,17 @@ class _DocEditorState extends State<DocEditor> {
     }
   }
 
-  Map<String, TextEditingController> _row(Map<String, dynamic> m) => {
-    for (final k in fieldKeys)
-      k: TextEditingController(text: m[k] == null ? '' : '${m[k]}'),
-  };
+  _EditorRow _row(Map<String, dynamic> m) => _EditorRow(
+    original: Map<String, dynamic>.from(m),
+    fields: {
+      for (final k in fieldKeys)
+        k: TextEditingController(text: m[k] == null ? '' : '${m[k]}'),
+    },
+  );
 
-  void _disposeLater(Map<String, TextEditingController> row) =>
+  void _disposeLater(_EditorRow row) =>
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        for (final c in row.values) {
+        for (final c in row.fields.values) {
           c.dispose();
         }
       });
@@ -1060,33 +1157,17 @@ class _DocEditorState extends State<DocEditor> {
       c.dispose();
     }
     for (final r in rows) {
-      for (final c in r.values) {
+      for (final c in r.fields.values) {
         c.dispose();
       }
     }
     super.dispose();
   }
 
-  Map<String, String>? _lastRange(String name, String unit) {
-    final key = metricKey({'name': name, 'unit': unit});
-    for (final r in widget.store.of('doc')) {
-      for (final m in itemsOf(r)) {
-        final lo = '${m['low'] ?? ''}'.trim(), hi = '${m['high'] ?? ''}'.trim();
-        if (metricKey(m) == key && (lo.isNotEmpty || hi.isNotEmpty))
-          return {
-            'low': lo,
-            'high': hi,
-            'reference': '${m['reference'] ?? ''}'.trim(),
-          };
-      }
-    }
-    return null;
-  }
-
   Future<void> addCommon() async {
     final existing = <String>{
       for (final r in rows)
-        if (canonicalId(r['name']!.text) case final id?) id,
+        if (canonicalId(r.fields['name']!.text) case final id?) id,
     };
     final chosen = await showSheet<Set<String>>(
       context,
@@ -1131,20 +1212,24 @@ class _DocEditorState extends State<DocEditor> {
       message(context, '请核对检查日期');
       return;
     }
-    final originalItems = [
-      for (final m in (widget.initial['items'] as List? ?? const []))
-        if (m is Map) Map<String, dynamic>.from(m),
-    ];
+    final memberId = widget.memberId ?? widget.old?.memberId ?? widget.store.current.id;
+    if (widget.store.client.auth.currentUser == null ||
+        !widget.store.canEdit(memberId)) {
+      message(context, '登录或权限已变化，请重新确认后再保存');
+      return;
+    }
     final items = <Json>[];
-    var rowIndex = 0;
     for (final r in rows) {
-      if (!r.values.any((c) => c.text.trim().isNotEmpty)) continue;
-      final edited = {for (final e in r.entries) e.key: e.value.text.trim()};
-      final base = rowIndex < originalItems.length
-          ? Map<String, dynamic>.from(originalItems[rowIndex])
-          : <String, dynamic>{};
-      rowIndex++;
+      if (!r.fields.values.any((c) => c.text.trim().isNotEmpty)) continue;
+      final edited = {
+        for (final e in r.fields.entries) e.key: e.value.text.trim(),
+      };
+      final base = Map<String, dynamic>.from(r.original);
       final merged = {...base, ...edited};
+      final changed = fieldKeys.any(
+        (k) => '${base[k] ?? ''}'.trim() != '${edited[k] ?? ''}'.trim(),
+      );
+      if (changed) merged['manual'] = true;
       if ('${base['low'] ?? ''}' != '${merged['low'] ?? ''}' ||
           '${base['high'] ?? ''}' != '${merged['high'] ?? ''}') {
         merged['range_confirmed'] = true;
@@ -1185,7 +1270,9 @@ class _DocEditorState extends State<DocEditor> {
       'size1': size1.text.trim(),
       'size2': size2.text.trim(),
       'birads': birads.text.trim(),
-      'reviewed': true,
+      'reviewed': items.isNotEmpty ||
+          findings.text.trim().isNotEmpty ||
+          widget.initial['reviewed'] == true,
     };
     if (category == '影像') {
       data.addAll({
@@ -1265,13 +1352,27 @@ class _DocEditorState extends State<DocEditor> {
           ],
         ),
         const SizedBox(height: 14),
+        if (dateCandidateLines(widget.initial).isNotEmpty) ...[
+          const Text('两页识别出不同检查日，请选择：'),
+          for (final item in (widget.initial['date_candidates'] as List? ?? const []))
+            if (item is Map)
+              ListTile(
+                title: Text('第${item['page'] ?? '?'}页：${item['date']}'),
+                trailing: date == '${item['date']}'
+                    ? const Icon(Icons.check)
+                    : null,
+                onTap: () => setState(() => date = '${item['date']}'),
+              ),
+        ],
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
             minimumSize: const Size.fromHeight(54),
           ),
           icon: const Icon(Icons.calendar_month),
           label: Text(
-            '检查日期：${weekdayLabel(date)}',
+            date.trim().isEmpty
+                ? '检查日期：待核对'
+                : '检查日期：${weekdayLabel(date)}',
             style: const TextStyle(fontSize: 16),
           ),
           onPressed: lightPress(() async {
@@ -1353,7 +1454,7 @@ class _DocEditorState extends State<DocEditor> {
 
   Widget _rowCard(int i) {
     final r = rows[i];
-    final id = canonicalId(r['name']!.text);
+    final id = canonicalId(r.fields['name']!.text);
     final def = id == null ? null : metricById(id);
     return Card(
       key: ObjectKey(r),
@@ -1369,7 +1470,7 @@ class _DocEditorState extends State<DocEditor> {
               children: [
                 Expanded(
                   child: TextField(
-                    controller: r['name'],
+                    controller: r.fields['name'],
                     decoration: const InputDecoration(
                       labelText: '项目名称',
                       isDense: true,
@@ -1399,16 +1500,16 @@ class _DocEditorState extends State<DocEditor> {
                 children: [
                   Row(
                     children: [
-                      Expanded(flex: 3, child: _f(r['value']!, '结果')),
+                      Expanded(flex: 3, child: _f(r.fields['value']!, '结果')),
                       const SizedBox(width: 10),
-                      Expanded(flex: 2, child: _f(r['unit']!, '单位')),
+                      Expanded(flex: 2, child: _f(r.fields['unit']!, '单位')),
                     ],
                   ),
                   Row(
                     children: [
-                      Expanded(child: _f(r['low']!, '参考下限', number: true)),
+                      Expanded(child: _f(r.fields['low']!, '参考下限', number: true)),
                       const SizedBox(width: 10),
-                      Expanded(child: _f(r['high']!, '参考上限', number: true)),
+                      Expanded(child: _f(r.fields['high']!, '参考上限', number: true)),
                     ],
                   ),
                 ],
@@ -1419,6 +1520,12 @@ class _DocEditorState extends State<DocEditor> {
       ),
     );
   }
+}
+
+class _EditorRow {
+  _EditorRow({required this.fields, required this.original});
+  final Map<String, TextEditingController> fields;
+  final Map<String, dynamic> original;
 }
 
 class MetricPicker extends StatefulWidget {
@@ -1626,7 +1733,10 @@ class _ReportItemTile extends StatelessWidget {
     final name = '${item['name']}';
     final unit = '${item['unit'] ?? ''}'.trim();
     final range = rangeText(item);
+    final originalRange = '${item['reference_original'] ?? ''}'.trim();
     final value = '${item['value'] ?? ''}'.trim();
+    final pending = itemNeedsReview(item);
+    final pendingNote = pending ? judgeItem(item).note : '';
     final row = Container(
       decoration: BoxDecoration(
         border: showDivider
@@ -1684,7 +1794,9 @@ class _ReportItemTile extends StatelessWidget {
                 ),
                 if (range.isNotEmpty)
                   Text(
-                    '参考 $range',
+                    item['range_confirmed'] == true && originalRange.isNotEmpty
+                        ? '已核对 $range'
+                        : '参考 $range',
                     style: const TextStyle(
                       color: paperMuted,
                       fontSize: 13,
@@ -1692,6 +1804,28 @@ class _ReportItemTile extends StatelessWidget {
                     ),
                   ),
               ],
+            ),
+          ],
+          if (item['range_confirmed'] == true && originalRange.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(
+              '原单 $originalRange',
+              style: const TextStyle(
+                color: paperMuted,
+                fontSize: 13,
+                height: 1.35,
+              ),
+            ),
+          ],
+          if (pending) ...[
+            const SizedBox(height: 3),
+            Text(
+              pendingNote.isEmpty ? '待核对' : '待核对 · $pendingNote',
+              style: const TextStyle(
+                color: paperMuted,
+                fontSize: 13,
+                height: 1.35,
+              ),
             ),
           ],
         ],
@@ -1807,6 +1941,15 @@ class DocPage extends StatelessWidget {
                   style: const TextStyle(color: v6Sub, fontSize: 13),
                 ),
               ],
+              if (dateCandidateLines(d.data).isNotEmpty) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  '两页识别出不同检查日，请选择后再比较。',
+                  style: TextStyle(color: v6Sub, height: 1.4),
+                ),
+                for (final line in dateCandidateLines(d.data))
+                  Text(line, style: const TextStyle(color: paperInk, height: 1.4)),
+              ],
               if (recognizedDetailLines(d.data).isNotEmpty) ...[
                 const SizedBox(height: 16),
                 for (final line in recognizedDetailLines(d.data))
@@ -1891,6 +2034,7 @@ class DocPage extends StatelessWidget {
                         store: store,
                         metricKey: metricKey(m),
                         title: metricName(m),
+                        anchorDocId: d.id,
                       ),
                     ),
                   ),
@@ -1901,15 +2045,40 @@ class DocPage extends StatelessWidget {
               else ...[
                 const SizedBox(height: 8),
                 InkWell(
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => ComparePage(
-                        store: store,
-                        initialSegment: d.data['category'] == '影像' ? 2 : 0,
-                        anchorDocId: d.id,
+                  onTap: () async {
+                    final sameDay = sameDayPreviousChoices(d, docs);
+                    String? previousId;
+                    if (sameDay.length > 1) {
+                      previousId = await showSheet<String>(
+                        context,
+                        SheetFrame(
+                          title: '同日有多份可比报告，请选择上次',
+                          children: [
+                            for (final other in sameDay)
+                              ListTile(
+                                title: Text(reportTitle(other.data)),
+                                subtitle: Text(
+                                  '${reportDateLabel(other.data['date'])}${reportHospital(other.data).isEmpty ? '' : ' · ${reportHospital(other.data)}'}',
+                                ),
+                                onTap: () => Navigator.pop(context, other.id),
+                              ),
+                          ],
+                        ),
+                      );
+                      if (previousId == null || !context.mounted) return;
+                    }
+                    if (!context.mounted) return;
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ComparePage(
+                          store: store,
+                          initialSegment: d.data['category'] == '影像' ? 2 : 0,
+                          anchorDocId: d.id,
+                          previousDocId: previousId,
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 56),
                     decoration: const BoxDecoration(
@@ -2001,6 +2170,22 @@ class DocPage extends StatelessWidget {
                 TextButton(
                   onPressed: lightPress(() => rerecognizeDoc(context, store, d)),
                   child: const Text('重新识别', style: TextStyle(color: pine)),
+                ),
+              if (store.canEdit(d.memberId) && d.data['previous_snapshot'] is Map)
+                TextButton(
+                  onPressed: lightPress(() async {
+                    final latest = store.byId(d.id) ?? d;
+                    final snap = Map<String, dynamic>.from(
+                      latest.data['previous_snapshot'] as Map,
+                    );
+                    try {
+                      await store.save('doc', snap, old: latest);
+                      if (context.mounted) message(context, '已恢复上一版');
+                    } catch (e) {
+                      if (context.mounted) message(context, humanError(e));
+                    }
+                  }),
+                  child: const Text('恢复上一版', style: TextStyle(color: pine)),
                 ),
               if (store.canEdit(d.memberId))
                 TextButton(
@@ -2227,7 +2412,12 @@ Future<void> rerecognizeDoc(
     if (!context.mounted) return;
     final incoming = Map<String, dynamic>.from(result.draft);
     normalizeRecognizedReport(incoming);
-    final diff = diffRecognized(snapshot, incoming);
+    final diff = diffRecognized(
+      snapshot,
+      incoming,
+      notes: result.notes,
+      pageStatuses: result.pageStatuses,
+    );
     final picked = await showSheet<Set<String>>(
       context,
       _RecognizePickSheet(diff: diff, notes: result.notes),
@@ -2270,7 +2460,12 @@ class _RecognizePickSheetState extends State<_RecognizePickSheet> {
     return SheetFrame(
       title: widget.notes.isEmpty ? '重新识别结果' : '已识别部分页，其余保留原记录',
       children: [
-        if (widget.notes.isNotEmpty)
+        if (widget.diff.pageNotes.isNotEmpty)
+          Text(
+            widget.diff.pageNotes.join('\n'),
+            style: const TextStyle(height: 1.5),
+          )
+        else if (widget.notes.isNotEmpty)
           Text(widget.notes.join('\n'), style: const TextStyle(height: 1.5)),
         const Text('默认保留原记录。只勾选要采用的新识别。'),
         for (final item in widget.diff.added)
@@ -2523,10 +2718,12 @@ class TrendPage extends StatelessWidget {
     required this.store,
     required this.metricKey,
     required this.title,
+    this.anchorDocId,
   });
   final RecordStore store;
   final String metricKey;
   final String title;
+  final String? anchorDocId;
 
   @override
   Widget build(BuildContext context) {
@@ -2535,16 +2732,54 @@ class TrendPage extends StatelessWidget {
       body: ListenableBuilder(
         listenable: store,
         builder: (context, _) {
-          final entries = metricEntries(store.of('doc'), metricKey);
-          final pts = trendPoints(entries);
-          final ref = entries
-              .where(
-                (e) =>
-                    numeric(e.value['low']) != null ||
-                    numeric(e.value['high']) != null,
-              )
-              .lastOrNull
-              ?.value;
+          final allDocs = store.of('doc');
+          Record? anchor;
+          if (anchorDocId != null && anchorDocId!.isNotEmpty) {
+            anchor = store.byId(anchorDocId!);
+            if (anchor == null) {
+              return const Center(
+                child: Text(
+                  '这份报告已删除或无法查看',
+                  style: TextStyle(color: muted),
+                ),
+              );
+            }
+          }
+          final scoped = [
+            for (final d in allDocs)
+              if (!examDatePending(d.data) &&
+                  (anchor == null ||
+                      (d.memberId == anchor.memberId &&
+                          '${d.data['date']}'.compareTo(
+                                '${anchor.data['date']}',
+                              ) <=
+                              0)))
+                d,
+          ];
+          final entries = metricEntries(scoped, metricKey);
+          var comparableSeries = true;
+          for (var i = 1; i < entries.length; i++) {
+            if (!labsComparable(
+              entries[i - 1].value,
+              entries[i].value,
+              docA: entries[i - 1].key.data,
+              docB: entries[i].key.data,
+            )) {
+              comparableSeries = false;
+              break;
+            }
+          }
+          final pts = comparableSeries ? trendPoints(entries) : const <TrendPoint>[];
+          final ref = comparableSeries
+              ? entries
+                    .where(
+                      (e) =>
+                          numeric(e.value['low']) != null ||
+                          numeric(e.value['high']) != null,
+                    )
+                    .lastOrNull
+                    ?.value
+              : null;
           final lo = ref == null ? null : numeric(ref['low']),
               hi = ref == null ? null : numeric(ref['high']);
           return ListView(
@@ -2556,7 +2791,15 @@ class TrendPage extends StatelessWidget {
                   style: const TextStyle(color: muted),
                 ),
               const SizedBox(height: 10),
-              if (pts.isEmpty)
+              if (!comparableSeries && entries.isNotEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    '两次参考范围不同，或方法、来源待核对。下面只列出各次记下的数字。',
+                    style: TextStyle(color: muted, height: 1.45),
+                  ),
+                )
+              else if (pts.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(24),
                   child: Text('没有数字结果，画不出变化。', style: TextStyle(color: muted)),
@@ -2595,9 +2838,11 @@ class TrendPage extends StatelessWidget {
                         width: double.infinity,
                         child: CustomPaint(painter: TrendPainter(pts, lo, hi)),
                       ),
-                      const Text(
-                        '浅色带是参考范围，按实际日期排开。',
-                        style: TextStyle(color: muted, fontSize: 13),
+                      Text(
+                        lo != null || hi != null
+                            ? '浅色带是这两次相同的参考范围，按实际日期排开。'
+                            : '按实际日期排开。',
+                        style: const TextStyle(color: muted, fontSize: 13),
                       ),
                     ],
                   ),
@@ -2757,10 +3002,12 @@ class ComparePage extends StatefulWidget {
     required this.store,
     this.initialSegment = 0,
     this.anchorDocId,
+    this.previousDocId,
   });
   final RecordStore store;
   final int initialSegment;
   final String? anchorDocId;
+  final String? previousDocId;
 
   @override
   State<ComparePage> createState() => _ComparePageState();
@@ -2775,6 +3022,25 @@ class _ComparePageState extends State<ComparePage> {
       listenable: widget.store,
       builder: (context, _) {
         final docs = widget.store.of('doc');
+        if (widget.anchorDocId != null &&
+            widget.anchorDocId!.isNotEmpty &&
+            widget.store.byId(widget.anchorDocId!) == null) {
+          return Scaffold(
+            backgroundColor: v6Paper,
+            appBar: AppBar(
+              backgroundColor: v6Paper,
+              foregroundColor: v6Ink,
+              elevation: 0,
+              title: const Text('和上次比'),
+            ),
+            body: const Center(
+              child: Text(
+                '这份报告已删除或无法查看',
+                style: TextStyle(color: muted),
+              ),
+            ),
+          );
+        }
         final labs = docs
             .where((d) => labCategories.contains(d.data['category']))
             .toList();
@@ -2787,13 +3053,25 @@ class _ComparePageState extends State<ComparePage> {
           dates,
           onlyAbnormal: false,
           anchorDocId: widget.anchorDocId,
+          previousDocId: widget.previousDocId,
         );
         final imagingDocs = docs
             .where((d) => d.data['category'] == '影像')
             .toList();
         final imaging = <ImagingCard>[];
         final seen = <String>{};
+        final imagingAnchor = widget.anchorDocId == null
+            ? null
+            : widget.store.byId(widget.anchorDocId!);
         for (final doc in imagingDocs) {
+          if (imagingAnchor != null &&
+              (doc.memberId != imagingAnchor.memberId ||
+                  '${doc.data['date']}'.compareTo(
+                        '${imagingAnchor.data['date']}',
+                      ) >
+                      0)) {
+            continue;
+          }
           final study = imagingStudyOf(doc);
           if (study == null) continue;
           final key =

@@ -133,6 +133,7 @@ VisitPrep buildVisitPrep({
   required List<Record> meds,
   String? today,
   bool duringVisit = false,
+  String? lockedEventId,
 }) {
   final dayText = today ?? newDay();
   final materials = <PrepMaterial>[];
@@ -140,7 +141,9 @@ VisitPrep buildVisitPrep({
   var n = 0;
   String nid() => 'm${++n}';
 
-  final next = nextVisit(reminders);
+  final next = lockedEventId == null
+      ? nextVisit(reminders)
+      : reminders.where((r) => r.id == lockedEventId).firstOrNull;
   final soon = visitIsSoon(next, dayText);
   if (next != null) {
     final id = nid();

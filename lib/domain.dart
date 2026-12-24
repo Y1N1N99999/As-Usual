@@ -370,15 +370,6 @@ List<DateTime> scheduleMoments(Record reminder) {
   return at == null ? const [] : [at];
 }
 
-DateTime? _nextMoment(Record reminder, DateTime now) {
-  DateTime? next;
-  for (final moment in scheduleMoments(reminder)) {
-    if (!moment.isAfter(now)) continue;
-    if (next == null || moment.isBefore(next)) next = moment;
-  }
-  return next;
-}
-
 DateTime? _nextOpenMoment(Record reminder, DateTime now) {
   final slots = medSlotsOf(reminder.data['slots']);
   final moments = scheduleMoments(reminder);
@@ -536,7 +527,9 @@ Json schedulePayload(ScheduleInput input, [Json previous = const {}]) {
           'date': input.date,
           'time': slots.isNotEmpty
               ? slots.first.time
-              : normalizeClock(input.time),
+              : (input.time.trim().isEmpty && previous['from_note'] == true
+                    ? ''
+                    : normalizeClock(input.time)),
           'note': note,
           'done': previous['done'] == true,
         }
@@ -606,7 +599,9 @@ List<Json> scheduleCopies(ScheduleInput input, [Json previous = const {}]) {
 }
 
 DateTime? reminderDate(Record r) {
-  final t = '${r.data['time'] ?? ''}'.isEmpty ? '09:00' : '${r.data['time']}';
+  final raw = '${r.data['time'] ?? ''}'.trim();
+  if (raw.isEmpty && r.data['from_note'] == true) return null;
+  final t = raw.isEmpty ? '09:00' : raw;
   return DateTime.tryParse('${r.data['date']}T$t:00');
 }
 
@@ -754,11 +749,18 @@ bool _activeMedSchedule(Record reminder) {
 bool medConfirmedActive(Record med) =>
     med.kind == 'med' && med.data['status'] == 'active';
 
+bool medStopped(Record med) =>
+    med.kind == 'med' && med.data['status'] == 'stopped';
+
+bool medNotStarted(Record med) =>
+    med.kind == 'med' && med.data['status'] == 'not_started';
+
 bool medNeedsReview(Record med) =>
     med.kind == 'med' &&
     '${med.data['text'] ?? ''}'.trim().isNotEmpty &&
     med.data['status'] != 'active' &&
-    med.data['status'] != 'stopped';
+    med.data['status'] != 'stopped' &&
+    med.data['status'] != 'not_started';
 
 /// 还在用的用药日程，按药名收成就诊页的一行。
 /// 同一天多个时间点的片数相加；重复的每一天不累加。各天不一致时不编一个每天片数。
@@ -842,23 +844,132 @@ List<VisitMedicine> visitMedicines({
   return [
     ...scheduled,
     for (final med in meds)
-      if ('${med.data['text'] ?? ''}'.trim().isNotEmpty)
+      if (medNeedsReview(med) ||
+          (medConfirmedActive(med) && '${med.data['text'] ?? ''}'.trim().isNotEmpty))
         VisitMedicine(text: '${med.data['text']}'.trim(), manual: med),
   ];
 }
 
-/// 医生页只展示已经确认在用的药。
-List<VisitMedicine> confirmedVisitMedicines(List<Record> meds) => [
+String medicineNameOf(String text) {
+  final cut = text.split('，').first.trim();
+  return cut.isEmpty ? text.trim() : cut;
+}
+
+String medSourceName(Record med) {
+  final named = '${med.data['source_name'] ?? ''}'.trim();
+  if (named.isNotEmpty) return named;
+  return medicineNameOf('${med.data['text'] ?? ''}');
+}
+
+Record? medLinkedToSource(
+  String sourceId,
+  List<Record> meds, {
+  required String medicineName,
+}) {
+  final id = sourceId.trim();
+  final name = medicineName.trim();
+  if (id.isEmpty || name.isEmpty) return null;
+  return meds
+      .where(
+        (m) =>
+            m.kind == 'med' &&
+            '${m.data['source_id'] ?? ''}' == id &&
+            medSourceName(m) == name,
+      )
+      .firstOrNull;
+}
+
+/// 日程里的某一种药如果已经核对过，就跟那条 med 记录的状态走。方案变了则回到待核对。
+String linkedScheduleMedStatus(
+  Record reminder,
+  List<Record> meds,
+  List<Record> reminders, {
+  required String medicineText,
+}) {
+  final linked = medLinkedToSource(
+    reminder.id,
+    meds,
+    medicineName: medicineNameOf(medicineText),
+  );
+  if (linked == null) return 'pending';
+  if (medRegimenChanged(linked, reminders)) return 'pending';
+  final status = '${linked.data['status'] ?? ''}';
+  if (status == 'active' || status == 'stopped' || status == 'not_started') {
+    return status;
+  }
+  return 'pending';
+}
+
+List<VisitMedicine> pendingScheduleMedicines({
+  required List<Record> reminders,
+  required List<Record> meds,
+}) => [
+  for (final medicine in scheduledVisitMedicines(reminders))
+    if (medicine.reminder != null &&
+        linkedScheduleMedStatus(
+              medicine.reminder!,
+              meds,
+              reminders,
+              medicineText: medicine.text,
+            ) ==
+            'pending')
+      VisitMedicine(
+        text: medicine.text,
+        reminder: medicine.reminder,
+        manual: medLinkedToSource(
+          medicine.reminder!.id,
+          meds,
+          medicineName: medicineNameOf(medicine.text),
+        ),
+      ),
+];
+
+List<VisitMedicine> stoppedVisitMedicines(
+  List<Record> meds, {
+  List<Record> reminders = const [],
+}) => [
   for (final med in meds)
-    if (medConfirmedActive(med) &&
-        '${med.data['text'] ?? ''}'.trim().isNotEmpty)
+    if (medStopped(med) &&
+        '${med.data['text'] ?? ''}'.trim().isNotEmpty &&
+        !medRegimenChanged(med, reminders))
       VisitMedicine(text: '${med.data['text']}'.trim(), manual: med),
 ];
 
-String _medicineName(VisitMedicine item) {
-  final text = item.text;
-  final cut = text.split('，').first.trim();
-  return cut.isEmpty ? text : cut;
+List<VisitMedicine> notStartedVisitMedicines(
+  List<Record> meds, {
+  List<Record> reminders = const [],
+}) => [
+  for (final med in meds)
+    if (medNotStarted(med) &&
+        '${med.data['text'] ?? ''}'.trim().isNotEmpty &&
+        !medRegimenChanged(med, reminders))
+      VisitMedicine(text: '${med.data['text']}'.trim(), manual: med),
+];
+
+/// 医生页只展示已经确认在用的药。
+List<VisitMedicine> confirmedVisitMedicines(
+  List<Record> meds, {
+  List<Record> reminders = const [],
+}) => [
+  for (final med in meds)
+    if (medConfirmedActive(med) &&
+        '${med.data['text'] ?? ''}'.trim().isNotEmpty &&
+        !medRegimenChanged(med, reminders))
+      VisitMedicine(text: '${med.data['text']}'.trim(), manual: med),
+];
+
+bool medRegimenChanged(Record med, List<Record> reminders) {
+  final sourceId = '${med.data['source_id'] ?? ''}'.trim();
+  if (sourceId.isEmpty) return false;
+  final source = reminders.where((r) => r.id == sourceId).firstOrNull;
+  if (source == null) return false;
+  final name = medSourceName(med);
+  final current = scheduledVisitMedicines([source])
+      .where((line) => medicineNameOf(line.text) == name)
+      .firstOrNull;
+  if (current == null) return true;
+  final previous = '${med.data['text'] ?? ''}'.trim();
+  return previous.isNotEmpty && previous != current.text;
 }
 
 /// 「今天」主卡片。优先级见 [todayCardFor]。

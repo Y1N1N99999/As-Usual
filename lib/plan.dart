@@ -36,6 +36,21 @@ class _PlanTabState extends State<PlanTab> {
     if (widget.focusDate != null && widget.focusDate != oldWidget.focusDate) {
       selected = DateTime.tryParse(widget.focusDate!) ?? selected;
     }
+    _lockToEvent();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _lockToEvent();
+  }
+
+  void _lockToEvent() {
+    final id = widget.lockedEventId;
+    if (id == null) return;
+    final event = widget.store.byId(id);
+    final parsed = DateTime.tryParse('${event?.data['date'] ?? ''}');
+    if (parsed != null) selected = parsed;
   }
 
   @override
@@ -44,6 +59,12 @@ class _PlanTabState extends State<PlanTab> {
     if (widget.noticeError != null) {
       return JournalScaffold(
         child: Center(child: Text(widget.noticeError!)),
+      );
+    }
+    if (widget.lockedEventId != null &&
+        widget.store.byId(widget.lockedEventId!) == null) {
+      return const JournalScaffold(
+        child: Center(child: Text('这条日程已删除或无法查看')),
       );
     }
     final showAll = all && store.isFamily;
@@ -60,6 +81,7 @@ class _PlanTabState extends State<PlanTab> {
       store: store,
       r: r,
       who: showAll ? store.memberById(r.memberId) : null,
+      highlighted: r.id == widget.lockedEventId,
     );
     return JournalScaffold(
       child: SoftArrive(
@@ -361,18 +383,20 @@ class ReminderRow extends StatelessWidget {
     required this.store,
     required this.r,
     this.who,
+    this.highlighted = false,
   });
   final RecordStore store;
   final Record r;
 
   /// 全家日程里显示这条是谁的。
   final Member? who;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
     final date = DateTime.tryParse('${r.data['date']}') ?? DateTime.now();
     final n = daysFromToday(r.data['date']) ?? 0;
-    final isLate = !isDone(r) && n < 0;
+    final isLate = !courseDone(r) && !courseMissed(r) && n < 0;
     final note = '${r.data['note'] ?? ''}'.trim();
     final place = '${r.data['place'] ?? ''}'.trim();
     final minutes = r.data['minutes'] is num
@@ -385,13 +409,18 @@ class ReminderRow extends StatelessWidget {
               ? '全天'
               : clockText(r.data['time']));
     final when = [
-      if (isLate) '已过日期' else if (!isDone(r) && n <= 2) daysText(n),
+      if (courseMissed(r))
+        '未去'
+      else if (isLate)
+        '已过日期'
+      else if (!isDone(r) && n <= 2)
+        daysText(n),
       clock,
       if (place.isNotEmpty) place,
       if (minutes > 0) durationLabel(minutes),
       if (note.isNotEmpty) note,
     ].join('，');
-    return Tile(
+    final tile = Tile(
       leading: DateBlock(date),
       title: who == null
           ? '${r.data['title']}'
@@ -438,6 +467,53 @@ class ReminderRow extends StatelessWidget {
                 }
               },
             ),
+    );
+    if (!highlighted && !(isLate && store.canEdit(r.memberId))) return tile;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: highlighted
+                ? const Border(left: BorderSide(color: Color(0xFF944625), width: 3))
+                : null,
+          ),
+          child: tile,
+        ),
+        if (isLate && store.canEdit(r.memberId))
+          Padding(
+            padding: const EdgeInsets.only(left: 8, bottom: 8),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                TextButton(
+                  onPressed: () async {
+                    await store.save('reminder', {
+                      ...r.data,
+                      'done': true,
+                      'outcome': 'done',
+                    }, old: r);
+                  },
+                  child: const Text('已完成'),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    await store.save('reminder', {
+                      ...r.data,
+                      'done': false,
+                      'outcome': 'missed',
+                    }, old: r);
+                  },
+                  child: const Text('未去'),
+                ),
+                TextButton(
+                  onPressed: () => openPlanEditor(context, store, old: r),
+                  child: const Text('改期'),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

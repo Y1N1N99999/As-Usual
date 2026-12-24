@@ -23,7 +23,9 @@
 ```bat
 flutter create --platforms=android,ios --org com.example --project-name as_usual .
 python tools\configure_platforms.py
+python tools/check_claim_font.py
 flutter pub get
+# Android `preBuild` 和 iOS “Check Claim Font” 阶段也会跑同一项预检。
 flutter analyze
 flutter test
 ```

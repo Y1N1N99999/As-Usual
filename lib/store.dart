@@ -247,6 +247,7 @@ class RecordStore extends ChangeNotifier {
       error = null;
       notifyListeners();
       unawaited(_resolvePendingUploadCleanup());
+      unawaited(_resolvePendingOriginalDeletes());
     } catch (_) {
       loading = false;
       error = '读取失败，请检查网络';
@@ -279,6 +280,7 @@ class RecordStore extends ChangeNotifier {
       loading = false;
       notifyListeners();
       await _resolvePendingUploadCleanup();
+      await _resolvePendingOriginalDeletes();
       await refreshStatus();
       await refreshActivity();
     } catch (_) {
@@ -331,14 +333,10 @@ class RecordStore extends ChangeNotifier {
   Future<List<ScheduleTemplate>> loadScheduleTemplates([
     String? memberId,
   ]) async {
-    try {
-      final raw = await _secure.read(
-        key: _scheduleTemplateKey(memberId ?? current.id),
-      );
-      return decodeScheduleTemplates(raw);
-    } catch (_) {
-      return const [];
-    }
+    final raw = await _secure.read(
+      key: _scheduleTemplateKey(memberId ?? current.id),
+    );
+    return decodeScheduleTemplates(raw);
   }
 
   Future<void> saveScheduleTemplates(
@@ -779,16 +777,77 @@ class RecordStore extends ChangeNotifier {
     }
   }
 
+  String get _pendingOriginalDeleteKey => 'pending_original_delete_$uid';
+
+  Future<List<Map<String, dynamic>>> _readPendingOriginalDeletes() async {
+    try {
+      final raw = await _secure.read(key: _pendingOriginalDeleteKey);
+      if (raw == null || raw.isEmpty) return [];
+      return [
+        for (final e in jsonDecode(raw) as List)
+          Map<String, dynamic>.from(e as Map),
+      ];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> _writePendingOriginalDeletes(
+    List<Map<String, dynamic>> entries,
+  ) async {
+    await _secure.write(
+      key: _pendingOriginalDeleteKey,
+      value: jsonEncode(entries),
+    );
+  }
+
+  Future<void> _resolvePendingOriginalDeletes() async {
+    final pending = await _readPendingOriginalDeletes();
+    if (pending.isEmpty) return;
+    final left = <Map<String, dynamic>>[];
+    for (final task in pending) {
+      final recordId = '${task['record_id'] ?? ''}';
+      final path = '${task['path'] ?? ''}';
+      final record = records.where((r) => r.id == recordId).firstOrNull;
+      if (path.isEmpty) continue;
+      if (record == null) {
+        left.add(task);
+        continue;
+      }
+      final files = filesOf(record);
+      if (!files.any((f) => '${f['path']}' == path)) continue;
+      try {
+        await save('doc', {
+          ...record.data,
+          'files': [
+            for (final f in files)
+              if ('${f['path']}' != path) f,
+          ],
+        }, old: record);
+      } catch (_) {
+        left.add(task);
+      }
+    }
+    await _writePendingOriginalDeletes(left);
+  }
+
   /// 删除自己管的所有家人的报告原件，识别出的文字和数字保留。
   Future<({int deleted, int failed, int pending})> deleteAllOriginals() async {
+    await _resolvePendingOriginalDeletes();
     var deleted = 0, failed = 0, pending = 0;
     final mine = members.where((m) => m.owner == uid).map((m) => m.id).toSet();
+    final tasks = await _readPendingOriginalDeletes();
     for (final r in records.where(
       (r) => r.kind == 'doc' && mine.contains(r.memberId),
     )) {
+      if (!canEdit(r.memberId)) {
+        failed++;
+        continue;
+      }
       final files = filesOf(r);
       if (files.isEmpty) continue;
       final kept = <Json>[];
+      var removedHere = 0;
       for (final file in files) {
         final path = '${file['path'] ?? ''}';
         if (path.isEmpty) {
@@ -805,7 +864,12 @@ class RecordStore extends ChangeNotifier {
             pending++;
             continue;
           }
-          deleted++;
+          removedHere++;
+          tasks.add({
+            'record_id': r.id,
+            'path': path,
+            'revision': r.revision,
+          });
         } catch (_) {
           kept.add(file);
           failed++;
@@ -814,13 +878,27 @@ class RecordStore extends ChangeNotifier {
       if (kept.length != files.length) {
         try {
           await save('doc', {...r.data, 'files': kept}, old: r);
+          deleted += removedHere;
+          tasks.removeWhere((t) => t['record_id'] == r.id);
         } catch (_) {
-          pending += files.length - kept.length;
-          deleted -= files.length - kept.length;
+          pending += removedHere;
+          await _writePendingOriginalDeletes(tasks);
         }
       }
     }
+    await _writePendingOriginalDeletes(tasks);
     return (deleted: deleted, failed: failed, pending: pending);
+  }
+
+  ({int members, int files}) ownedOriginalStats() {
+    final mine = members.where((m) => m.owner == uid).toList();
+    var files = 0;
+    for (final r in records.where(
+      (r) => r.kind == 'doc' && mine.any((m) => m.id == r.memberId),
+    )) {
+      files += filesOf(r).length;
+    }
+    return (members: mine.length, files: files);
   }
 
   // ───────── 家人 ─────────

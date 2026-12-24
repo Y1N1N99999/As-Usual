@@ -48,6 +48,35 @@ flutter {
     source = "../.."
 }
 
+fun findPythonCommand(): List<String> {
+    val candidates = listOf(
+        listOf("python"),
+        listOf("py", "-3"),
+        listOf("python3"),
+    )
+    for (candidate in candidates) {
+        try {
+            val process = ProcessBuilder(candidate + "--version")
+                .redirectErrorStream(true)
+                .start()
+            if (process.waitFor() == 0) return candidate
+        } catch (_: Exception) {
+        }
+    }
+    throw GradleException(
+        "理赔字体预检需要 Python 3。请安装后确认 python、py -3 或 python3 能运行。",
+    )
+}
+
+val checkClaimFont by tasks.registering(Exec::class) {
+    workingDir = rootProject.projectDir.parentFile
+    commandLine(findPythonCommand() + "tools/check_claim_font.py")
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(checkClaimFont)
+}
+
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

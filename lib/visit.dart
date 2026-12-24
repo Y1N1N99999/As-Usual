@@ -171,10 +171,22 @@ class _VisitTabState extends State<VisitTab> {
         child: Center(child: Text('正在核对这条日程')),
       );
     }
+    if (widget.lockedEventId != null) {
+      final locked = store.byId(widget.lockedEventId!);
+      if (locked == null ||
+          locked.kind != 'reminder' ||
+          locked.memberId != store.current.id) {
+        return const JournalScaffold(
+          child: Center(child: Text('这条日程已删除或无法查看')),
+        );
+      }
+    }
     final locked = widget.lockedEventId == null
         ? null
         : store.byId(widget.lockedEventId!);
-    final next = locked ?? nextVisit(store.of('reminder'));
+    final next = widget.lockedEventId == null
+        ? nextVisit(store.of('reminder'))
+        : locked;
     final pack =
         store.of('doc').where((d) => d.data['in_pack'] == true).toList()
           ..sort(byDateTime);
@@ -183,13 +195,29 @@ class _VisitTabState extends State<VisitTab> {
       reminders: store.of('reminder'),
       meds: store.of('med'),
     );
-    final confirmedMeds = confirmedVisitMedicines(store.of('med'));
+    final confirmedMeds = confirmedVisitMedicines(
+      store.of('med'),
+      reminders: store.of('reminder'),
+    );
+    final stoppedMeds = stoppedVisitMedicines(
+      store.of('med'),
+      reminders: store.of('reminder'),
+    );
+    final notStartedMeds = notStartedVisitMedicines(
+      store.of('med'),
+      reminders: store.of('reminder'),
+    );
+    final pendingScheduled = pendingScheduleMedicines(
+      reminders: store.of('reminder'),
+      meds: store.of('med'),
+    );
     final visits = store.of('visit');
     final canEdit = store.canEdit();
     final prep = buildVisitPrep(
       reminders: store.of('reminder'),
       docs: store.of('doc'),
       visits: visits,
+      lockedEventId: widget.lockedEventId,
       meds: [
         for (var i = 0; i < medicines.length; i++)
           medicines[i].manual ??
@@ -302,7 +330,7 @@ class _VisitTabState extends State<VisitTab> {
                                       Text(
                                         [
                                           if (place.isNotEmpty) place,
-                                          store.current.name,
+                                          store.displayName(store.current),
                                         ].join(' · '),
                                         style: const TextStyle(
                                           color: paperMuted,
@@ -427,51 +455,88 @@ class _VisitTabState extends State<VisitTab> {
                             ),
                           ),
                         for (final medicine in confirmedMeds)
-                          _sheetRow(
-                            checked: true,
-                            title:
-                                '${medicine.text}${medicine.manual?.data['confirmed_on'] == null ? '' : ' · 核对于 ${monthDay(medicine.manual!.data['confirmed_on'])}'}',
+                          _medStatusRow(
+                            store: store,
+                            medicine: medicine,
+                            status: 'active',
+                            canEdit: canEdit,
+                            medicines: medicines,
                           ),
-                        _sheetHead('日程中的药，待核对', null),
-                        for (final medicine in medicines.where(
-                          (m) => m.fromSchedule,
-                        ))
-                          _sheetRow(
-                            checked: false,
-                            title: medicine.text,
-                            onOpen: canEdit && medicine.reminder != null
-                                ? () => openPlanEditor(
-                                    context,
-                                    store,
-                                    old: medicine.reminder,
-                                  )
-                                : null,
-                            onCheck: canEdit
-                                ? () => store.save('med', {
-                                    'text': medicine.text,
-                                    'status': 'active',
-                                    'confirmed_on': newDay(),
-                                    'source_id': medicine.reminder?.id,
-                                    'date': newDay(),
-                                  })
-                                : null,
-                          ),
-                        for (final medicine in medicines.where(
+                        if (medicines.any(
                           (m) =>
                               m.manual != null &&
-                              m.manual!.data['status'] != 'active',
+                              medicines.any(
+                                (other) =>
+                                    other.text != m.text &&
+                                    medicineTextsConflict(m.text, other.text),
+                              ),
                         ))
-                          _sheetRow(
-                            checked: false,
-                            title: medicine.text,
-                            onCheck: canEdit
-                                ? () => store.save('med', {
-                                    ...medicine.manual!.data,
-                                    'status': 'active',
-                                    'confirmed_on': newDay(),
-                                  }, old: medicine.manual)
-                                : null,
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(18, 0, 18, 12),
+                            child: Text(
+                              '有用药说明互相冲突，请核对后再确认在用。',
+                              style: TextStyle(color: paperMuted, height: 1.4),
+                            ),
                           ),
+                        _sheetHead('日程中的药，待核对', null),
+                        for (final medicine in pendingScheduled)
+                          _medStatusRow(
+                            store: store,
+                            medicine: medicine,
+                            status: 'pending',
+                            canEdit: canEdit,
+                            medicines: medicines,
+                          ),
+                        for (final medicine in [
+                          ...medicines.where(
+                            (m) => m.manual != null && medNeedsReview(m.manual!),
+                          ),
+                          for (final med in store.of('med'))
+                            if (medRegimenChanged(med, store.of('reminder')) &&
+                                (medConfirmedActive(med) ||
+                                    medStopped(med) ||
+                                    medNotStarted(med)) &&
+                                !pendingScheduled.any(
+                                  (row) =>
+                                      row.reminder?.id ==
+                                          '${med.data['source_id'] ?? ''}' &&
+                                      medicineNameOf(row.text) ==
+                                          medSourceName(med),
+                                ))
+                              VisitMedicine(
+                                text: '${med.data['text']}'.trim(),
+                                manual: med,
+                              ),
+                        ])
+                          _medStatusRow(
+                            store: store,
+                            medicine: medicine,
+                            status: 'pending',
+                            canEdit: canEdit,
+                            medicines: medicines,
+                          ),
+                        if (notStartedMeds.isNotEmpty) ...[
+                          _sheetHead('未开始', null),
+                          for (final medicine in notStartedMeds)
+                            _medStatusRow(
+                              store: store,
+                              medicine: medicine,
+                              status: 'not_started',
+                              canEdit: canEdit,
+                              medicines: medicines,
+                            ),
+                        ],
+                        if (stoppedMeds.isNotEmpty) ...[
+                          _sheetHead('已停用药', null),
+                          for (final medicine in stoppedMeds)
+                            _medStatusRow(
+                              store: store,
+                              medicine: medicine,
+                              status: 'stopped',
+                              canEdit: canEdit,
+                              medicines: medicines,
+                            ),
+                        ],
                         if (addMed && canEdit)
                           _adder(
                             med,
@@ -591,7 +656,13 @@ class _VisitTabState extends State<VisitTab> {
                   child: V6TextAction(
                     label: '给医生看',
                     primary: true,
-                    onTap: lightPress(() => openDoctorView(context, store)),
+                    onTap: lightPress(
+                      () => openDoctorView(
+                        context,
+                        store,
+                        lockedEventId: widget.lockedEventId,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -713,21 +784,119 @@ class _VisitTabState extends State<VisitTab> {
       ],
     ),
   );
+
+  Widget _medStatusRow({
+    required RecordStore store,
+    required VisitMedicine medicine,
+    required String status,
+    required bool canEdit,
+    required List<VisitMedicine> medicines,
+  }) {
+    final confirmed = medicine.manual?.data['confirmed_on'];
+    final label = switch (status) {
+      'active' => '在用',
+      'stopped' => '已停',
+      'not_started' => '未开始',
+      _ => '待核对',
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            medicine.text,
+            style: const TextStyle(fontSize: 16, height: 1.4),
+          ),
+          Text(
+            '$label${confirmed == null ? '' : ' · 核对于 ${monthDay(confirmed)}'}',
+            style: const TextStyle(color: paperMuted, fontSize: 13, height: 1.4),
+          ),
+          if (canEdit)
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final choice in const [
+                  ('active', '在用'),
+                  ('stopped', '已停'),
+                  ('not_started', '未开始'),
+                ])
+                  TextButton(
+                    onPressed: status == choice.$1
+                        ? null
+                        : () async {
+                            if (choice.$1 == 'active') {
+                              final conflict = medicines.any(
+                                (other) =>
+                                    other.text != medicine.text &&
+                                    medicineTextsConflict(
+                                      medicine.text,
+                                      other.text,
+                                    ),
+                              );
+                              if (conflict) {
+                                message(context, '有用药说明互相冲突，请先核对');
+                                return;
+                              }
+                            }
+                            final linked =
+                                medicine.manual ??
+                                (medicine.reminder == null
+                                    ? null
+                                    : medLinkedToSource(
+                                        medicine.reminder!.id,
+                                        store.of('med'),
+                                        medicineName: medicineNameOf(
+                                          medicine.text,
+                                        ),
+                                      ));
+                            final data = {
+                              ...?linked?.data,
+                              'text': medicine.text,
+                              'status': choice.$1,
+                              'confirmed_on': newDay(),
+                              'date': linked?.data['date'] ?? newDay(),
+                              if (medicine.reminder != null)
+                                'source_id': medicine.reminder!.id,
+                              if (medicine.reminder != null)
+                                'source_name': medicineNameOf(medicine.text),
+                              if (medicine.reminder != null)
+                                'source_text': medicine.text,
+                            };
+                            await store.save(
+                              'med',
+                              data,
+                              old: linked,
+                            );
+                          },
+                    child: Text(choice.$2),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 // ───────────────────────── 给医生看 ─────────────────────────
 
-Future<void> openDoctorView(BuildContext context, RecordStore store) =>
+Future<void> openDoctorView(
+  BuildContext context,
+  RecordStore store, {
+  String? lockedEventId,
+}) =>
     Navigator.of(context).push(
       MaterialPageRoute(
         fullscreenDialog: true,
-        builder: (_) => DoctorView(store: store),
+        builder: (_) => DoctorView(store: store, lockedEventId: lockedEventId),
       ),
     );
 
 class DoctorView extends StatefulWidget {
-  const DoctorView({super.key, required this.store});
+  const DoctorView({super.key, required this.store, this.lockedEventId});
   final RecordStore store;
+  final String? lockedEventId;
 
   @override
   State<DoctorView> createState() => _DoctorViewState();
@@ -767,11 +936,23 @@ class _DoctorViewState extends State<DoctorView> {
         .of('question')
         .where((q) => q.data['done'] != true)
         .toList();
-    final medicines = confirmedVisitMedicines(store.of('med'));
+    final medicines = confirmedVisitMedicines(
+      store.of('med'),
+      reminders: store.of('reminder'),
+    );
+    if (widget.lockedEventId != null) {
+      final locked = store.byId(widget.lockedEventId!);
+      if (locked == null || locked.kind != 'reminder') {
+        return const Scaffold(
+          body: Center(child: Text('这条日程已删除或无法查看')),
+        );
+      }
+    }
     final prep = buildVisitPrep(
       reminders: store.of('reminder'),
       docs: store.of('doc'),
       visits: store.of('visit'),
+      lockedEventId: widget.lockedEventId,
       meds: [
         for (var i = 0; i < medicines.length; i++)
           medicines[i].manual ??
@@ -779,7 +960,9 @@ class _DoctorViewState extends State<DoctorView> {
       ],
       duringVisit: true,
     );
-    final next = nextVisit(store.of('reminder'));
+    final next = widget.lockedEventId == null
+        ? nextVisit(store.of('reminder'))
+        : store.byId(widget.lockedEventId!);
     final pages = <Widget>[
       SingleChildScrollView(
         child: paper([
@@ -1036,7 +1219,10 @@ class _RecordingPageState extends State<RecordingPage> {
   String? localPath, remotePath, taskId, visitId;
   List<Json>? lines;
   int duration = 0;
-  late String visitDate = widget.resume?.visitDate ?? newDay();
+  late String visitDate = widget.resume == null
+      ? newDay()
+      : (widget.resume!.visitDate ?? '');
+  bool visitDateNeedsConfirm = false;
   late String startedAt =
       widget.resume?.startedAt ?? DateTime.now().toIso8601String();
   late String timeZone = widget.resume?.timeZone ?? 'Asia/Shanghai';
@@ -1057,7 +1243,15 @@ class _RecordingPageState extends State<RecordingPage> {
       visitDate = resume.visitDate ?? visitDate;
       startedAt = resume.startedAt ?? startedAt;
       timeZone = resume.timeZone ?? timeZone;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _process());
+      visitDateNeedsConfirm = visitDate.trim().isEmpty;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (visitDateNeedsConfirm) {
+          setState(() => phase = _Phase.failed);
+          error = '请确认这条录音的就诊日期。不能按整理当天补上。';
+          return;
+        }
+        _process();
+      });
       return;
     }
     _start();
@@ -1196,6 +1390,14 @@ class _RecordingPageState extends State<RecordingPage> {
 
   /// 失败后再试时，从失败的那一步接着做。录音文件不会因为整理失败被删掉。
   Future<void> _process() async {
+    if (visitDate.trim().isEmpty) {
+      setState(() {
+        phase = _Phase.failed;
+        visitDateNeedsConfirm = true;
+        error = '请确认这条录音的就诊日期。不能按整理当天补上。';
+      });
+      return;
+    }
     setState(() => phase = _Phase.working);
     final store = widget.store;
     try {
@@ -1431,8 +1633,28 @@ class _RecordingPageState extends State<RecordingPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(error, style: const TextStyle(fontSize: 18, height: 1.6)),
-            if (localPath != null ||
-                (remotePath != null && remotePath!.isNotEmpty))
+            if (visitDateNeedsConfirm)
+              BigButton(
+                '确认就诊日期',
+                onPressed: () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: DateTime.now(),
+                    firstDate: DateTime(2000),
+                    lastDate: DateTime.now(),
+                  );
+                  if (picked == null) return;
+                  setState(() {
+                    visitDate = day(picked);
+                    visitDateNeedsConfirm = false;
+                    error = '';
+                  });
+                  await _process();
+                },
+              ),
+            if (!visitDateNeedsConfirm &&
+                (localPath != null ||
+                    (remotePath != null && remotePath!.isNotEmpty)))
               BigButton('再试一次', onPressed: _process),
             BigButton(
               duration > 0 ? '不整理了' : '关闭',
@@ -1517,8 +1739,12 @@ class NotePage extends StatelessWidget {
             children: [
               VisitNoteOrganized(
                 layout: layout,
-                meta:
-                    '${weekdayLabel(v.data['date'])}，录音 ${((numeric(v.data['dur']) ?? 0) / 60).ceil()} 分钟',
+                meta: [
+                  '就诊于 ${weekdayLabel(v.data['visit_date'] ?? v.data['date'])}',
+                  if ('${v.data['processed_on'] ?? ''}'.trim().isNotEmpty)
+                    '${monthDay(v.data['processed_on'])}整理',
+                  '录音 ${((numeric(v.data['dur']) ?? 0) / 60).ceil()} 分钟',
+                ].join(' · '),
                 todoAction: (i) {
                   if (i < 0 || i >= todos.length) return null;
                   final t = todos[i];

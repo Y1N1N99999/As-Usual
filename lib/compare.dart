@@ -582,15 +582,23 @@ String flagWord(Json m) {
   return sourcePrintedMark(m);
 }
 
-/// 只比较数值方向。参考范围不同或口径不明时不计算升降。
-String labChangeLabel(Json earlier, Json later) {
+/// 只复述两次记下的数字。参考范围不同或方法不明时不连线、不写方向。
+String labChangeLabel(
+  Json earlier,
+  Json later, {
+  Map<String, dynamic>? earlierDoc,
+  Map<String, dynamic>? laterDoc,
+}) {
   if (!rangesComparable(earlier, later)) return '两次参考范围不同';
-  final a = numeric(earlier['value']);
-  final b = numeric(later['value']);
-  if (a == null || b == null) return '';
-  if (b > a) return '增加';
-  if (b < a) return '减少';
-  return '数值相同';
+  if (!labsComparable(
+    earlier,
+    later,
+    docA: earlierDoc,
+    docB: laterDoc,
+  )) {
+    return '方法或来源待核对';
+  }
+  return '';
 }
 
 class LabPoint {
@@ -656,6 +664,7 @@ String markFace(String mark) => mark;
 /// 卡片右上角只写原单标记、待核对或两次参考范围不同，不写评价。
 String designStatus(LabCard card) {
   if (card.change == '两次参考范围不同') return '两次参考范围不同';
+  if (card.change == '方法或来源待核对') return '方法或来源待核对';
   if (card.points.isEmpty) return '';
   final last = card.points.last;
   if (last.mark == '待核对') return '待核对';
@@ -677,8 +686,13 @@ String compareSentence(LabCard card) {
   }
   final earlier = card.points[card.points.length - 2];
   final later = card.points.last;
-  if (card.change == '两次参考范围不同' || !card.comparable) {
-    return '上次 ${_pointFact(earlier, card.unit)}；这次 ${_pointFact(later, card.unit)}。两次参考范围不同。';
+  if (card.change == '两次参考范围不同' ||
+      card.change == '方法或来源待核对' ||
+      !card.comparable) {
+    final why = card.change == '方法或来源待核对'
+        ? '方法或来源待核对。'
+        : '两次参考范围不同。';
+    return '上次 ${_pointFact(earlier, card.unit)}；这次 ${_pointFact(later, card.unit)}。$why';
   }
   return '上次 ${_pointFact(earlier, card.unit)}；这次 ${_pointFact(later, card.unit)}。';
 }
@@ -701,6 +715,21 @@ Record? previousComparableDoc(Record current, List<Record> docs, String key) {
         ..sort(byDateTime);
   if (earlier.isEmpty) return null;
   return earlier.last;
+}
+
+/// 同日、同成员、同项目的其他报告，供用户选择上次。
+List<Record> sameDayPreviousChoices(Record current, List<Record> docs) {
+  if (examDatePending(current.data)) return const [];
+  final keys = {for (final m in itemsOf(current)) metricKey(m)};
+  final seen = <String>{};
+  final out = <Record>[];
+  for (final key in keys) {
+    for (final d in sameDayCandidates(current, docs, key)) {
+      if (seen.add(d.id)) out.add(d);
+    }
+  }
+  out.sort(byDateTime);
+  return out;
 }
 
 List<Record> sameDayCandidates(Record current, List<Record> docs, String key) {
@@ -734,8 +763,17 @@ String labFollowLine(Record current, List<Record> docs) {
     compared++;
     prevDate ??= '${prev.data['date']}';
     final prevItem = itemsOf(prev).firstWhere((m) => metricKey(m) == key);
-    final label = labChangeLabel(prevItem, item);
-    if (label == '两次参考范围不同' || judgeItem(item).needsReview) pending++;
+    final label = labChangeLabel(
+      prevItem,
+      item,
+      earlierDoc: prev.data,
+      laterDoc: current.data,
+    );
+    if (label == '两次参考范围不同' ||
+        label == '方法或来源待核对' ||
+        judgeItem(item).needsReview) {
+      pending++;
+    }
   }
   if (compared == 0) return '暂无更早的可比报告';
   final title =
@@ -750,6 +788,7 @@ List<LabCard> labCompareCards(
   Set<String> dates, {
   bool onlyAbnormal = false,
   String? anchorDocId,
+  String? previousDocId,
 }) {
   Record? anchor;
   if (anchorDocId != null && anchorDocId.isNotEmpty) {
@@ -822,20 +861,31 @@ List<LabCard> labCompareCards(
     if (anchor != null && !points.any((p) => p.docId == anchor!.id)) continue;
     Json? earlierRaw;
     Json? laterRaw;
+    Map<String, dynamic>? earlierDoc;
+    Map<String, dynamic>? laterDoc;
     if (anchor != null) {
       final laterIndex = points.lastIndexWhere((p) => p.docId == anchor!.id);
       if (laterIndex < 0) continue;
       laterRaw = raws[laterIndex];
-      if (laterIndex > 0) earlierRaw = raws[laterIndex - 1];
+      laterDoc = entries[laterIndex].key.data;
+      var earlierIndex = laterIndex > 0 ? laterIndex - 1 : -1;
+      if (previousDocId != null && previousDocId.isNotEmpty) {
+        final picked = points.indexWhere((p) => p.docId == previousDocId);
+        if (picked >= 0 && picked != laterIndex) earlierIndex = picked;
+      }
+      if (earlierIndex >= 0) {
+        earlierRaw = raws[earlierIndex];
+        earlierDoc = entries[earlierIndex].key.data;
+      }
       final keepPoints = <LabPoint>[
-        if (laterIndex > 0) points[laterIndex - 1],
+        if (earlierIndex >= 0) points[earlierIndex],
         points[laterIndex],
       ];
       points
         ..clear()
         ..addAll(keepPoints);
       final keepRaws = <Json>[
-        if (laterIndex > 0) raws[laterIndex - 1],
+        if (earlierIndex >= 0) raws[earlierIndex],
         raws[laterIndex],
       ];
       raws
@@ -844,15 +894,27 @@ List<LabCard> labCompareCards(
     } else if (raws.length >= 2) {
       earlierRaw = raws[raws.length - 2];
       laterRaw = raws.last;
+      earlierDoc = entries[entries.length - 2].key.data;
+      laterDoc = entries.last.key.data;
     }
     final comparable =
         earlierRaw != null &&
         laterRaw != null &&
-        rangesComparable(earlierRaw, laterRaw) &&
+        labsComparable(
+          earlierRaw,
+          laterRaw,
+          docA: earlierDoc,
+          docB: laterDoc,
+        ) &&
         numeric(earlierRaw['value']) != null &&
         numeric(laterRaw['value']) != null;
     final change = earlierRaw != null && laterRaw != null
-        ? labChangeLabel(earlierRaw, laterRaw)
+        ? labChangeLabel(
+            earlierRaw,
+            laterRaw,
+            earlierDoc: earlierDoc,
+            laterDoc: laterDoc,
+          )
         : '';
     final last = raws.last;
     final (lo, hi) = comparable ? boundsOf(last) : (null, null);

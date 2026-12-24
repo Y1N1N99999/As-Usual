@@ -326,3 +326,33 @@ bool rangesComparable(Map<String, dynamic> a, Map<String, dynamic> b) {
       ba.lowInclusive == bb.lowInclusive &&
       ba.highInclusive == bb.highInclusive;
 }
+
+String labMethodOf(Map<String, dynamic> item, [Map<String, dynamic>? doc]) {
+  final fromItem = '${item['method'] ?? ''}'.trim();
+  if (fromItem.isNotEmpty) return fromItem;
+  return '${doc?['method'] ?? ''}'.trim();
+}
+
+/// 范围相同，且检验方法两边都写明并一致，才允许连线。方法不明只并列原值。
+bool labsComparable(
+  Map<String, dynamic> a,
+  Map<String, dynamic> b, {
+  Map<String, dynamic>? docA,
+  Map<String, dynamic>? docB,
+}) {
+  if (!rangesComparable(a, b)) return false;
+  final methodA = labMethodOf(a, docA);
+  final methodB = labMethodOf(b, docB);
+  if (methodA.isEmpty || methodB.isEmpty) return false;
+  return methodA == methodB;
+}
+
+List<String> dateCandidateLines(Map<String, dynamic> data) {
+  final raw = data['date_candidates'];
+  if (raw is! List) return const [];
+  return [
+    for (final item in raw)
+      if (item is Map)
+        '第${item['page'] ?? '?'}页：${item['date'] ?? ''}'.trim(),
+  ];
+}
