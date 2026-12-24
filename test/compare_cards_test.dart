@@ -128,11 +128,11 @@ void main() {
               padding: const EdgeInsets.all(18),
               children: [
                 const Text(
-                  '异常项对比',
+                  '血检对比',
                   style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
-                const Text('以异常项为主。时间从早到晚。', style: TextStyle(color: muted)),
+                const Text('列出记下的数字、单位和参考范围。', style: TextStyle(color: muted)),
                 const SizedBox(height: 12),
                 LabCompareView(cards: cards),
                 const Text(
@@ -145,9 +145,15 @@ void main() {
         ),
       ),
     );
-    expect(find.text('数值增加'), findsOneWidget);
-    expect(find.text('数值减少'), findsOneWidget);
+    expect(find.text('数值增加'), findsNothing);
+    expect(find.text('数值减少'), findsNothing);
+    expect(find.text('偏高'), findsNothing);
+    expect(find.text('偏低'), findsNothing);
+    expect(find.textContaining('108'), findsWidgets);
+    expect(find.textContaining('128'), findsWidgets);
     expect(find.text('血红蛋白'), findsOneWidget);
+    expect(find.textContaining('上次'), findsWidgets);
+    expect(find.textContaining('这次'), findsWidgets);
     expect(find.text(compareDisclaimer), findsOneWidget);
     await _shot(tester, 'lab-compare');
   });
@@ -209,8 +215,9 @@ void main() {
         ),
       ),
     );
-    expect(find.text('长径变小'), findsOneWidget);
-    expect(find.textContaining('新出现：钙化'), findsOneWidget);
+    expect(find.text('长径变小'), findsNothing);
+    expect(find.textContaining('新出现'), findsNothing);
+    expect(find.textContaining('钙化'), findsWidgets);
     expect(find.textContaining('较前缩小'), findsWidgets);
     expect(find.text(compareDisclaimer), findsOneWidget);
     expect(find.text('按报告里的建议加复查日程'), findsOneWidget);

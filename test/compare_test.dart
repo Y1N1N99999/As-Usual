@@ -140,8 +140,11 @@ void main() {
     expect(cards.single.baseline, isFalse);
     expect(cards.single.earlierDate, '2026-06-01');
     expect(cards.single.currentDate, '2026-12-01');
-    expect(cards.single.sizeChange, '长径变小');
-    expect(cards.single.termChanges, contains('新出现：钙化'));
+    expect(cards.single.sizeChange, contains('上次'));
+    expect(cards.single.sizeChange, contains('这次'));
+    expect(cards.single.sizeChange, isNot(contains('变小')));
+    expect(cards.single.termChanges.join(), contains('钙化'));
+    expect(cards.single.termChanges.join(), isNot(contains('新出现')));
     expect(cards.single.reportWords, contains('较前缩小'));
     expect(
       cards.single.earlierDate.compareTo(cards.single.currentDate) < 0,

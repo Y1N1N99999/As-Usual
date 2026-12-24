@@ -115,8 +115,11 @@ void main() {
     final change = prep.facts.firstWhere((f) => f.text.contains('血红蛋白'));
     expect(change.text, contains('${monthDay(rel(-1))} 114 g/L'));
     expect(change.text, contains('${monthDay(rel(-30))} 128 g/L'));
-    expect(change.text, contains('比上次低了 14 g/L'));
-    expect(change.text, contains('这次低于参考范围'));
+    expect(change.text, contains('114 g/L'));
+    expect(change.text, contains('128 g/L'));
+    expect(change.text, contains('参考'));
+    expect(change.text, isNot(contains('比上次低了')));
+    expect(change.text, isNot(contains('低于参考范围')));
     expect(change.text, isNot(contains('诊断')));
     expect(change.text, isNot(contains('严重')));
     expect(change.text, isNot(contains('好转')));

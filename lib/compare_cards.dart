@@ -15,13 +15,8 @@ class ChangePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (color, background) = switch (label) {
-      '数值相同' || '长径变小' || '已记下' => (good, goodSoft),
-      '数值增加' || '仍偏高' || '新出现' || '待核对' || '两次参考范围不同' => (
-        remind,
-        remindSoft,
-      ),
-      '数值减少' || '加重' || '长径变大' => (high, highSoft),
-      '仍偏低' => (lowBlue, lowSoft),
+      '已记下' => (good, goodSoft),
+      '待核对' || '两次参考范围不同' => (remind, remindSoft),
       _ => (paperMuted, paper),
     };
     return Container(
@@ -43,11 +38,7 @@ class ChangePill extends StatelessWidget {
 }
 
 class LabCompareTable extends StatelessWidget {
-  const LabCompareTable({
-    super.key,
-    required this.cards,
-    this.onOpenDoc,
-  });
+  const LabCompareTable({super.key, required this.cards, this.onOpenDoc});
   final List<LabCard> cards;
   final void Function(String docId)? onOpenDoc;
 
@@ -87,7 +78,9 @@ class LabCompareTable extends StatelessWidget {
                             ? null
                             : () => onOpenDoc!(docByDate[d]!),
                         child: Text(
-                          d.length >= 10 ? d.substring(5).replaceAll('-', '.') : d,
+                          d.length >= 10
+                              ? d.substring(5).replaceAll('-', '.')
+                              : d,
                           textAlign: TextAlign.right,
                           style: const TextStyle(
                             color: paperMuted,
@@ -108,7 +101,10 @@ class LabCompareTable extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(card.name, style: const TextStyle(color: paperInk)),
+                          Text(
+                            card.name,
+                            style: const TextStyle(color: paperInk),
+                          ),
                           Text(
                             card.unit,
                             style: const TextStyle(
@@ -131,30 +127,20 @@ class LabCompareTable extends StatelessWidget {
                             return '${point.value}${point.printedFlag}';
                           }(),
                           textAlign: TextAlign.right,
-                          style: TextStyle(
-                            color: card.points.any(
-                                  (p) =>
-                                      p.date == d &&
-                                      (p.mark == '高了' ||
-                                          p.mark == '低了' ||
-                                          p.mark == '待核对'),
-                                )
-                                ? v6Alert
-                                : paperInk,
-                          ),
+                          style: const TextStyle(color: paperInk),
                         ),
                       ),
                   ],
                 ),
                 for (final p in card.points.where(
-                  (p) => p.mark == '高了' || p.mark == '低了' || p.mark == '待核对',
+                  (p) => p.printedFlag.isNotEmpty || p.mark == '待核对',
                 ))
                   Padding(
                     padding: const EdgeInsets.only(top: 6, bottom: 4),
                     child: Row(
                       children: [
                         Text(
-                          '${p.date.length >= 10 ? '${p.date.substring(5, 7).replaceFirst(RegExp(r'^0'), '')}月${p.date.substring(8).replaceFirst(RegExp(r'^0'), '')}日' : p.date} · ${card.name}${p.mark == '待核对' ? '待核对' : p.mark == '低了' ? '偏低' : '偏高'}',
+                          '${p.date.length >= 10 ? '${p.date.substring(5, 7).replaceFirst(RegExp(r'^0'), '')}月${p.date.substring(8).replaceFirst(RegExp(r'^0'), '')}日' : p.date} · ${card.name} ${p.value}${card.unit.isEmpty ? '' : ' ${card.unit}'}${p.reference.isEmpty ? '' : '，参考 ${p.reference}'}${p.printedFlag.isEmpty ? '' : '，原单标记 ${p.printedFlag}'}${p.mark == '待核对' ? '，待核对' : ''}',
                           style: const TextStyle(
                             fontSize: 13,
                             color: Color(0xFF765440),
@@ -202,7 +188,7 @@ class LabCompareView extends StatelessWidget {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 28),
         child: Text(
-          '这几次里没有超出参考范围的项目。\n参考范围空着的，不会算成异常。',
+          '这几次记下的化验项目会列在这里。',
           textAlign: TextAlign.center,
           style: TextStyle(color: muted, height: 1.5),
         ),
@@ -423,13 +409,7 @@ class ImagingCompareCardView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pill = card.baseline
-        ? '已记下'
-        : (card.sizeChange.isNotEmpty
-              ? card.sizeChange
-              : (card.termChanges.any((t) => t.startsWith('新出现'))
-                    ? '新出现'
-                    : ''));
+    final pill = card.baseline ? '已记下' : '';
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
@@ -527,14 +507,10 @@ class _PairColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final face = markFace(point.mark);
-    final color = switch (point.mark) {
-      '高了' || '不是阴性' => high,
-      '低了' => lowBlue,
-      '范围内' => paperInk,
-      '待核对' => remind,
-      _ => paperInk,
-    };
+    final face = point.printedFlag.isNotEmpty
+        ? '原单标记 ${point.printedFlag}'
+        : markFace(point.mark);
+    const color = paperInk;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -574,14 +550,15 @@ class _PairColumn extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 2),
-        Text(
-          face,
-          style: TextStyle(
-            color: color,
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
+        if (face.isNotEmpty)
+          Text(
+            face,
+            style: const TextStyle(
+              color: paperMuted,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ),
       ],
     );
   }
