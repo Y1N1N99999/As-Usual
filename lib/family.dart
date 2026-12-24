@@ -29,7 +29,7 @@ class MemberBar extends StatelessWidget {
         children: [
           for (final m in ms)
             _Chip(
-              label: m.name,
+              label: store.displayName(m),
               avatar: m.isSelf ? '' : m.name.characters.last,
               person: m.isSelf,
               color: hexColor(m.color),

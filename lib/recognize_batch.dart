@@ -146,7 +146,32 @@ Json mergeRecognizedPages(List<Json> pages) {
   final merged = <String, dynamic>{
     'category': category.isEmpty ? '其他' : category,
     'title': title.isEmpty ? (category.isEmpty ? '其他' : category) : title,
-    'date': firstOf('date'),
+    'date': () {
+      final dates = <String>{
+        for (final page in usable)
+          if ('${page['date'] ?? ''}'.trim().isNotEmpty) '${page['date']}'.trim(),
+      };
+      if (dates.length > 1) return '';
+      return firstOf('date');
+    }(),
+    if ({
+          for (final page in usable)
+            if ('${page['date'] ?? ''}'.trim().isNotEmpty)
+              '${page['date']}'.trim(),
+        }.length >
+        1)
+      'date_candidates': [
+        for (final page in usable)
+          if ('${page['date'] ?? ''}'.trim().isNotEmpty)
+            {'date': '${page['date']}'.trim(), 'page': page['page']},
+      ],
+    if ({
+          for (final page in usable)
+            if ('${page['date'] ?? ''}'.trim().isNotEmpty)
+              '${page['date']}'.trim(),
+        }.length >
+        1)
+      'date_status': 'pending',
     'hospital': firstOf('hospital'),
     'items': items,
     'findings': _joinUnique(

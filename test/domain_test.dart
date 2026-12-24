@@ -319,14 +319,15 @@ void main() {
     expect(findReminder({'reminder_id': 'r1'}, rs)?.id, 'r1');
   });
 
-  test('courses group by name and count past dates as done', () {
+  test('courses group by name and do not count past unconfirmed dates as done', () {
     final g = courseGroups([
       rec('reminder', {'course': '透析', 'date': rel(-3)}, 'a'),
       rec('reminder', {'course': '透析', 'date': rel(4)}, 'b'),
       rec('reminder', {'date': rel(1)}, 'c'),
     ]);
     expect(g.keys, ['透析']);
-    expect(g['透析']!.where(courseDone).length, 1);
+    expect(g['透析']!.where(courseDone).length, 0);
+    expect(g['透析']!.where(coursePending).length, 1);
   });
 
   test('invoice summary shows the total', () {
@@ -380,7 +381,8 @@ void main() {
       ],
     );
     final m = Map.fromEntries(lines);
-    expect(m['康复理疗'], startsWith('已做 1 次，共 2 次'));
+    expect(m['康复理疗'], contains('已做 0 次'));
+    expect(m['康复理疗'], contains('待确认 1 次'));
     expect(m['最近化验'], contains('血红蛋白 114↓'));
     expect(m['最近记下的']!.split('\n').first, contains('晚一点'));
     expect(m['最高体温'], contains('36.8'));
@@ -959,6 +961,7 @@ void main() {
       expect(lines.map((line) => line.text), [
         '氨氯地平，每片 5mg，每天 2 片',
         '阿托伐他汀，每天 1 片',
+        '氨氯地平，每天早上一次',
         '维生素C',
       ]);
       expect(lines.first.reminder?.id, 'sched');
@@ -1043,7 +1046,7 @@ void main() {
             rec('med', {'text': '钙片'}),
           ],
         ).map((line) => line.text),
-        ['叶酸', '钙片'],
+        ['维生素C，每片 100mg，每天 1 片', '叶酸', '钙片'],
       );
 
       final started = rec('reminder', {

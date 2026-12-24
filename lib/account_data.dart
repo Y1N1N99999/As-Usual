@@ -6,8 +6,21 @@ import 'package:path_provider/path_provider.dart';
 import 'local_audio.dart';
 import 'store.dart';
 
+class ExportBundle {
+  const ExportBundle({
+    required this.files,
+    required this.expected,
+    required this.got,
+    required this.failed,
+  });
+  final List<File> files;
+  final int expected;
+  final int got;
+  final List<String> failed;
+}
+
 /// 用户点按后导出自己的云端资料，以及这台手机上的日程模板。
-Future<List<File>> exportAccountBundle(RecordStore store) async {
+Future<ExportBundle> exportAccountBundle(RecordStore store) async {
   final raw = await store.client.rpc('export_my_data');
   final data = Map<String, dynamic>.from(raw as Map);
   final templates = <String, List<Map<String, dynamic>>>{};
@@ -34,24 +47,48 @@ Future<List<File>> exportAccountBundle(RecordStore store) async {
   );
 
   final listed = data['files'];
+  final seen = <String>{};
+  final failed = <String>[];
+  var expected = 0;
+  var got = 0;
+  var index = 0;
   if (listed is List) {
     for (final item in listed) {
       if (item is! Map) continue;
       final bucket = '${item['bucket']}';
       final path = '${item['path']}';
       if (bucket != originalsBucket && bucket != recordingsBucket) continue;
-      if (path.isEmpty || path.contains('..') || path.startsWith('/')) continue;
+      if (path.isEmpty || path.contains('..') || path.startsWith('/')) {
+        failed.add('路径无效');
+        continue;
+      }
+      final key = '$bucket|$path';
+      if (!seen.add(key)) continue;
+      expected++;
+      index++;
       try {
         final bytes = await store.download(bucket, path);
+        if (bytes.isEmpty) throw StateError('empty');
         final name = path.split('/').where((part) => part.isNotEmpty).last;
-        final file = File('${folder.path}/$bucket-$name');
+        final file = File('${folder.path}/$index-$bucket-$name');
         await file.writeAsBytes(bytes);
         files.add(file);
-      } catch (_) {}
+        got++;
+      } catch (_) {
+        failed.add('$bucket/${nameSafe(path)}');
+      }
     }
   }
-  return files;
+  return ExportBundle(
+    files: files,
+    expected: expected,
+    got: got,
+    failed: failed,
+  );
 }
+
+String nameSafe(String path) =>
+    path.split('/').where((part) => part.isNotEmpty).last;
 
 Future<void> deleteAccountAndLocal(RecordStore store) async {
   final uid = store.uid;

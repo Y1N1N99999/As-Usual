@@ -17,6 +17,7 @@ import 'store.dart';
 import 'tab_guide.dart';
 import 'today.dart';
 import 'ui_common.dart';
+import 'v6.dart';
 import 'visit.dart';
 import 'visit_pack.dart';
 
@@ -121,6 +122,7 @@ OutlineInputBorder _fieldBorder(Color color, [double width = 1]) =>
 ThemeData appTheme() {
   final base = ThemeData(
     useMaterial3: true,
+    fontFamily: v6Sans,
     colorScheme: ColorScheme.fromSeed(
       seedColor: const Color(0xffc48b6a),
       primary: teal,
@@ -138,7 +140,7 @@ ThemeData appTheme() {
     borderRadius: BorderRadius.circular(controlRadius),
   );
   return base.copyWith(
-    scaffoldBackgroundColor: pageBg,
+    scaffoldBackgroundColor: v6Paper,
     textTheme: text.copyWith(
       headlineMedium: text.headlineMedium?.copyWith(
         fontSize: 34,
@@ -694,22 +696,54 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   String? _lastNotice;
   DateTime? _lastNoticeAt;
 
-  void _openFromNotification(String payload) {
+  int _noticeGen = 0;
+  String? lockedMemberId;
+  String? lockedEventId;
+  String? noticeError;
+  String? planDate;
+  bool focusQuestion = false;
+
+  Future<void> _openFromNotification(String payload) async {
     if (!mounted) return;
     final now = DateTime.now();
     if (_lastNotice == payload &&
         _lastNoticeAt != null &&
-        now.difference(_lastNoticeAt!) < const Duration(seconds: 2))
+        now.difference(_lastNoticeAt!) < const Duration(seconds: 2)) {
       return;
+    }
     _lastNotice = payload;
     _lastNoticeAt = now;
     notifications.pendingId = null;
+    final gen = ++_noticeGen;
+    setState(() {
+      noticeError = null;
+      lockedMemberId = null;
+      lockedEventId = null;
+    });
     Navigator.of(context).popUntil((route) => route.isFirst);
-    if (payload.startsWith('prep:')) {
-      setState(() => tab = 2);
+    if (store.loading) {
+      await store.start().catchError((_) {});
+    }
+    if (!mounted || gen != _noticeGen) return;
+    final id = payload.startsWith('prep:') ? payload.substring(5) : payload;
+    final event = store.byId(id);
+    if (event == null ||
+        event.kind != 'reminder' ||
+        store.memberById(event.memberId) == null ||
+        !store.visibleMembers.any((m) => m.id == event.memberId)) {
+      setState(() {
+        noticeError = '这条日程已删除或无法查看';
+        tab = payload.startsWith('prep:') ? 2 : 3;
+      });
       return;
     }
-    setState(() => tab = 3);
+    await store.setCurrent(event.memberId);
+    if (!mounted || gen != _noticeGen) return;
+    setState(() {
+      lockedMemberId = event.memberId;
+      lockedEventId = event.id;
+      tab = payload.startsWith('prep:') ? 2 : 3;
+    });
   }
 
   void changed() {
@@ -758,14 +792,45 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  void openAdd() {
-    if (!store.canEdit()) {
-      message(context, '你只能看${store.current.name}的资料，不能添加。可以先在顶部切换到自己。');
+  Future<void> openAdd() async {
+    var memberId = store.current.id;
+    if (store.familyOverview) {
+      final writable = [
+        for (final m in store.visibleMembers)
+          if (store.canEdit(m.id)) m,
+      ];
+      if (writable.isEmpty) {
+        message(context, '现在没有可以写入的家人档案');
+        return;
+      }
+      final picked = await showSheet<String>(
+        context,
+        SheetFrame(
+          title: '这次为谁添加？',
+          children: [
+            for (final m in writable)
+              ListTile(
+                title: Text(store.displayName(m)),
+                onTap: () => Navigator.pop(context, m.id),
+              ),
+          ],
+        ),
+      );
+      if (picked == null) return;
+      memberId = picked;
+      await store.setCurrent(memberId);
+    }
+    if (!store.canEdit(memberId)) {
+      message(context, '你只能看${store.displayName(store.current)}的资料，不能添加。');
       return;
     }
+    if (!mounted) return;
     showSheet<void>(
       context,
-      SheetFrame(title: '要记什么？', children: addChoices(context, store)),
+      SheetFrame(
+        title: '要记什么？',
+        children: addChoices(context, store, memberId: memberId),
+      ),
     );
   }
 
@@ -780,10 +845,29 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           store: store,
           onReschedule: reschedule,
           headingKey: _todayHeading,
+          onOpenPlan: ({date}) => setState(() {
+            tab = 3;
+            planDate = date;
+          }),
+          onOpenVisit: () => setState(() {
+            tab = 2;
+            focusQuestion = true;
+          }),
         ),
         1 => DocsTab(store: store),
-        2 => VisitTab(store: store),
-        _ => PlanTab(store: store),
+        2 => VisitTab(
+          store: store,
+          lockedMemberId: lockedMemberId,
+          lockedEventId: lockedEventId,
+          noticeError: noticeError,
+          focusQuestion: focusQuestion,
+        ),
+        _ => PlanTab(
+          store: store,
+          lockedEventId: lockedEventId,
+          noticeError: noticeError,
+          focusDate: planDate,
+        ),
       };
     }
     final home = Scaffold(
@@ -819,42 +903,20 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           ],
         ),
       ),
-      floatingActionButton: Container(
-        width: 58,
-        height: 58,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x380F4C54),
-              blurRadius: 16,
-              offset: Offset(0, 6),
-            ),
-          ],
-        ),
-        child: FloatingActionButton(
-          onPressed: lightPress(openAdd),
-          elevation: 0,
-          highlightElevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          backgroundColor: teal,
-          foregroundColor: Colors.white,
-          tooltip: '添加',
-          child: const Icon(Icons.add, size: 28),
-        ),
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: HomeNavBar(
         tab: tab,
-        onSelect: (i) => setState(() => tab = i),
+        onSelect: (i) => setState(() {
+          tab = i;
+          if (i != 2) focusQuestion = false;
+          if (i != 3) planDate = null;
+        }),
+        onAdd: openAdd,
         itemKeys: _tabKeys,
       ),
     );
     return Stack(
       children: [
-        const ColoredBox(color: pageBg, child: SizedBox.expand()),
+        const ColoredBox(color: v6Paper, child: SizedBox.expand()),
         Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: contentMaxWidth),
@@ -879,7 +941,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
 }
 
-List<Widget> addChoices(BuildContext context, RecordStore store) {
+List<Widget> addChoices(
+  BuildContext context,
+  RecordStore store, {
+  String? memberId,
+}) {
   return [
     BigChoice(
       icon: Icons.photo_camera_outlined,
@@ -887,7 +953,7 @@ List<Widget> addChoices(BuildContext context, RecordStore store) {
       subtitle: '化验单、片子报告、出院小结',
       onTap: () {
         Navigator.pop(context);
-        openShoot(context, store);
+        openShoot(context, store, memberId: memberId);
       },
     ),
     BigChoice(
@@ -923,52 +989,40 @@ class HomeNavBar extends StatelessWidget {
     super.key,
     required this.tab,
     required this.onSelect,
+    required this.onAdd,
     this.itemKeys,
   });
   final int tab;
   final ValueChanged<int> onSelect;
+  final VoidCallback onAdd;
   final List<GlobalKey>? itemKeys;
 
   @override
   Widget build(BuildContext context) {
-    Widget item(int i, IconData icon, IconData selected, String label) {
+    Widget item(int i, String label) {
       final on = tab == i;
       return Expanded(
         child: InkWell(
           key: itemKeys?[i],
           onTap: lightPress(() => onSelect(i)),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
+          child: SizedBox(
+            height: 58,
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOut,
-                  width: 48,
-                  height: 32,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: on ? sand : Colors.transparent,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Icon(
-                    on ? selected : icon,
-                    color: on ? teal : muted,
-                    size: 24,
-                  ),
-                ),
-                const SizedBox(height: 2),
                 Text(
                   label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13,
-                    height: 1.15,
-                    color: on ? teal : muted,
-                    fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                    fontSize: 15,
+                    color: on ? ink : muted,
+                    letterSpacing: 0.8,
                   ),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  width: 16,
+                  height: 2,
+                  color: on ? const Color(0xFF97523B) : Colors.transparent,
                 ),
               ],
             ),
@@ -978,29 +1032,29 @@ class HomeNavBar extends StatelessWidget {
     }
 
     return Material(
-      color: ivory,
-      elevation: 8,
-      shadowColor: const Color(0x144A3428),
-      child: DecoratedBox(
-        decoration: const BoxDecoration(color: ivory),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: homeNavBarHeight(MediaQuery.textScalerOf(context)),
-            child: Row(
-              children: [
-                item(0, Icons.wb_sunny_outlined, Icons.wb_sunny, '今天'),
-                item(1, Icons.description_outlined, Icons.description, '报告'),
-                const SizedBox(width: 76),
-                item(
-                  2,
-                  Icons.medical_services_outlined,
-                  Icons.medical_services,
-                  '就诊',
+      color: Colors.transparent,
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 58,
+          child: Row(
+            children: [
+              item(0, '今天'),
+              item(1, '报告'),
+              Expanded(
+                child: InkWell(
+                  onTap: lightPress(onAdd),
+                  child: const SizedBox(
+                    height: 58,
+                    child: Center(
+                      child: Icon(Icons.add, size: 24, color: Color(0xFF4D4436)),
+                    ),
+                  ),
                 ),
-                item(3, Icons.event_note_outlined, Icons.event_note, '日程'),
-              ],
-            ),
+              ),
+              item(2, '就诊'),
+              item(3, '日程'),
+            ],
           ),
         ),
       ),

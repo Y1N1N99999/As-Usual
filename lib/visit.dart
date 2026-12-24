@@ -10,7 +10,6 @@ import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException;
 import 'package:uuid/uuid.dart';
 import 'docs.dart';
 import 'local_audio.dart';
-import 'family.dart';
 import 'domain.dart';
 import 'paper.dart';
 import 'visit_note.dart';
@@ -19,11 +18,24 @@ import 'journal.dart';
 import 'notifications.dart';
 import 'plan.dart';
 import 'store.dart';
+import 'today.dart';
 import 'ui_common.dart';
+import 'v6.dart';
 
 class VisitTab extends StatefulWidget {
-  const VisitTab({super.key, required this.store});
+  const VisitTab({
+    super.key,
+    required this.store,
+    this.lockedMemberId,
+    this.lockedEventId,
+    this.noticeError,
+    this.focusQuestion = false,
+  });
   final RecordStore store;
+  final String? lockedMemberId;
+  final String? lockedEventId;
+  final String? noticeError;
+  final bool focusQuestion;
 
   @override
   State<VisitTab> createState() => _VisitTabState();
@@ -44,6 +56,7 @@ class _VisitTabState extends State<VisitTab> {
   @override
   void initState() {
     super.initState();
+    if (widget.focusQuestion) addQuestion = true;
     loadPendingAudio(widget.store.uid).then((p) {
       if (!mounted || p == null) return;
       if (p.visitId != null && widget.store.byId(p.visitId!) != null) return;
@@ -147,7 +160,21 @@ class _VisitTabState extends State<VisitTab> {
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
-    final next = nextVisit(store.of('reminder'));
+    if (widget.noticeError != null) {
+      return JournalScaffold(
+        child: Center(child: Text(widget.noticeError!)),
+      );
+    }
+    if (widget.lockedMemberId != null &&
+        store.current.id != widget.lockedMemberId) {
+      return const JournalScaffold(
+        child: Center(child: Text('正在核对这条日程')),
+      );
+    }
+    final locked = widget.lockedEventId == null
+        ? null
+        : store.byId(widget.lockedEventId!);
+    final next = locked ?? nextVisit(store.of('reminder'));
     final pack =
         store.of('doc').where((d) => d.data['in_pack'] == true).toList()
           ..sort(byDateTime);
@@ -156,6 +183,7 @@ class _VisitTabState extends State<VisitTab> {
       reminders: store.of('reminder'),
       meds: store.of('med'),
     );
+    final confirmedMeds = confirmedVisitMedicines(store.of('med'));
     final visits = store.of('visit');
     final canEdit = store.canEdit();
     final prep = buildVisitPrep(
@@ -202,12 +230,16 @@ class _VisitTabState extends State<VisitTab> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
                 children: [
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(2, 4, 2, 12),
-                    child: Text('就诊', style: pageTitleStyle),
+                  V6Mast(
+                    title: '就诊',
+                    profileLabel: archiveLabel(
+                      self: store.current.isSelf && store.current.owner == store.uid,
+                      name: store.displayName(store.current),
+                    ),
+                    onProfile: () => openArchiveMenu(context, store),
                   ),
                   Container(
-                    decoration: paperCard(radius: 28),
+                    decoration: const BoxDecoration(),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -374,41 +406,65 @@ class _VisitTabState extends State<VisitTab> {
                           ),
                         const Divider(height: 1, color: paperLine),
                         _sheetHead(
-                          '现在吃的药',
+                          '已确认在用',
                           canEdit
                               ? () => setState(() => addMed = !addMed)
                               : null,
                         ),
-                        if (medicines.isEmpty)
+                        if (confirmedMeds.isEmpty)
                           const Padding(
                             padding: EdgeInsets.fromLTRB(18, 0, 18, 12),
                             child: Text(
-                              '还没有记',
+                              '尚未核对',
                               style: TextStyle(color: paperMuted),
                             ),
                           ),
-                        for (final medicine in medicines)
-                          if (medicine.manual != null)
-                            _sheetRow(checked: true, title: medicine.text)
-                          else
-                            _sheetRow(
-                              checked: true,
-                              title: medicine.text,
-                              onOpen: canEdit && medicine.reminder != null
-                                  ? () => openPlanEditor(
-                                      context,
-                                      store,
-                                      old: medicine.reminder,
-                                    )
-                                  : null,
-                              onCheck: canEdit && medicine.reminder != null
-                                  ? () => openPlanEditor(
-                                      context,
-                                      store,
-                                      old: medicine.reminder,
-                                    )
-                                  : null,
-                            ),
+                        for (final medicine in confirmedMeds)
+                          _sheetRow(
+                            checked: true,
+                            title:
+                                '${medicine.text}${medicine.manual?.data['confirmed_on'] == null ? '' : ' · 核对于 ${monthDay(medicine.manual!.data['confirmed_on'])}'}',
+                          ),
+                        _sheetHead('日程中的药，待核对', null),
+                        for (final medicine in medicines.where(
+                          (m) => m.fromSchedule,
+                        ))
+                          _sheetRow(
+                            checked: false,
+                            title: medicine.text,
+                            onOpen: canEdit && medicine.reminder != null
+                                ? () => openPlanEditor(
+                                    context,
+                                    store,
+                                    old: medicine.reminder,
+                                  )
+                                : null,
+                            onCheck: canEdit
+                                ? () => store.save('med', {
+                                    'text': medicine.text,
+                                    'status': 'active',
+                                    'confirmed_on': newDay(),
+                                    'source_id': medicine.reminder?.id,
+                                    'date': newDay(),
+                                  })
+                                : null,
+                          ),
+                        for (final medicine in medicines.where(
+                          (m) =>
+                              m.manual != null &&
+                              m.manual!.data['status'] != 'active',
+                        ))
+                          _sheetRow(
+                            checked: false,
+                            title: medicine.text,
+                            onCheck: canEdit
+                                ? () => store.save('med', {
+                                    ...medicine.manual!.data,
+                                    'status': 'active',
+                                    'confirmed_on': newDay(),
+                                  }, old: medicine.manual)
+                                : null,
+                          ),
                         if (addMed && canEdit)
                           _adder(
                             med,
@@ -416,6 +472,7 @@ class _VisitTabState extends State<VisitTab> {
                             () => store.save('med', {
                               'text': med.text.trim(),
                               'date': newDay(),
+                              'status': 'pending',
                             }),
                             () => addMed = false,
                           ),
@@ -460,7 +517,7 @@ class _VisitTabState extends State<VisitTab> {
                       ),
                     ),
                   const SizedBox(height: 16),
-                  MemberBar(store: store),
+                  const SizedBox.shrink(),
                   const Padding(
                     padding: EdgeInsets.fromLTRB(4, 16, 4, 8),
                     child: Text(
@@ -745,10 +802,7 @@ class _DoctorViewState extends State<DoctorView> {
         .of('question')
         .where((q) => q.data['done'] != true)
         .toList();
-    final medicines = visitMedicines(
-      reminders: store.of('reminder'),
-      meds: store.of('med'),
-    );
+    final medicines = confirmedVisitMedicines(store.of('med'));
     final prep = buildVisitPrep(
       reminders: store.of('reminder'),
       docs: store.of('doc'),
@@ -768,6 +822,11 @@ class _DoctorViewState extends State<DoctorView> {
             '就诊包',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+          ),
+          Text(
+            store.displayName(store.current),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           ),
           Text(
             next == null
@@ -803,14 +862,14 @@ class _DoctorViewState extends State<DoctorView> {
             ),
           const SizedBox(height: 14),
           const Text(
-            '现在吃的药',
+            '在用药',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           ),
           if (medicines.isEmpty)
-            const Text('还没有记', style: TextStyle(color: muted, height: 1.6)),
+            const Text('尚未核对', style: TextStyle(color: muted, height: 1.6)),
           for (final medicine in medicines)
             Text(
-              medicine.text,
+              '${medicine.text}${medicine.manual?.data['confirmed_on'] == null ? '' : ' · 核对于 ${monthDay(medicine.manual!.data['confirmed_on'])}'}',
               style: const TextStyle(fontSize: 18, height: 1.7),
             ),
           if (prep.prompts.isNotEmpty) ...[
@@ -1012,6 +1071,10 @@ class _RecordingPageState extends State<RecordingPage> {
   String? localPath, remotePath, taskId, visitId;
   List<Json>? lines;
   int duration = 0;
+  late String visitDate = widget.resume?.visitDate ?? newDay();
+  late String startedAt =
+      widget.resume?.startedAt ?? DateTime.now().toIso8601String();
+  late String timeZone = widget.resume?.timeZone ?? 'Asia/Shanghai';
 
   static const steps = ['上传录音', '把录音变成文字', '分出医生和自己说的话', '整理成笔记'];
 
@@ -1026,6 +1089,9 @@ class _RecordingPageState extends State<RecordingPage> {
       visitId = resume.visitId;
       duration = resume.duration;
       lines = resume.lines;
+      visitDate = resume.visitDate ?? visitDate;
+      startedAt = resume.startedAt ?? startedAt;
+      timeZone = resume.timeZone ?? timeZone;
       WidgetsBinding.instance.addPostFrameCallback((_) => _process());
       return;
     }
@@ -1107,7 +1173,11 @@ class _RecordingPageState extends State<RecordingPage> {
     List<Json>? spoken,
     List? todos,
   }) => {
-    'date': newDay(),
+    'date': visitDate,
+    'visit_date': visitDate,
+    'started_at': startedAt,
+    'time_zone': timeZone,
+    'processed_on': newDay(),
     'title': (title == null || title.isEmpty) ? '看病笔记' : title,
     'dur': duration,
     'marks': _keptMarks,
@@ -1152,6 +1222,9 @@ class _RecordingPageState extends State<RecordingPage> {
         taskId: taskId,
         visitId: visitId,
         lines: lines,
+        visitDate: visitDate,
+        startedAt: startedAt,
+        timeZone: timeZone,
       ),
     );
   }
@@ -1231,7 +1304,7 @@ class _RecordingPageState extends State<RecordingPage> {
       setState(() => step = 3);
       final r = await store.client.functions.invoke(
         'visit',
-        body: {'action': 'summarize', 'lines': lines, 'date': newDay()},
+        body: {'action': 'summarize', 'lines': lines, 'date': visitDate},
       );
       final sum = Map<String, dynamic>.from(r.data as Map);
       final roles = Map<String, dynamic>.from(sum['roles'] as Map? ?? const {});
@@ -1436,10 +1509,9 @@ class NotePage extends StatelessWidget {
       preset: {
         'type': reminderTypes.contains(t['type']) ? t['type'] : '其他',
         'title': t['title'] ?? t['text'],
-        'date': '${t['date'] ?? ''}'.isEmpty
-            ? day(DateTime.now().add(const Duration(days: 1)))
-            : t['date'],
-        'time': '09:00',
+        'date': '${t['date'] ?? ''}',
+        'time': '${t['time'] ?? ''}',
+        'from_note': true,
         'note': '看病时医生交代的',
       },
     );
@@ -1602,6 +1674,15 @@ class NotePage extends StatelessWidget {
                                 : '${v.data['task_id']}',
                             visitId: v.id,
                             lines: lines.isEmpty ? null : lines,
+                            visitDate: '${v.data['visit_date'] ?? v.data['date'] ?? ''}'.trim().isEmpty
+                                ? null
+                                : '${v.data['visit_date'] ?? v.data['date']}',
+                            startedAt: '${v.data['started_at'] ?? ''}'.trim().isEmpty
+                                ? null
+                                : '${v.data['started_at']}',
+                            timeZone: '${v.data['time_zone'] ?? ''}'.trim().isEmpty
+                                ? null
+                                : '${v.data['time_zone']}',
                           ),
                         ),
                       ),
@@ -1654,6 +1735,9 @@ class PendingAudio {
     this.taskId,
     this.visitId,
     this.lines,
+    this.visitDate,
+    this.startedAt,
+    this.timeZone,
   });
 
   final String owner;
@@ -1665,6 +1749,9 @@ class PendingAudio {
   final String? taskId;
   final String? visitId;
   final List<Json>? lines;
+  final String? visitDate;
+  final String? startedAt;
+  final String? timeZone;
 
   Map<String, dynamic> toJson() => {
     'owner': owner,
@@ -1676,6 +1763,9 @@ class PendingAudio {
     'task': taskId,
     'visit': visitId,
     'lines': lines,
+    'visitDate': visitDate,
+    'startedAt': startedAt,
+    'timeZone': timeZone,
   };
 
   static PendingAudio fromJson(Map<String, dynamic> j) {
@@ -1703,6 +1793,15 @@ class PendingAudio {
                 Map<String, dynamic>.from(l as Map),
             ]
           : null,
+      visitDate: '${j['visitDate'] ?? ''}'.trim().isEmpty
+          ? null
+          : '${j['visitDate']}',
+      startedAt: '${j['startedAt'] ?? ''}'.trim().isEmpty
+          ? null
+          : '${j['startedAt']}',
+      timeZone: '${j['timeZone'] ?? ''}'.trim().isEmpty
+          ? null
+          : '${j['timeZone']}',
     );
   }
 }

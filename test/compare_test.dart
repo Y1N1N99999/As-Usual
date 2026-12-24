@@ -48,9 +48,13 @@ void main() {
       }),
     ];
     final cards = labCompareCards(docs, {'2026-06-01', '2026-12-01'});
-    expect(cards.map((c) => '${c.name}|${c.unit}'), ['血红蛋白|g/L', '血红蛋白|g/dL']);
+    expect(cards.map((c) => '${c.name}|${c.unit}'), [
+      '血红蛋白|g/L',
+      '血红蛋白|g/dL',
+      '癌胚抗原|ng/mL',
+    ]);
     expect(cards.first.points.map((p) => p.date), ['2026-06-01', '2026-12-01']);
-    expect(cards.first.change, '好转');
+    expect(cards.first.change, '增加');
     expect(cards.every((c) => c.points.every((p) => p.value != '0.1')), isTrue);
 
     final recovered = labCompareCards(
@@ -71,21 +75,21 @@ void main() {
       ],
       {'2026-06-01', '2026-12-08'},
     );
-    expect(recovered.firstWhere((c) => c.unit == 'g/L').change, '恢复正常');
+    expect(recovered.firstWhere((c) => c.unit == 'g/L').change, '增加');
 
     final worse = labChangeLabel(
       {'value': '108', 'low': '115', 'high': '150'},
       {'value': '100', 'low': '115', 'high': '150'},
     );
-    expect(worse, '加重');
+    expect(worse, '减少');
     expect(
       labChangeLabel(
         {'value': '160', 'low': '115', 'high': '150'},
         {'value': '100', 'low': '115', 'high': '150'},
       ),
-      '仍异常',
+      '减少',
     );
-    expect(labChangeLabel({'value': '阳性'}, {'value': '阴性'}), '恢复正常');
+    expect(labChangeLabel({'value': '阳性'}, {'value': '阴性'}), '两次参考范围不同');
   });
 
   test('imaging follow-up stays on the same site and does not look ahead', () {

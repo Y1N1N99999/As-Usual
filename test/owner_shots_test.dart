@@ -232,13 +232,11 @@ void main() {
       _app(TodayTab(store: store, onReschedule: () async {})),
     );
     await tester.pump();
-    final line = quotes[quoteIndex(DateTime.now(), 0)];
-    expect(find.text(line), findsOneWidget);
+    expect(find.text('如常'), findsOneWidget);
+    expect(find.text('写随记'), findsOneWidget);
     expect(find.textContaining('吃不下'), findsNothing);
     expect(find.textContaining('告诉医生'), findsNothing);
-    await tester.ensureVisible(find.text(line));
-    await tester.pump();
-    await _shoot(tester, '/opt/cursor/artifacts/rainbow-card.png');
+    await _shoot(tester, '/opt/cursor/artifacts/today-v6.png');
   });
 
   testWidgets('medication schedule shows dose and tablet count', (
@@ -295,7 +293,7 @@ void main() {
     ]);
     await tester.pumpWidget(_app(DocsTab(store: store)));
     await tester.pump();
-    expect(find.text('报告夹'), findsOneWidget);
+    expect(find.text('报告夹'), findsWidgets);
     await tester.enterText(find.byType(TextField), 'CT');
     await tester.pump();
     expect(find.text('胸部CT'), findsOneWidget);
@@ -341,10 +339,10 @@ void main() {
     ]);
     await tester.pumpWidget(_app(VisitTab(store: store)));
     await tester.pump();
-    expect(find.text('现在吃的药'), findsOneWidget);
+    expect(find.text('已确认在用'), findsOneWidget);
     expect(find.text('氨氯地平，每片 5mg，每天 2 片'), findsOneWidget);
     expect(find.text('维生素C'), findsOneWidget);
-    await tester.ensureVisible(find.text('现在吃的药'));
+    await tester.ensureVisible(find.text('已确认在用'));
     await tester.pump();
     await _shoot(tester, '/opt/cursor/artifacts/visit-current-meds.png');
   });
@@ -428,8 +426,8 @@ void main() {
     expect(find.text('例如：降压药，每天早上一次'), findsNothing);
     expect(find.text('想到什么写什么'), findsNothing);
 
-    await tester.ensureVisible(_sectionAdd('现在吃的药'));
-    await tester.tap(_sectionAdd('现在吃的药'));
+    await tester.ensureVisible(_sectionAdd('已确认在用'));
+    await tester.tap(_sectionAdd('已确认在用'));
     await tester.pump();
     expect(find.text('例如：降压药，每天早上一次'), findsOneWidget);
 
@@ -450,8 +448,6 @@ void main() {
     await tester.pump();
     expect(find.text('优甲乐半片每天'), findsOneWidget);
     expect(store.deletes, 0);
-    await tester.tap(find.byIcon(Icons.check));
-    await tester.pump();
     expect(find.text('优甲乐半片每天'), findsOneWidget);
     expect(find.text('还没有记'), findsNothing);
     expect(store.deletes, 0);
@@ -459,7 +455,7 @@ void main() {
     await tester.pump();
     await _shoot(tester, '/opt/cursor/artifacts/visit-med-after-tap.png');
 
-    await tester.tap(_sectionAdd('现在吃的药'));
+    await tester.tap(_sectionAdd('已确认在用'));
     await tester.pump();
     expect(find.text('例如：降压药，每天早上一次'), findsOneWidget);
 

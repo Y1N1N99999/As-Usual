@@ -321,10 +321,13 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
     final stored = '${data['type'] ?? ''}'.trim();
     type = scheduleTypeOf(stored.isEmpty ? '检查' : stored);
     final parsedDate = '${data['date'] ?? ''}'.trim();
+    final fromNote = data['from_note'] == true;
     date = DateTime.tryParse(parsedDate) == null
-        ? day(DateTime.now().add(const Duration(days: 1)))
+        ? (fromNote ? '' : day(DateTime.now().add(const Duration(days: 1))))
         : parsedDate;
-    time = normalizeClock('${data['time'] ?? ''}');
+    time = fromNote && '${data['time'] ?? ''}'.trim().isEmpty
+        ? ''
+        : normalizeClock('${data['time'] ?? ''}');
     place.text = '${data['place'] ?? ''}'.trim();
     final title = _stripSession('${data['title'] ?? ''}');
     final note = '${data['note'] ?? ''}'.trim();

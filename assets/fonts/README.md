@@ -1,7 +1,6 @@
 # 中文字体
 
-生成理赔材料 PDF 需要一个中文字体文件，请把它放在这里并命名为：
+本目录随仓库提供可分发字库：
 
-    NotoSansSC-Regular.ttf
-
-可以从 Google Fonts 下载 Noto Sans SC（选 TrueType 格式的 Regular），或使用其他可商用的中文 TrueType 字体。文件较大（约 10 MB），所以没有直接放进源码。
+- `LXGWWenKai-Regular.ttf`：霞鹜文楷，仅用于首页「如常」标题。许可证见 `OFL-WenKai.txt`。
+- `NotoSansSC-Regular.ttf`：思源黑体的 Noto 版本，用于界面正文和理赔材料 PDF。许可证见 `OFL.txt`。

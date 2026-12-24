@@ -14,10 +14,13 @@ class ChangePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (color, background) = switch (label) {
-      '回到正常' || '好转' || '长径变小' || '已记下' => (good, goodSoft),
-      '下降，仍偏高' || '仍偏高' || '上升，仍偏低' || '新出现' => (remind, remindSoft),
-      '升高，仍偏高' || '加重' || '长径变大' => (high, highSoft),
-      '下降，仍偏低' || '仍偏低' => (lowBlue, lowSoft),
+      '数值相同' || '长径变小' || '已记下' => (good, goodSoft),
+      '数值增加' || '仍偏高' || '新出现' || '待核对' || '两次参考范围不同' => (
+        remind,
+        remindSoft,
+      ),
+      '数值减少' || '加重' || '长径变大' => (high, highSoft),
+      '仍偏低' => (lowBlue, lowSoft),
       _ => (paperMuted, paper),
     };
     return Container(
@@ -38,9 +41,152 @@ class ChangePill extends StatelessWidget {
   }
 }
 
-class LabCompareView extends StatelessWidget {
-  const LabCompareView({super.key, required this.cards});
+class LabCompareTable extends StatelessWidget {
+  const LabCompareTable({
+    super.key,
+    required this.cards,
+    this.onOpenDoc,
+  });
   final List<LabCard> cards;
+  final void Function(String docId)? onOpenDoc;
+
+  @override
+  Widget build(BuildContext context) {
+    final dates = <String>{};
+    final docByDate = <String, String>{};
+    for (final card in cards) {
+      for (final p in card.points) {
+        dates.add(p.date);
+        if (p.docId.isNotEmpty) docByDate[p.date] = p.docId;
+      }
+    }
+    final cols = dates.toList()..sort();
+    final recent = cols.length > 3 ? cols.sublist(cols.length - 3) : cols;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('血常规', style: TextStyle(fontSize: 17, color: paperInk)),
+        const SizedBox(height: 12),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const SizedBox(
+                    width: 108,
+                    child: Text('项目', style: TextStyle(color: paperMuted)),
+                  ),
+                  for (final d in recent)
+                    SizedBox(
+                      width: 72,
+                      child: InkWell(
+                        onTap: docByDate[d] == null || onOpenDoc == null
+                            ? null
+                            : () => onOpenDoc!(docByDate[d]!),
+                        child: Text(
+                          d.length >= 10 ? d.substring(5).replaceAll('-', '.') : d,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            color: paperMuted,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              for (final card in cards) ...[
+                const Divider(color: paperLine),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 108,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(card.name, style: const TextStyle(color: paperInk)),
+                          Text(
+                            card.unit,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: paperMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    for (final d in recent)
+                      SizedBox(
+                        width: 72,
+                        child: Text(
+                          () {
+                            final point = card.points
+                                .where((p) => p.date == d)
+                                .firstOrNull;
+                            if (point == null) return '—';
+                            return '${point.value}${point.printedFlag}';
+                          }(),
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            color: card.points.any(
+                                  (p) =>
+                                      p.date == d &&
+                                      (p.mark == '高了' ||
+                                          p.mark == '低了' ||
+                                          p.mark == '待核对'),
+                                )
+                                ? remind
+                                : paperInk,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                for (final p in card.points.where(
+                  (p) => p.mark == '高了' || p.mark == '低了' || p.mark == '待核对',
+                ))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, bottom: 4),
+                    child: Row(
+                      children: [
+                        Text(
+                          '${p.date} · ${card.name}${p.mark == '待核对' ? '待核对' : p.mark == '低了' ? '偏低' : '偏高'}',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: paperMuted,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        TextButton(
+                          onPressed: p.docId.isEmpty || onOpenDoc == null
+                              ? null
+                              : () => onOpenDoc!(p.docId),
+                          child: const Text('查看原报告'),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          '箭头沿用原报告标记。点日期也能直接查看原件。',
+          style: TextStyle(fontSize: 13, color: paperMuted),
+        ),
+      ],
+    );
+  }
+}
+
+class LabCompareView extends StatelessWidget {
+  const LabCompareView({super.key, required this.cards, this.onOpenDoc});
+  final List<LabCard> cards;
+  final void Function(String docId)? onOpenDoc;
 
   @override
   Widget build(BuildContext context) {
@@ -55,14 +201,18 @@ class LabCompareView extends StatelessWidget {
       );
     }
     return Column(
-      children: [for (final card in cards) LabCompareCardView(card)],
+      children: [
+        for (final card in cards)
+          LabCompareCardView(card, onOpenDoc: onOpenDoc),
+      ],
     );
   }
 }
 
 class LabCompareCardView extends StatelessWidget {
-  const LabCompareCardView(this.card, {super.key});
+  const LabCompareCardView(this.card, {super.key, this.onOpenDoc});
   final LabCard card;
+  final void Function(String docId)? onOpenDoc;
 
   @override
   Widget build(BuildContext context) {
@@ -72,6 +222,7 @@ class LabCompareCardView extends StatelessWidget {
         : null;
     final later = card.points.isEmpty ? null : card.points.last;
     final showRange =
+        card.comparable &&
         earlier?.number != null &&
         later?.number != null &&
         (card.low != null || card.high != null) &&
@@ -108,10 +259,15 @@ class LabCompareCardView extends StatelessWidget {
             children: [
               if (earlier != null)
                 Expanded(
-                  child: _PairColumn(
-                    label: '上次',
-                    point: earlier,
-                    unit: card.unit,
+                  child: InkWell(
+                    onTap: earlier.docId.isEmpty || onOpenDoc == null
+                        ? null
+                        : () => onOpenDoc!(earlier.docId),
+                    child: _PairColumn(
+                      label: '上次',
+                      point: earlier,
+                      unit: card.unit,
+                    ),
                   ),
                 ),
               if (earlier != null)
@@ -121,10 +277,15 @@ class LabCompareCardView extends StatelessWidget {
                 ),
               if (later != null)
                 Expanded(
-                  child: _PairColumn(
-                    label: earlier == null ? '这次' : '这次',
-                    point: later,
-                    unit: card.unit,
+                  child: InkWell(
+                    onTap: later.docId.isEmpty || onOpenDoc == null
+                        ? null
+                        : () => onOpenDoc!(later.docId),
+                    child: _PairColumn(
+                      label: earlier == null ? '这次' : '这次',
+                      point: later,
+                      unit: card.unit,
+                    ),
                   ),
                 ),
             ],
@@ -362,16 +523,27 @@ class _PairColumn extends StatelessWidget {
     final color = switch (point.mark) {
       '高了' || '不是阴性' => high,
       '低了' => lowBlue,
-      '范围内' => good,
+      '范围内' => paperInk,
+      '待核对' => remind,
       _ => paperInk,
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '$label ${point.date.isEmpty ? '' : monthDay(point.date)}'.trim(),
+          '$label ${point.date.isEmpty ? '' : point.date}'.trim(),
           style: const TextStyle(color: paperMuted, fontSize: 12),
         ),
+        if (point.hospital.isNotEmpty)
+          Text(
+            point.hospital,
+            style: const TextStyle(color: paperMuted, fontSize: 12),
+          ),
+        if (point.reference.isNotEmpty)
+          Text(
+            '参考 ${point.reference}',
+            style: const TextStyle(color: paperMuted, fontSize: 12),
+          ),
         const SizedBox(height: 6),
         Text.rich(
           TextSpan(
