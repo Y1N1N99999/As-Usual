@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'domain.dart';
+import 'lab_judge.dart';
 import 'paper.dart';
 import 'ui_common.dart';
 
@@ -359,11 +360,15 @@ List<SourcedLine> _takeLines(
 
 String _courseText(String name, List<Record> items) {
   final done = items.where(courseDone).length;
-  final total = items.length;
-  final index = items.indexWhere((r) => !courseDone(r));
-  if (index < 0) return '$name：已做 $done 次，共 $total 次。';
-  final next = items[index];
-  return '$name：已做 $done 次，共 $total 次。下次是第 ${index + 1} 次，${monthDay(next.data['date'])}。';
+  final pending = coursePendingCount(items);
+  final upcoming = courseUpcomingCount(items);
+  final next = items
+      .where((r) => !courseDone(r) && !courseMissed(r) && !coursePending(r))
+      .firstOrNull;
+  if (next == null) {
+    return '$name：已做 $done 次 · 待确认 $pending 次 · 待进行 $upcoming 次。';
+  }
+  return '$name：已做 $done 次 · 待确认 $pending 次 · 待进行 $upcoming 次。下次 ${monthDay(next.data['date'])}。';
 }
 
 Record? _latestVisit(List<Record> visits) {
@@ -545,8 +550,9 @@ String _rangePhrase(Json item) {
     case '+':
       return '这次不是阴性';
   }
-  final (lo, hi) = boundsOf(item);
-  if (lo != null || hi != null) return '这次在参考范围内';
+  final j = judgeItem(item);
+  if (j.needsReview) return j.note;
+  if (j.kind == LabKind.inRange) return '这次在参考范围内';
   return '';
 }
 

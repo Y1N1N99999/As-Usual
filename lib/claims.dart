@@ -35,7 +35,8 @@ class _ClaimPageState extends State<ClaimPage> {
     final end = DateTime.tryParse('${out.data['date']}');
     if (end == null) return null;
     final adm = docs.where((d) => d.data['category'] == '病历' && '${d.data['title'] ?? ''}'.contains('入院') && '${d.data['date']}'.compareTo('${out.data['date']}') <= 0).firstOrNull;
-    final start = DateTime.tryParse('${adm?.data['date'] ?? ''}') ?? end.subtract(const Duration(days: 3));
+    final start = DateTime.tryParse('${adm?.data['date'] ?? ''}');
+    if (start == null) return null;
     return (from: start, to: end);
   }
 
@@ -46,7 +47,8 @@ class _ClaimPageState extends State<ClaimPage> {
     final now = dateOnly(DateTime.now());
     from = s?.from ?? now.subtract(const Duration(days: 30));
     to = s?.to ?? now;
-    label = s == null ? '最近 30 天' : '最近一次住院';
+    label = s == null ? '请确认看病时间' : '最近一次住院';
+    selected = <String>{};
   }
 
   @override
@@ -65,7 +67,11 @@ class _ClaimPageState extends State<ClaimPage> {
         from = f;
         to = t;
         label = l;
-        selected = null;
+        final keep = selected ?? <String>{};
+        selected = {
+          for (final d in docsInRange())
+            if (keep.contains(d.id)) d.id,
+        };
       });
 
   Future<void> generate(List<Record> docs) async {
@@ -85,10 +91,16 @@ class _ClaimPageState extends State<ClaimPage> {
       message(context, '至少勾选一份');
       return;
     }
+    if (busy) return;
     setState(() => busy = true);
     try {
       final files = await buildClaimPdf(widget.store, chosen, insurer.text.trim().isEmpty ? '保险公司' : insurer.text.trim(), from, to);
-      await share_plus.Share.shareXFiles(files.map((f) => XFile(f.path)).toList(), text: '理赔材料（${widget.store.current.name}，${monthDay(day(from))}到${monthDay(day(to))}）');
+      final result = await share_plus.Share.shareXFiles(files.map((f) => XFile(f.path)).toList(), text: '理赔材料（${widget.store.current.name}，${monthDay(day(from))}到${monthDay(day(to))}）');
+      final status = switch (result.status) {
+        share_plus.ShareResultStatus.dismissed => '已取消分享',
+        share_plus.ShareResultStatus.unavailable => '分享结果未知',
+        share_plus.ShareResultStatus.success => '已调起分享，送达未确认',
+      };
       await widget.store.save('claim', {
         'date': newDay(),
         'title': '理赔材料',
@@ -96,8 +108,10 @@ class _ClaimPageState extends State<ClaimPage> {
         'n': chosen.length,
         'from': day(from),
         'to': day(to),
+        'share_status': status,
+        'ids': [for (final d in chosen) d.id],
       });
-      if (mounted) message(context, '已生成，发送记录已保存');
+      if (mounted) message(context, status);
     } catch (e) {
       if (mounted) message(context, e is FlutterError || e is StateError ? '$e'.replaceFirst('Bad state: ', '') : humanError(e));
     } finally {
@@ -109,7 +123,7 @@ class _ClaimPageState extends State<ClaimPage> {
   Widget build(BuildContext context) {
     final store = widget.store;
     final docs = docsInRange();
-    selected ??= docs.map((d) => d.id).toSet();
+    selected ??= <String>{};
     final stay = lastStay();
     final now = dateOnly(DateTime.now());
     final groups = <String, bool Function(Record)>{
@@ -167,14 +181,14 @@ class _ClaimPageState extends State<ClaimPage> {
           child: const Text('随手记、看病录音和笔记不会放进理赔材料。只发你勾选的这几份。', style: TextStyle(color: teal)),
         ),
         TextField(controller: insurer, decoration: const InputDecoration(labelText: '交给哪家保险公司', fillColor: Colors.white)),
-        BigButton(busy ? '正在生成…' : '生成理赔材料（${docs.where((d) => selected!.contains(d.id)).length} 份）', onPressed: busy || docs.isEmpty ? null : () => generate(docs)),
-        const SectionLabel('发送记录'),
+        BigButton(busy ? '正在生成…' : '生成理赔材料（${docs.where((d) => selected!.contains(d.id)).length} 份）', onPressed: busy || selected!.isEmpty ? null : () => generate(docs)),
+        const SectionLabel('整理记录'),
         if (history.isEmpty)
-          const Padding(padding: EdgeInsets.all(12), child: Text('还没有发过', style: TextStyle(color: muted)))
+          const Padding(padding: EdgeInsets.all(12), child: Text('还没有整理过', style: TextStyle(color: muted)))
         else
           Group(children: [
             for (final h in history)
-              Tile(title: '${monthDay(h.data['date'])} 发给${h.data['insurer']}', subtitle: '${h.data['n']} 份材料，看病时间 ${monthDay(h.data['from'])} 到 ${monthDay(h.data['to'])}'),
+              Tile(title: '${monthDay(h.data['date'])} ${h.data['share_status'] ?? '送达未知'}', subtitle: '${h.data['n']} 份材料，填写对象 ${h.data['insurer']}，看病时间 ${monthDay(h.data['from'])} 到 ${monthDay(h.data['to'])}'),
           ]),
       ]),
     );
@@ -185,9 +199,13 @@ class _ClaimPageState extends State<ClaimPage> {
 Future<List<File>> buildClaimPdf(RecordStore store, List<Record> docs, String insurer, DateTime from, DateTime to) async {
   pw.Font font;
   try {
-    font = pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSansSC-Regular.ttf'));
+    final data = await rootBundle.load('assets/fonts/NotoSansSC-Regular.ttf');
+    if (data.lengthInBytes < 100000) {
+      throw StateError('本版本暂不能生成理赔材料，已存资料不受影响');
+    }
+    font = pw.Font.ttf(data);
   } catch (_) {
-    throw StateError('缺少中文字体文件，请按 assets/fonts/README.md 放入字体后重新编译');
+    throw StateError('本版本暂不能生成理赔材料，已存资料不受影响');
   }
   final theme = pw.ThemeData.withFont(base: font, bold: font);
   final mark = '仅用于$insurer理赔，${monthDay(newDay())}生成';
@@ -205,23 +223,23 @@ Future<List<File>> buildClaimPdf(RecordStore store, List<Record> docs, String in
   final extra = <File>[];
   final dir = await getTemporaryDirectory();
 
-  doc.addPage(pw.Page(
+  doc.addPage(pw.MultiPage(
     pageTheme: pageTheme,
-    build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+    build: (_) => [
       pw.Center(child: pw.Text('理赔材料清单', style: pw.TextStyle(fontSize: 22))),
       pw.SizedBox(height: 4),
-      pw.Center(child: pw.Text('由患者本人及家属整理并主动提交', style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey700))),
+      pw.Center(child: pw.Text('由本人及家属整理并主动提交', style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey700))),
       pw.SizedBox(height: 16),
-      pw.Text('患者：$name'),
-      pw.Text('保险公司：$insurer'),
+      pw.Text('姓名：$name'),
+      pw.Text('填写对象：$insurer'),
       pw.Text('看病时间：${day(from)} 到 ${day(to)}'),
       pw.Text('材料：${docs.length} 份'),
       pw.SizedBox(height: 10),
       for (var i = 0; i < docs.length; i++)
-        pw.Text('${i + 1}. ${reportTitle(docs[i].data)}，${docs[i].data['date']}${filesOf(docs[i]).any((f) => f['mime'] == 'application/pdf') ? '（PDF 原件另附）' : ''}'),
-      pw.Spacer(),
+        pw.Text('${i + 1}. ${reportTitle(docs[i].data)}，${docs[i].data['date']}${filesOf(docs[i]).any((f) => f['mime'] == 'application/pdf') ? '（PDF 原件另附，未加本次水印）' : ''}'),
+      pw.SizedBox(height: 16),
       pw.Text('本材料仅用于本次理赔，不得用于核保、定价或其他用途。', style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
-    ]),
+    ],
   ));
 
   for (final d in docs) {

@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:intl/intl.dart';
 
+import 'lab_judge.dart';
+
 typedef Json = Map<String, dynamic>;
 
 String day(DateTime d) => DateFormat('yyyy-MM-dd').format(d);
@@ -377,6 +379,21 @@ DateTime? _nextMoment(Record reminder, DateTime now) {
   return next;
 }
 
+DateTime? _nextOpenMoment(Record reminder, DateTime now) {
+  final slots = medSlotsOf(reminder.data['slots']);
+  final moments = scheduleMoments(reminder);
+  DateTime? next;
+  for (var i = 0; i < moments.length; i++) {
+    if (slots.length > 1 && slotDone(reminder, slotIdOf(reminder, slots[i]))) {
+      continue;
+    }
+    final moment = moments[i];
+    if (!moment.isAfter(now)) continue;
+    if (next == null || moment.isBefore(next)) next = moment;
+  }
+  return next;
+}
+
 /// 其他类日程可以存下来的样子。日期不存，下次用的时候另选。
 class ScheduleTemplate {
   const ScheduleTemplate({
@@ -480,6 +497,7 @@ String? scheduleError(ScheduleInput input) {
       : scheduleTypeOf(input.type);
   if (type == '用药' && normalizedMedSlots(input.slots).isEmpty) return '请写上药名';
   if (type == '其他' && input.name.trim().isEmpty) return '请写上名称';
+  if (input.date.trim().isEmpty) return '请确认提醒时间';
   if (input.repeat &&
       (input.everyDays < 1 || input.count < 1 || input.count > 24)) {
     return '请填好间隔天数（大于 0）和次数（1 到 24）';
@@ -525,18 +543,32 @@ Json schedulePayload(ScheduleInput input, [Json previous = const {}]) {
         ..remove('slots')
         ..remove('place')
         ..remove('minutes');
-  if (slots.isNotEmpty) {
+    if (slots.isNotEmpty) {
+    final previousSlots = previous['slots'];
     data['slots'] = [
-      for (final slot in slots)
+      for (var i = 0; i < slots.length; i++)
         {
-          'time': slot.time,
-          'meds': [for (final med in slot.meds) _medJson(med)],
+          'time': slots[i].time,
+          'slotId': _keptSlotId(previousSlots, slots[i].time, i),
+          'meds': [for (final med in slots[i].meds) _medJson(med)],
         },
     ];
   }
   if (place.isNotEmpty && (type == '复健' || type == '其他')) data['place'] = place;
   if (type == '复健' && input.minutes > 0) data['minutes'] = input.minutes;
   return data;
+}
+
+String _keptSlotId(Object? previousSlots, String time, int index) {
+  if (previousSlots is List) {
+    for (final item in previousSlots) {
+      if (item is Map && '${item['time']}' == time) {
+        final id = '${item['slotId'] ?? ''}'.trim();
+        if (id.isNotEmpty) return id;
+      }
+    }
+  }
+  return 'slot-$time';
 }
 
 String scheduleCourseName(Json data) {
@@ -587,14 +619,71 @@ List<DateTime> batchDates(DateTime start, int every, int count) {
   );
 }
 
-bool isDone(Record r) => r.data['done'] == true;
+bool isDone(Record r) {
+  if (r.data['legacy_done'] == true) return true;
+  final slots = medSlotsOf(r.data['slots']);
+  if (slots.length > 1) {
+    return slots.every((slot) => slotDone(r, slotIdOf(r, slot)));
+  }
+  return r.data['done'] == true;
+}
 
-/// 今天及以后、还没做的，按时间从近到远。
+String slotIdOf(Record r, MedSlot slot) {
+  final raw = r.data['slots'];
+  if (raw is List) {
+    for (final item in raw) {
+      if (item is Map && '${item['time']}' == slot.time) {
+        final id = '${item['slotId'] ?? ''}'.trim();
+        if (id.isNotEmpty) return id;
+      }
+    }
+  }
+  return slot.time;
+}
+
+bool slotDone(Record r, String slotId) {
+  if (r.data['legacy_done'] == true ||
+      (r.data['done'] == true && r.data['slot_done'] == null)) {
+    return true;
+  }
+  final map = r.data['slot_done'];
+  if (map is Map && map[slotId] == true) return true;
+  return false;
+}
+
+int slotDoneCount(Record r) {
+  final slots = medSlotsOf(r.data['slots']);
+  if (slots.length <= 1) return isDone(r) ? 1 : 0;
+  return slots.where((s) => slotDone(r, slotIdOf(r, s))).length;
+}
+
+/// 今天及以后、还没做完的，按时间从近到远。
 List<Record> upcoming(List<Record> reminders) =>
     reminders
         .where((r) => !isDone(r) && (daysFromToday(r.data['date']) ?? -1) >= 0)
         .toList()
       ..sort(byDateTime);
+
+/// 首页“下一次”指向尚未完成的时段。
+String nextOpenClock(Record r, [DateTime? now]) {
+  final slots = medSlotsOf(r.data['slots']);
+  if (slots.length <= 1) return '${r.data['time'] ?? ''}';
+  final at = now ?? DateTime.now();
+  final date = DateTime.tryParse('${r.data['date']}');
+  if (date == null) return slots.first.time;
+  for (final slot in slots) {
+    if (slotDone(r, slotIdOf(r, slot))) continue;
+    final moment = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      slot.hour,
+      slot.minute,
+    );
+    if (moment.isAfter(at) || day(date) == day(at)) return slot.time;
+  }
+  return slots.last.time;
+}
 
 /// 就诊页上的一行药。来自日程时 [reminder] 指向那条日程，手写的留在 [manual]。
 class VisitMedicine {
@@ -656,11 +745,20 @@ String medicineLine(String name, {String dose = '', int? perDay}) {
   return parts.join('，');
 }
 
-/// 没删掉、也没勾成做完的用药都还在吃。开始那天过了也不拿掉，日程不会自己往后滚。
+/// 用药日程只作为待核对候选，不能直接当成正在服用。
 bool _activeMedSchedule(Record reminder) {
-  if (reminder.kind != 'reminder' || isDone(reminder)) return false;
+  if (reminder.kind != 'reminder') return false;
   return scheduleTypeOf(reminder.data['type']) == '用药';
 }
+
+bool medConfirmedActive(Record med) =>
+    med.kind == 'med' && med.data['status'] == 'active';
+
+bool medNeedsReview(Record med) =>
+    med.kind == 'med' &&
+    '${med.data['text'] ?? ''}'.trim().isNotEmpty &&
+    med.data['status'] != 'active' &&
+    med.data['status'] != 'stopped';
 
 /// 还在用的用药日程，按药名收成就诊页的一行。
 /// 同一天多个时间点的片数相加；重复的每一天不累加。各天不一致时不编一个每天片数。
@@ -719,32 +817,42 @@ List<VisitMedicine> scheduledVisitMedicines(List<Record> reminders) {
 
 String _foldMed(String raw) => raw.toLowerCase().replaceAll(RegExp(r'\s'), '');
 
-/// 手写的药名已经出现在日程里时，不再在就诊页放第二行。
+/// 手写说明与日程药名冲突时保留双方，不再按包含关系静默去掉。
 bool manualRepeatsScheduledMed(String manual, String name) {
   final text = _foldMed(manual);
   final med = _foldMed(name);
   if (text.isEmpty || med.isEmpty) return false;
-  if (med.length < 2) return text == med;
-  return text.contains(med);
+  return text == med;
 }
 
-/// 日程里的药在前。手写且没有同名日程的药留在后面。
+bool medicineTextsConflict(String a, String b) {
+  final left = _foldMed(a);
+  final right = _foldMed(b);
+  if (left.isEmpty || right.isEmpty) return false;
+  if (left == right) return false;
+  return left.contains(right) || right.contains(left);
+}
+
+/// 日程里的药作为待核对候选。手写说明一律保留。
 List<VisitMedicine> visitMedicines({
   required List<Record> reminders,
   required List<Record> meds,
 }) {
   final scheduled = scheduledVisitMedicines(reminders);
-  final names = [for (final item in scheduled) _medicineName(item)];
   return [
     ...scheduled,
     for (final med in meds)
-      if ('${med.data['text'] ?? ''}'.trim().isNotEmpty &&
-          !names.any(
-            (name) => manualRepeatsScheduledMed('${med.data['text']}', name),
-          ))
+      if ('${med.data['text'] ?? ''}'.trim().isNotEmpty)
         VisitMedicine(text: '${med.data['text']}'.trim(), manual: med),
   ];
 }
+
+/// 医生页只展示已经确认在用的药。
+List<VisitMedicine> confirmedVisitMedicines(List<Record> meds) => [
+  for (final med in meds)
+    if (medConfirmedActive(med) && '${med.data['text'] ?? ''}'.trim().isNotEmpty)
+      VisitMedicine(text: '${med.data['text']}'.trim(), manual: med),
+];
 
 String _medicineName(VisitMedicine item) {
   final text = item.text;
@@ -837,8 +945,12 @@ List<LocalNotice> localNotices(
   int limit = 60,
 }) {
   final upcoming =
-      reminders.where((r) => !isDone(r) && _nextMoment(r, now) != null).toList()
-        ..sort((a, b) => _nextMoment(a, now)!.compareTo(_nextMoment(b, now)!));
+      reminders
+          .where((r) => !isDone(r) && _nextOpenMoment(r, now) != null)
+          .toList()
+        ..sort(
+          (a, b) => _nextOpenMoment(a, now)!.compareTo(_nextOpenMoment(b, now)!),
+        );
   final all = <LocalNotice>[];
   for (final r in upcoming) {
     final at = reminderDate(r);
@@ -863,8 +975,12 @@ List<LocalNotice> localNotices(
   }
   for (final r in upcoming) {
     final clinic = isClinicVisit(r);
-    for (final at in scheduleMoments(r)) {
+    final slots = medSlotsOf(r.data['slots']);
+    final moments = scheduleMoments(r);
+    for (var i = 0; i < moments.length; i++) {
+      final at = moments[i];
       if (!at.isAfter(now)) continue;
+      if (slots.length > 1 && slotDone(r, slotIdOf(r, slots[i]))) continue;
       all.add(
         LocalNotice(
           when: at,
@@ -942,9 +1058,26 @@ Map<String, List<Record>> courseGroups(List<Record> reminders) {
   return g;
 }
 
-/// 疗程里的一次算“已做”：手动勾了，或者日期已过。
-bool courseDone(Record r) =>
-    isDone(r) || (daysFromToday(r.data['date']) ?? 0) < 0;
+/// 疗程里的一次只有本人或授权人明确确认才算已做。过期未勾是待确认。
+bool courseDone(Record r) => isDone(r) || r.data['outcome'] == 'done';
+
+bool courseMissed(Record r) => r.data['outcome'] == 'missed';
+
+bool coursePending(Record r) =>
+    !courseDone(r) &&
+    !courseMissed(r) &&
+    (daysFromToday(r.data['date']) ?? 0) < 0;
+
+int coursePendingCount(List<Record> items) => items.where(coursePending).length;
+
+int courseUpcomingCount(List<Record> items) => items
+    .where(
+      (r) =>
+          !courseDone(r) &&
+          !courseMissed(r) &&
+          (daysFromToday(r.data['date']) ?? 0) >= 0,
+    )
+    .length;
 
 Record? nextVisit(List<Record> reminders) => upcoming(reminders)
     .where(
@@ -1071,53 +1204,17 @@ double? numeric(dynamic v) => double.tryParse('$v'.trim());
 
 /// 报告原文里的参考范围。没有写成明确数字时返回空，调用方不得自行判断高低。
 (double?, double?) parseReference(String raw) {
-  var s = raw.trim().replaceAll(RegExp(r'\s'), '');
-  if (s.isEmpty) return (null, null);
-  s = s.replaceAll(RegExp(r'[()（）]'), '');
-  s = s
-      .replaceAll('～', '-')
-      .replaceAll('~', '-')
-      .replaceAll('—', '-')
-      .replaceAll('–', '-')
-      .replaceAll('至', '-')
-      .replaceAll('到', '-');
-  if (RegExp(r'阴性|阳性|正常|未见').hasMatch(s)) return (null, null);
-  final between = RegExp(
-    r'^(\d+(?:\.\d+)?|\.\d+)-(\d+(?:\.\d+)?|\.\d+)$',
-  ).firstMatch(s);
-  if (between != null) {
-    final a = double.parse(between.group(1)!);
-    final b = double.parse(between.group(2)!);
-    if (a > b) return (null, null);
-    return (a, b);
-  }
-  final lt = RegExp(r'^[<≤](\d+(?:\.\d+)?|\.\d+)$').firstMatch(s);
-  if (lt != null) return (null, double.parse(lt.group(1)!));
-  final gt = RegExp(r'^[>≥](\d+(?:\.\d+)?|\.\d+)$').firstMatch(s);
-  if (gt != null) return (double.parse(gt.group(1)!), null);
-  return (null, null);
+  final b = parseReferenceBounds(raw);
+  return (b.low, b.high);
 }
 
-/// 先用报告上的数字上下限；没有时再读参考范围原文。两边都没有就不判高低。
+/// 先用已核对的数字上下限；没有时再读参考范围原文。两边都没有就不判高低。
 (double?, double?) boundsOf(Json m) {
-  final lo = numeric(m['low']);
-  final hi = numeric(m['high']);
-  if (lo != null || hi != null) {
-    if (lo != null && hi != null && lo > hi) return (null, null);
-    return (lo, hi);
-  }
-  return parseReference('${m['reference'] ?? ''}');
+  final b = boundsDetailOf(m);
+  return (b.low, b.high);
 }
 
-String abnormal(Json m) {
-  final v = numeric(m['value']);
-  if (v == null) return '';
-  final (lo, hi) = boundsOf(m);
-  if (lo == null && hi == null) return '';
-  if (lo != null && v < lo) return '↓';
-  if (hi != null && v > hi) return '↑';
-  return '';
-}
+String abnormal(Json m) => computedArrow(m);
 
 /// 报告上印的高低标记。数字上下限能判断时不用它，避免和参考范围打架。
 String printedFlag(dynamic raw) {
@@ -1147,32 +1244,29 @@ String _valueMark(dynamic raw) {
   return '';
 }
 
-/// 要留意的项目：超出报告写的参考范围，定性不是阴性，或报告自己标了高低。
+/// 要留意的项目：超出报告写的参考范围，定性阳性，或报告自己标了高低。
+/// 缺依据时返回空，但 [judgeItem] 会标成待核对，不能当成正常。
 String itemFlag(Json m) {
-  final a = abnormal(m);
-  if (a.isNotEmpty) return a;
-  if (isPositiveText(m['value'])) return '+';
-  final v = numeric(m['value']);
-  final (lo, hi) = boundsOf(m);
-  if (v != null && (lo != null || hi != null)) return '';
-  final printed = printedFlag(m['flag']);
-  if (printed.isNotEmpty) return printed;
-  return _valueMark(m['value']);
+  final j = judgeItem(m);
+  if (j.kind == LabKind.high) return '↑';
+  if (j.kind == LabKind.low) return '↓';
+  if (j.flag == '+') return '+';
+  return '';
 }
 
-/// 只有超出参考范围（或定性不是阴性）的项才打开对比。正常项点开没有可看的变化。
-bool itemOpensComparison(Json m) => itemFlag(m).isNotEmpty;
+bool itemNeedsReview(Json m) => judgeItem(m).needsReview;
+
+/// 超出参考范围、定性不是阴性、或缺依据待核对的项都可以打开对比或原件。
+bool itemOpensComparison(Json m) =>
+    itemFlag(m).isNotEmpty || itemNeedsReview(m);
 
 List<Json> docFlags(Record r) =>
     itemsOf(r).where((m) => itemFlag(m).isNotEmpty).toList();
 
-String rangeText(Json m) {
-  final ref = '${m['reference'] ?? ''}'.trim();
-  if (ref.isNotEmpty) return ref;
-  final lo = '${m['low'] ?? ''}'.trim(), hi = '${m['high'] ?? ''}'.trim();
-  if (lo.isEmpty && hi.isEmpty) return '';
-  return '$lo–$hi';
-}
+List<Json> docPendingItems(Record r) =>
+    itemsOf(r).where(itemNeedsReview).toList();
+
+String rangeText(Json m) => effectiveRangeText(m);
 
 /// 一句大白话说结果，只复述，不解读。
 List<String> plainSummary(Record r) {
@@ -1191,12 +1285,16 @@ List<String> plainSummary(Record r) {
   }
   if (items.isEmpty) return ['原件已保存。'];
   final flags = docFlags(r);
-  if (flags.isEmpty) return ['这份报告的 ${items.length} 项，都在报告写的参考范围内。'];
+  final pending = docPendingItems(r);
+  if (flags.isEmpty && pending.isEmpty) {
+    return ['这份报告的 ${items.length} 项，都在报告写的参考范围内。'];
+  }
   return [
     for (final m in flags)
       itemFlag(m) == '+'
           ? '${m['name']} ${m['value']}，这一项不是阴性。'
           : '${m['name']} ${m['value']}，${itemFlag(m) == '↓' ? '低于' : '高于'}参考范围（${rangeText(m)}）。',
+    for (final m in pending) '${m['name']} ${m['value']}，${judgeItem(m).note}。',
     '具体什么意思，请问医生。',
   ];
 }
@@ -1499,7 +1597,13 @@ List<MapEntry<String, String>> doctorSummary({
 }) {
   final courses = courseGroups(reminders);
   final labs =
-      docs.where((d) => labCategories.contains(d.data['category'])).toList()
+      docs
+          .where(
+            (d) =>
+                labCategories.contains(d.data['category']) &&
+                !examDatePending(d.data),
+          )
+          .toList()
         ..sort(byDateTime);
   final latestDate = labs.isEmpty ? null : '${labs.last.data['date']}';
   final latest = labs.where((d) => d.data['date'] == latestDate).toList();
@@ -1517,14 +1621,26 @@ List<MapEntry<String, String>> doctorSummary({
   return [
     for (final e in courses.entries)
       MapEntry(e.key, () {
-        final next = e.value.where((r) => !courseDone(r)).firstOrNull;
-        return '已做 ${e.value.where(courseDone).length} 次，共 ${e.value.length} 次${next == null ? '' : '；下次 ${monthDay(next.data['date'])}'}';
+        final next = e.value
+            .where((r) => !courseDone(r) && !courseMissed(r) && !coursePending(r))
+            .firstOrNull;
+        return '已做 ${e.value.where(courseDone).length} 次 · 待确认 ${coursePendingCount(e.value)} 次 · 待进行 ${courseUpcomingCount(e.value)} 次${next == null ? '' : '；下次 ${monthDay(next.data['date'])}'}';
       }()),
     MapEntry(
       '最近化验',
       latestDate == null
           ? '未记录'
-          : '${monthDay(latestDate)}：${flags.isEmpty ? '均在参考范围内' : flags.map((m) => '${m['name']} ${m['value']}${itemFlag(m) == '+' ? '' : itemFlag(m)}').join('，')}',
+          : '${monthDay(latestDate)}：${() {
+              final pending = [for (final d in latest) ...docPendingItems(d)];
+              if (flags.isEmpty && pending.isEmpty) return '均在参考范围内';
+              return [
+                ...flags.map(
+                  (m) =>
+                      '${m['name']} ${m['value']}${itemFlag(m) == '+' ? '' : itemFlag(m)}',
+                ),
+                ...pending.map((m) => '${m['name']} ${m['value']} 待核对'),
+              ].join('，');
+            }()}',
     ),
     MapEntry(
       '最近记下的',
@@ -1537,7 +1653,11 @@ List<MapEntry<String, String>> doctorSummary({
     MapEntry('最高体温', t == null ? '未记录' : '$t℃（近两周记录）'),
     MapEntry(
       '在用的药',
-      meds.isEmpty ? '未记录' : meds.map((m) => '${m.data['text']}').join('；'),
+      () {
+        final confirmed = confirmedVisitMedicines(meds);
+        if (confirmed.isEmpty) return '尚未核对';
+        return confirmed.map((m) => m.text).join('；');
+      }(),
     ),
     MapEntry(
       '想问的',

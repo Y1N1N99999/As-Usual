@@ -44,6 +44,14 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/
+    - assets/paper/
+  fonts:
+    - family: LXGW WenKai
+      fonts:
+        - asset: assets/fonts/LXGWWenKai-Regular.ttf
+    - family: Noto Sans SC
+      fonts:
+        - asset: assets/fonts/NotoSansSC-Regular.ttf
 dependency_overrides:
   image: 4.10.2
 flutter_launcher_icons:

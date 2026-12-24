@@ -13,15 +13,18 @@ import 'claims.dart';
 import 'compare.dart';
 import 'compare_cards.dart';
 import 'domain.dart';
+import 'lab_judge.dart';
 import 'paper.dart';
-import 'family.dart';
 import 'first_report.dart';
 import 'pdf_sheets.dart';
 import 'plan.dart';
 import 'recognize_batch.dart';
 import 'recognize_flow.dart';
+import 'rerecognize.dart';
 import 'store.dart';
 import 'ui_common.dart';
+import 'today.dart';
+import 'v6.dart';
 import 'visit_pack.dart';
 
 // ───────────────────────── 报告列表 ─────────────────────────
@@ -117,9 +120,12 @@ class _DocsTabState extends State<DocsTab> {
     final list = docs.where(match).toList();
     final months = <String, List<Record>>{};
     for (final d in list) {
-      final k = '${d.data['date']}';
+      final k = examDatePending(d.data) ? '日期待补' : '${d.data['date']}';
       months
-          .putIfAbsent(k.length >= 7 ? k.substring(0, 7) : k, () => [])
+          .putIfAbsent(
+            k == '日期待补' ? k : (k.length >= 7 ? k.substring(0, 7) : k),
+            () => [],
+          )
           .add(d);
     }
     return JournalScaffold(
@@ -131,13 +137,20 @@ class _DocsTabState extends State<DocsTab> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
         children: [
-          MemberBar(store: store),
+          V6Mast(
+            title: '报告',
+            profileLabel: archiveLabel(
+              self: store.current.isSelf && store.current.owner == store.uid,
+              name: store.displayName(store.current),
+            ),
+            onProfile: () => openArchiveMenu(context, store),
+          ),
           const SizedBox(height: 8),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text('报告', style: pageTitleStyle),
+              const SizedBox.shrink(),
               Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
@@ -224,7 +237,7 @@ class _DocsTabState extends State<DocsTab> {
                       leading: _DocIcon(doc: d),
                       title: reportTitle(d.data),
                       subtitle: [
-                        monthDay(d.data['date']),
+                        reportDateShort(d.data['date']),
                         if (docFlags(d).isNotEmpty)
                           '${docFlags(d).length} 项要留意',
                         if (d.data['in_pack'] == true) '已放进就诊包',
@@ -244,6 +257,7 @@ class _DocsTabState extends State<DocsTab> {
   }
 
   String _monthLabel(String k) {
+    if (k == '日期待补') return k;
     if (k.length < 7) return k;
     final y = k.substring(0, 4), m = int.tryParse(k.substring(5, 7)) ?? 0;
     return '$m月${y != '${DateTime.now().year}' ? ' $y' : ''}';
@@ -307,11 +321,17 @@ Future<bool> _originalsConsent(BuildContext context) async {
 }
 
 /// 拍完只问一句“对不对”。
-Future<void> openShoot(BuildContext context, RecordStore store) async {
-  if (!store.canEdit()) {
+Future<void> openShoot(
+  BuildContext context,
+  RecordStore store, {
+  String? memberId,
+}) async {
+  final target = memberId ?? store.current.id;
+  if (!store.canEdit(target)) {
     message(context, '你只能看${store.current.name}的资料，不能添加');
     return;
   }
+  if (store.current.id != target) await store.setCurrent(target);
   final st = store.status;
   final quota = st.ocrLimit == null
       ? '识别额度暂时读不到'
@@ -470,7 +490,7 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
     'in_pack': false,
     'reviewed': true,
   };
-  if ('${data['date'] ?? ''}'.isEmpty) data['date'] = newDay();
+  stampExamDate(data);
   normalizeRecognizedReport(data);
 
   final offer = recognized ? compareOffer(store.of('doc'), data) : null;
@@ -493,10 +513,10 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
     return;
   }
   final recordId = const Uuid().v4();
-  final memberId = store.current.id;
+  final saveMemberId = target;
   final firstForMember =
       choice == 'save' || choice == 'save_compare' || choice == 'edit'
-      ? store.of('doc', member: memberId).isEmpty
+      ? store.of('doc', member: saveMemberId).isEmpty
       : false;
   var saved = false;
   var savedDirectly = false;
@@ -504,7 +524,7 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
   Json? savedData;
   try {
     if (choice == 'save' || choice == 'save_compare') {
-      await store.save('doc', data, id: recordId, memberId: memberId);
+      await store.save('doc', data, id: recordId, memberId: saveMemberId);
       saved = true;
       savedDirectly = choice == 'save';
       savedData = data;
@@ -515,7 +535,7 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
           store: store,
           initial: data,
           newRecordId: recordId,
-          memberId: memberId,
+          memberId: saveMemberId,
         ),
       );
       saved = result?.saved ?? false;
@@ -557,7 +577,11 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
     } else {
       await Navigator.of(
         context,
-      ).push(MaterialPageRoute(builder: (_) => ComparePage(store: store)));
+      ).push(
+        MaterialPageRoute(
+          builder: (_) => ComparePage(store: store, anchorDocId: recordId),
+        ),
+      );
     }
     if (!context.mounted) return;
   }
@@ -591,7 +615,9 @@ Future<void> openShoot(BuildContext context, RecordStore store) async {
     await openPlanEditor(context, store);
     return;
   }
-  if (savedDirectly) message(context, '已放进报告');
+  if (savedDirectly) {
+    message(context, '已存入${store.memberById(saveMemberId)?.name ?? '当前家人'}的报告');
+  }
 }
 
 /// 上传流程专用的严格回滚。清理失败不能静默吞掉。
@@ -631,6 +657,10 @@ Future<void> _saveRecognizedBatch(
   }
   var saved = 0;
   final memberId = store.current.id;
+  if (!store.canEdit(memberId)) {
+    message(context, '你只能看，不能改');
+    return;
+  }
   for (final item in items) {
     final recordId = const Uuid().v4();
     final data = <String, dynamic>{
@@ -640,7 +670,7 @@ Future<void> _saveRecognizedBatch(
       'in_pack': false,
       'reviewed': true,
     };
-    if ('${data['date'] ?? ''}'.isEmpty) data['date'] = newDay();
+    stampExamDate(data);
     normalizeRecognizedReport(data);
     try {
       await store.save('doc', data, id: recordId, memberId: memberId);
@@ -769,7 +799,7 @@ class _ShootConfirm extends StatelessWidget {
     final imaging = data['category'] == '影像' ? imagingBlurb(data) : '';
     final compareLabel = offer == 'imaging_new' ? '保存并查看这次记下的内容' : '保存并看对比';
     return SheetFrame(
-      title: recognized ? '认出来了' : '已经存好原件',
+      title: recognized ? '认出来了' : '还未保存，未能识别内容',
       children: [
         if (previews.isNotEmpty)
           SizedBox(
@@ -812,7 +842,7 @@ class _ShootConfirm extends StatelessWidget {
                     const Text('认出来是', style: TextStyle(color: muted)),
                     const SizedBox(height: 4),
                     Text(
-                      '${monthDay(data['date'])}，${hospital.isEmpty ? '' : '$hospital的'}${data['category']}',
+                      '${reportDateShort(data['date'])}，${hospital.isEmpty ? '' : '$hospital的'}${data['category']}',
                       style: const TextStyle(
                         fontSize: 21,
                         fontWeight: FontWeight.bold,
@@ -846,7 +876,7 @@ class _ShootConfirm extends StatelessWidget {
                   ],
                 )
               : const Text(
-                  '没能自动认出来。可以先填一下。保存后，在报告里还能点「重新识别」。',
+                  '还未保存。可以只存原件，或核对后保存。保存前关掉，这份不会进档案。',
                   style: TextStyle(fontSize: 17, height: 1.6),
                 ),
         ),
@@ -876,7 +906,15 @@ class _ShootConfirm extends StatelessWidget {
             ],
           ),
         ] else
-          BigButton('填一下', onPressed: () => Navigator.pop(context, 'edit')),
+          BigButton(
+            '只存原件',
+            onPressed: () => Navigator.pop(context, 'save'),
+          ),
+          BigButton(
+            '核对后保存',
+            tone: BigTone.outline,
+            onPressed: () => Navigator.pop(context, 'edit'),
+          ),
       ],
     );
   }
@@ -927,7 +965,7 @@ class _DocEditorState extends State<DocEditor> {
   late String category = docCategories.contains(widget.initial['category'])
       ? '${widget.initial['category']}'
       : '其他';
-  late String date = '${widget.initial['date'] ?? newDay()}';
+  late String date = '${widget.initial['date'] ?? ''}';
   late final title = TextEditingController(
     text: '${widget.initial['title'] ?? ''}'.trim().isEmpty
         ? ''
@@ -1046,7 +1084,7 @@ class _DocEditorState extends State<DocEditor> {
           _row({
             'name': d.name,
             'unit': d.unit,
-            ...?_lastRange(d.name, d.unit),
+            // 新项目不沿用上一份报告的参考范围。
           }),
         );
       }
@@ -1074,14 +1112,32 @@ class _DocEditorState extends State<DocEditor> {
   }
 
   Future<void> save() async {
-    if (DateTime.tryParse(date) == null) {
-      message(context, '请选检查日期');
+    if (date.trim().isNotEmpty && !isUsableExamDate(date)) {
+      message(context, '请核对检查日期');
       return;
     }
-    final items = rows
-        .where((r) => r.values.any((c) => c.text.trim().isNotEmpty))
-        .map((r) => {for (final e in r.entries) e.key: e.value.text.trim()})
-        .toList();
+    final originalItems = [
+      for (final m in (widget.initial['items'] as List? ?? const []))
+        if (m is Map) Map<String, dynamic>.from(m),
+    ];
+    final items = <Json>[];
+    var rowIndex = 0;
+    for (final r in rows) {
+      if (!r.values.any((c) => c.text.trim().isNotEmpty)) continue;
+      final edited = {for (final e in r.entries) e.key: e.value.text.trim()};
+      final base = rowIndex < originalItems.length
+          ? Map<String, dynamic>.from(originalItems[rowIndex])
+          : <String, dynamic>{};
+      rowIndex++;
+      final merged = {...base, ...edited};
+      if ('${base['low'] ?? ''}' != '${merged['low'] ?? ''}' ||
+          '${base['high'] ?? ''}' != '${merged['high'] ?? ''}') {
+        merged['range_confirmed'] = true;
+        merged['reference_original'] =
+            '${base['reference_original'] ?? base['reference'] ?? ''}';
+      }
+      items.add(merged);
+    }
     if (items.any((m) => m['name']!.isEmpty || m['value']!.isEmpty)) {
       message(context, '每一项都需要名称和结果');
       return;
@@ -1105,7 +1161,8 @@ class _DocEditorState extends State<DocEditor> {
       ...widget.initial,
       'category': category,
       'title': title.text.trim().isEmpty ? category : title.text.trim(),
-      'date': date,
+      'date': date.trim(),
+      'date_status': date.trim().isEmpty ? 'pending' : 'confirmed',
       'hospital': hospital.text.trim(),
       'items': items,
       'findings': findings.text.trim(),
@@ -1664,11 +1721,12 @@ class DocPage extends StatelessWidget {
           final inPack = d.data['in_pack'] == true;
           final hospital = reportHospital(d.data);
           final items = itemsOf(d);
-          final highCount = items
-              .where((m) => itemFlag(m) == '↑' || itemFlag(m) == '+')
-              .length;
-          final lowCount = items.where((m) => itemFlag(m) == '↓').length;
-          final normalCount = items.length - highCount - lowCount;
+          final counts = countItems(items);
+          final highCount = counts.high;
+          final lowCount = counts.low;
+          final normalCount = counts.inRange;
+          final pendingCount = counts.pending;
+          final qualitativeCount = counts.qualitative;
           final follow = d.data['category'] == '影像'
               ? _imagingFollowLine(d, docs)
               : labCategories.contains(d.data['category'])
@@ -1696,7 +1754,7 @@ class DocPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${weekdayLabel(d.data['date'])}${hospital.isEmpty ? '' : ' · $hospital'}',
+                      '${reportDateLabel(d.data['date'])}${hospital.isEmpty ? '' : ' · $hospital'}',
                       style: const TextStyle(color: paperMuted),
                     ),
                     const SizedBox(height: 10),
@@ -1708,8 +1766,12 @@ class DocPage extends StatelessWidget {
                           _CountPill('偏高 $highCount', high, highSoft),
                         if (lowCount > 0)
                           _CountPill('偏低 $lowCount', lowBlue, lowSoft),
-                        if (items.isNotEmpty)
-                          _CountPill('其余 $normalCount 项正常', good, goodSoft),
+                        if (normalCount > 0)
+                          _CountPill('范围内 $normalCount', good, goodSoft),
+                        if (qualitativeCount > 0)
+                          _CountPill('定性 $qualitativeCount', remind, remindSoft),
+                        if (pendingCount > 0)
+                          _CountPill('待核对 $pendingCount', remind, remindSoft),
                       ],
                     ),
                   ],
@@ -1754,6 +1816,23 @@ class DocPage extends StatelessWidget {
                   child: Text(
                     '上次没有分条识别出来。可以点「重新识别」。',
                     style: TextStyle(color: remind, height: 1.45),
+                  ),
+                ),
+              if (store.canEdit(d.memberId) && items.isEmpty)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: lightPress(() => showSheet<DocEditorResult>(
+                      context,
+                      DocEditor(store: store, initial: d.data, old: d),
+                    )),
+                    child: const Text(
+                      '改一下',
+                      style: TextStyle(
+                        color: pine,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ),
               if (items.isNotEmpty) ...[
@@ -1814,6 +1893,7 @@ class DocPage extends StatelessWidget {
                         builder: (_) => ComparePage(
                           store: store,
                           initialSegment: d.data['category'] == '影像' ? 2 : 0,
+                          anchorDocId: d.id,
                         ),
                       ),
                     ),
@@ -2146,37 +2226,108 @@ Future<void> rerecognizeDoc(
       ),
     ),
   );
+  var dialogOpen = true;
   try {
+    final started = store.byId(doc.id) ?? doc;
+    final startedRevision = started.revision;
+    final snapshot = Map<String, dynamic>.from(started.data);
     final result = await recognizeStoredFiles(store, filesOf(doc));
     final fresh = store.byId(doc.id) ?? doc;
-    final data = <String, dynamic>{
-      ...fresh.data,
-      ...result.draft,
-      'files': fresh.data['files'],
-      'source_hash': fresh.data['source_hash'],
-      'in_pack': fresh.data['in_pack'],
-      'reviewed': true,
-    };
-    if ('${data['date'] ?? ''}'.isEmpty)
-      data['date'] = fresh.data['date'] ?? newDay();
-    normalizeRecognizedReport(data);
-    await store.save('doc', data, old: fresh);
+    if (fresh.revision != startedRevision) {
+      throw StateError('这条记录已在另一台设备修改。请重新核对后再识别。');
+    }
     if (context.mounted) {
       Navigator.of(context).pop();
-      message(
-        context,
-        data['support'] == 'unsupported'
-            ? unsupportedReportExplanation(data)
-            : result.notes.isEmpty
-            ? '重新识别好了'
-            : result.notes.join('\n'),
-      );
+      dialogOpen = false;
     }
+    if (!context.mounted) return;
+    final incoming = Map<String, dynamic>.from(result.draft);
+    normalizeRecognizedReport(incoming);
+    final diff = diffRecognized(snapshot, incoming);
+    final picked = await showSheet<Set<String>>(
+      context,
+      _RecognizePickSheet(diff: diff, notes: result.notes),
+    );
+    if (picked == null) return;
+    final latest = store.byId(doc.id) ?? fresh;
+    if (latest.revision != startedRevision) {
+      throw StateError('这条记录已在另一台设备修改。请重新核对后再识别。');
+    }
+    final data = applyRecognizeSelection(
+      original: snapshot,
+      incoming: incoming,
+      selectedKeys: picked,
+    );
+    data['previous_snapshot'] = snapshot;
+    await store.save('doc', data, old: latest);
+    if (context.mounted) message(context, '已按所选内容更新，未核对项仍待核');
   } catch (e) {
     if (context.mounted) {
-      Navigator.of(context).pop();
+      if (dialogOpen) Navigator.of(context).pop();
       message(context, e is RecognizeException ? e.message : humanError(e));
     }
+  }
+}
+
+class _RecognizePickSheet extends StatefulWidget {
+  const _RecognizePickSheet({required this.diff, required this.notes});
+  final RecognizeDiff diff;
+  final List<String> notes;
+
+  @override
+  State<_RecognizePickSheet> createState() => _RecognizePickSheetState();
+}
+
+class _RecognizePickSheetState extends State<_RecognizePickSheet> {
+  final selected = <String>{};
+
+  @override
+  Widget build(BuildContext context) {
+    return SheetFrame(
+      title: widget.notes.isEmpty ? '重新识别结果' : '已识别部分页，其余保留原记录',
+      children: [
+        if (widget.notes.isNotEmpty)
+          Text(widget.notes.join('\n'), style: const TextStyle(height: 1.5)),
+        const Text('默认保留原记录。只勾选要采用的新识别。'),
+        for (final item in widget.diff.added)
+          CheckboxListTile(
+            value: selected.contains(recognizeItemKey(item)),
+            title: Text('新增 ${item['name']} ${item['value']}'),
+            onChanged: (v) => setState(() {
+              if (v == true) {
+                selected.add(recognizeItemKey(item));
+              } else {
+                selected.remove(recognizeItemKey(item));
+              }
+            }),
+          ),
+        for (final pair in widget.diff.changed)
+          CheckboxListTile(
+            value: selected.contains(recognizeItemKey(pair.$2)),
+            title: Text(
+              '${pair.$1['name']}：原 ${pair.$1['value']} / 新 ${pair.$2['value']}',
+            ),
+            onChanged: (v) => setState(() {
+              if (v == true) {
+                selected.add(recognizeItemKey(pair.$2));
+              } else {
+                selected.remove(recognizeItemKey(pair.$2));
+              }
+            }),
+          ),
+        for (final item in widget.diff.missing)
+          Text('未再识别到 ${item['name']}，原记录保留'),
+        BigButton(
+          '保留原记录',
+          tone: BigTone.outline,
+          onPressed: () => Navigator.pop(context),
+        ),
+        BigButton(
+          '应用所选修改',
+          onPressed: () => Navigator.pop(context, selected),
+        ),
+      ],
+    );
   }
 }
 
@@ -2622,9 +2773,15 @@ class TrendPainter extends CustomPainter {
 // ───────────────────────── 化验对比 ─────────────────────────
 
 class ComparePage extends StatefulWidget {
-  const ComparePage({super.key, required this.store, this.initialSegment = 0});
+  const ComparePage({
+    super.key,
+    required this.store,
+    this.initialSegment = 0,
+    this.anchorDocId,
+  });
   final RecordStore store;
   final int initialSegment;
+  final String? anchorDocId;
 
   @override
   State<ComparePage> createState() => _ComparePageState();
@@ -2646,7 +2803,12 @@ class _ComparePageState extends State<ComparePage> {
           for (final d in labs)
             if ('${d.data['date']}'.isNotEmpty) '${d.data['date']}',
         };
-        final all = labCompareCards(labs, dates, onlyAbnormal: false);
+        final all = labCompareCards(
+          labs,
+          dates,
+          onlyAbnormal: false,
+          anchorDocId: widget.anchorDocId,
+        );
         final abnormal = all
             .where((c) => c.points.any((p) => p.mark != '范围内'))
             .toList();
@@ -2668,10 +2830,11 @@ class _ComparePageState extends State<ComparePage> {
           _ => abnormal,
         };
         return Scaffold(
-          backgroundColor: paper,
+          backgroundColor: v6Paper,
           appBar: AppBar(
-            backgroundColor: paper,
-            foregroundColor: paperInk,
+            backgroundColor: v6Paper,
+            foregroundColor: v6Ink,
+            elevation: 0,
             title: Text(
               comparePageTitle(
                 segment: segment,
@@ -2679,8 +2842,9 @@ class _ComparePageState extends State<ComparePage> {
               ),
             ),
           ),
-          body: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 4, 18, 40),
+          body: JournalScaffold(
+            child: ListView(
+            padding: const EdgeInsets.fromLTRB(25, 4, 25, 40),
             children: [
               _Segments(
                 labels: ['异常项 ${abnormal.length}', '全部 ${all.length}', '影像'],
@@ -2688,6 +2852,30 @@ class _ComparePageState extends State<ComparePage> {
                 onChanged: (i) => setState(() => segment = i),
               ),
               const SizedBox(height: 14),
+              if (segment != 2 && shown.isNotEmpty)
+                LabCompareTable(
+                  cards: shown,
+                  onOpenDoc: (id) {
+                    final doc = widget.store.byId(id);
+                    if (doc == null) {
+                      message(context, '这份原件已删除或无法查看');
+                      return;
+                    }
+                    final files = filesOf(doc);
+                    if (files.isEmpty) {
+                      message(context, '这份报告没有原件');
+                      return;
+                    }
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => OriginalViewer(
+                          store: widget.store,
+                          files: files,
+                        ),
+                      ),
+                    );
+                  },
+                ),
               if (segment == 2)
                 imaging.isEmpty
                     ? const Padding(
@@ -2705,19 +2893,18 @@ class _ComparePageState extends State<ComparePage> {
                   child: Text(
                     labs.isEmpty
                         ? '还没有化验报告'
-                        : '这几次里没有超出参考范围的项目。\n参考范围空着的，不会算成异常。',
+                        : '这几次里没有超出参考范围的项目。\n参考范围空着的，会标成待核对。',
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: paperMuted, height: 1.5),
                   ),
-                )
-              else
-                LabCompareView(cards: shown),
+                ),
               const SizedBox(height: 8),
               const Text(
                 compareDisclaimer,
                 style: TextStyle(color: paperMuted, fontSize: 13),
               ),
             ],
+          ),
           ),
         );
       },

@@ -2,21 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'domain.dart';
+import 'v6.dart';
 
-const teal = Color(0xff0f4c54);
-const tealSoft = Color(0xffe5efe8);
-const rose = Color(0xffb83c62);
-const roseSoft = Color(0xfff8e6ec);
+const teal = Color(0xff6e8b5a);
+const tealSoft = Color(0xffe7efe3);
+const rose = Color(0xff944625);
+const roseSoft = Color(0xfff3e4d8);
 const blue = Color(0xff3557b7);
 const amber = Color(0xff8a5a0b);
 const amberSoft = Color(0xfff6e6c8);
-const ink = Color(0xff2a211c);
-const muted = Color(0xff5c4f44);
-const line = Color(0xffe6d5c4);
-const pageBg = Color(0xfff4eadf);
-const ivory = Color(0xfffffbf6);
-const sand = Color(0xfff3e4d4);
-const blush = Color(0xfff6ddd0);
+const ink = Color(0xff302c25);
+const muted = Color(0xff6c6357);
+const line = Color(0x306c5333);
+const pageBg = Color(0xfff6efe4);
+const ivory = Color(0xfff6efe4);
+const sand = Color(0xffefe4d4);
+const blush = Color(0xfff3e6d8);
 
 /// 手机上铺满，平板上收成一栏手账，不把稀疏的内容拉满。
 const contentMaxWidth = 640.0;
@@ -31,16 +32,11 @@ const pageTitleStyle = TextStyle(
   color: ink,
 );
 
-const cardShadows = <BoxShadow>[
-  BoxShadow(color: Color(0x144A3428), blurRadius: 28, offset: Offset(0, 12)),
-  BoxShadow(color: Color(0x0A4A3428), blurRadius: 6, offset: Offset(0, 1)),
-];
+const cardShadows = <BoxShadow>[];
 
-const quietShadows = <BoxShadow>[
-  BoxShadow(color: Color(0x104A3428), blurRadius: 18, offset: Offset(0, 8)),
-];
+const quietShadows = <BoxShadow>[];
 
-/// 暖象牙色的一层。靠柔和的阴影托起来，不再描一圈细边。
+/// 手札纸面上的一层，不再托阴影。
 BoxDecoration paperCard({
   double radius = cardRadius,
   Color color = ivory,
@@ -48,7 +44,6 @@ BoxDecoration paperCard({
   return BoxDecoration(
     color: color,
     borderRadius: BorderRadius.circular(radius),
-    boxShadow: cardShadows,
   );
 }
 
@@ -109,12 +104,6 @@ class EmptyMark extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(24, 28, 24, 26),
           child: Column(
             children: [
-              const SizedBox(
-                height: 34,
-                width: 92,
-                child: CustomPaint(painter: RainbowPainter(soft: true)),
-              ),
-              const SizedBox(height: 16),
               Text(
                 text,
                 textAlign: TextAlign.center,
@@ -226,32 +215,15 @@ class AmbientWashPainter extends CustomPainter {
   bool shouldRepaint(covariant AmbientWashPainter oldDelegate) => false;
 }
 
-/// 主页面的底：暖纸，上面一层很轻的光。
+/// 主页面的底：宣纸纹理。
 class JournalScaffold extends StatelessWidget {
-  const JournalScaffold({super.key, required this.child});
+  const JournalScaffold({super.key, required this.child, this.flower = false});
   final Widget child;
+  final bool flower;
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        const ColoredBox(color: pageBg),
-        const Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 360,
-          child: IgnorePointer(
-            child: CustomPaint(
-              painter: AmbientWashPainter(),
-              child: SizedBox.expand(),
-            ),
-          ),
-        ),
-        child,
-      ],
-    );
+    return PaperBackdrop(flower: flower, child: child);
   }
 }
 

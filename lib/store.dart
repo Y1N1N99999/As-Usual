@@ -152,6 +152,17 @@ class RecordStore extends ChangeNotifier {
   Member get current =>
       visibleMembers.where((m) => m.id == currentId).firstOrNull ?? self;
 
+  /// 日程页选了“全家”时，新增必须先选人。
+  bool familyOverview = false;
+
+  String displayName(Member m) {
+    if (m.owner == uid && m.isSelf) return m.name;
+    if (m.owner != uid && (m.name == '我' || m.isSelf)) {
+      return m.relation.trim().isEmpty ? '家人' : m.relation;
+    }
+    return m.name;
+  }
+
   /// 当前家人是不是别人邀请我看的（不是我自己管的）。
   bool get viewingShared => current.owner != uid;
 
@@ -769,22 +780,47 @@ class RecordStore extends ChangeNotifier {
   }
 
   /// 删除自己管的所有家人的报告原件，识别出的文字和数字保留。
-  Future<int> deleteAllOriginals() async {
-    var n = 0;
+  Future<({int deleted, int failed, int pending})> deleteAllOriginals() async {
+    var deleted = 0, failed = 0, pending = 0;
     final mine = members.where((m) => m.owner == uid).map((m) => m.id).toSet();
     for (final r in records.where(
       (r) => r.kind == 'doc' && mine.contains(r.memberId),
     )) {
       final files = filesOf(r);
       if (files.isEmpty) continue;
-      await removeFiles(
-        originalsBucket,
-        files.map((f) => '${f['path']}').toList(),
-      );
-      await save('doc', {...r.data, 'files': <Json>[]}, old: r);
-      n += files.length;
+      final kept = <Json>[];
+      for (final file in files) {
+        final path = '${file['path'] ?? ''}';
+        if (path.isEmpty) {
+          kept.add(file);
+          failed++;
+          continue;
+        }
+        try {
+          final removed = await client.storage.from(originalsBucket).remove([
+            path,
+          ]);
+          if (removed.isEmpty) {
+            kept.add(file);
+            pending++;
+            continue;
+          }
+          deleted++;
+        } catch (_) {
+          kept.add(file);
+          failed++;
+        }
+      }
+      if (kept.length != files.length) {
+        try {
+          await save('doc', {...r.data, 'files': kept}, old: r);
+        } catch (_) {
+          pending += files.length - kept.length;
+          deleted -= files.length - kept.length;
+        }
+      }
     }
-    return n;
+    return (deleted: deleted, failed: failed, pending: pending);
   }
 
   // ───────── 家人 ─────────

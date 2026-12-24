@@ -12,6 +12,8 @@ import 'plan.dart';
 import 'pro.dart';
 import 'store.dart';
 import 'ui_common.dart';
+import 'v6.dart';
+import 'visit_pack.dart';
 
 class TodayTab extends StatefulWidget {
   const TodayTab({
@@ -19,17 +21,21 @@ class TodayTab extends StatefulWidget {
     required this.store,
     required this.onReschedule,
     this.headingKey,
+    this.onOpenPlan,
+    this.onOpenVisit,
   });
   final RecordStore store;
   final Future<void> Function() onReschedule;
   final Key? headingKey;
+  final void Function({String? date})? onOpenPlan;
+  final VoidCallback? onOpenVisit;
 
   @override
   State<TodayTab> createState() => _TodayTabState();
 }
 
 class _TodayTabState extends State<TodayTab> {
-  int quoteOffset = 0;
+  late DateTime selected = dateOnly(DateTime.now());
 
   void _schedule() {
     final store = widget.store;
@@ -40,283 +46,511 @@ class _TodayTabState extends State<TodayTab> {
     openPlanEditor(context, store);
   }
 
-  Widget _quote(DateTime now, {required bool inCard}) {
-    final line = Text(
-      quotes[quoteIndex(now, quoteOffset)],
-      style: TextStyle(fontSize: inCard ? 17 : 18, height: 1.6),
-    );
-    final row = Row(
-      children: [
-        const SizedBox(
-          width: 44,
-          height: 24,
-          child: CustomPaint(painter: RainbowPainter(soft: true)),
-        ),
-        const SizedBox(width: 12),
-        Expanded(child: line),
-      ],
-    );
-    void next() => setState(() => quoteOffset++);
-    if (inCard) {
-      return Semantics(
-        button: true,
-        label: '换一句',
-        child: CardBox(color: blush, onTap: next, child: row),
-      );
-    }
-    return Semantics(
-      button: true,
-      label: '换一句',
-      child: Material(
-        color: blush.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(22),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(22),
-          onTap: next,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: row,
-          ),
-        ),
-      ),
-    );
+  bool _isFollowUp(Record r) {
+    final title = '${r.data['title'] ?? ''}';
+    return r.data['type'] == '复查' ||
+        r.data['type'] == '检查' ||
+        RegExp('门诊|复诊|复查').hasMatch(title);
   }
 
-  Widget _mainCard(TodayCard card, Record? next, List<Record> docs) {
-    final store = widget.store;
-    switch (card) {
-      case TodayCard.nextUp:
-        return _Hero(
-          reminder: next!,
-          onTap: () => store.canEdit()
-              ? openPlanEditor(context, store, old: next)
-              : null,
-        );
-      case TodayCard.firstReport:
-        final member = store.current;
-        return FirstReportHero(
-          self: member.isSelf,
-          name: member.name,
-          onShoot: () => openShoot(context, store),
-          onSchedule: _schedule,
-        );
-      case TodayCard.latestReport:
-        final doc = docs.first;
-        return LatestReportHero(
-          title: latestReportTitle(doc.data),
-          body: latestReportBody(doc.data),
-          onSchedule: _schedule,
-          onOpen: () => openDoc(context, store, doc.id),
-        );
-      case TodayCard.unchanged:
-        if (next != null) {
-          return _Hero(
-            reminder: next,
-            onTap: () => store.canEdit()
-                ? openPlanEditor(context, store, old: next)
-                : null,
-          );
-        }
-        return CardBox(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                '最近没有安排',
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
-              ),
-              if (store.canEdit())
-                BigButton('加一个日程', tone: BigTone.soft, onPressed: _schedule),
-            ],
-          ),
-        );
-    }
+  List<Record> _dayItems(List<Record> reminders, String date) {
+    final list = reminders
+        .where((r) => '${r.data['date']}' == date && !isDone(r))
+        .toList()
+      ..sort((a, b) {
+        final t = '${a.data['time']}'.compareTo('${b.data['time']}');
+        return t != 0 ? t : a.id.compareTo(b.id);
+      });
+    return list;
   }
+
+  Record? _nextPlan(List<Record> reminders, String date) {
+    final future = reminders
+        .where(
+          (r) =>
+              !isDone(r) &&
+              '${r.data['date']}'.compareTo(date) > 0,
+        )
+        .toList()
+      ..sort(byDateTime);
+    if (future.isEmpty) return null;
+    final firstDay = '${future.first.data['date']}';
+    final same = future.where((r) => '${r.data['date']}' == firstDay);
+    return same.where(_isFollowUp).firstOrNull ?? same.first;
+  }
+
+  Future<void> _openProfile() => openArchiveMenu(
+    context,
+    widget.store,
+    onReschedule: widget.onReschedule,
+  );
 
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
-    final now = DateTime.now();
-    final greet = now.hour < 11
-        ? '早上好'
-        : now.hour < 14
-        ? '中午好'
-        : now.hour < 18
-        ? '下午好'
-        : '晚上好';
+    final side = v6Side(MediaQuery.sizeOf(context).width);
+    final date = day(selected);
+    final today = newDay();
     final reminders = store.of('reminder');
-    final docs = store.of('doc');
-    final next = upcoming(reminders).firstOrNull;
-    final card = todayCardFor(reminders: reminders, docs: docs, now: now);
-    // 自己还没有报告时，安慰短句改到日记卡片下面（稿①）。
-    // 替家人拍、以及「最近一份报告」按稿不放这句。有下一件事或沿用旧版时，短句仍在上方。
-    final quoteAtTop = card == TodayCard.nextUp || card == TodayCard.unchanged;
-    final quoteBelow = card == TodayCard.firstReport && store.current.isSelf;
-    final today =
-        store.of('note').where((n) => n.data['date'] == newDay()).toList()
-          ..sort(byDateTime);
+    final items = _dayItems(reminders, date);
+    final upcomingPlan = items.isEmpty ? _nextPlan(reminders, date) : null;
+    final idle = items.isEmpty && upcomingPlan == null && !store.loading;
+    final notes = store.of('note').toList()..sort(byDateTime);
+    final latestNote = notes.isEmpty ? null : notes.last;
+    final labs = store
+        .of('doc')
+        .where((d) => d.data['category'] == '血常规')
+        .length;
+    final weekStartDay = selected.subtract(Duration(days: selected.weekday - 1));
+    const weekNames = ['一', '二', '三', '四', '五', '六', '日'];
     return JournalScaffold(
-      child: SoftArrive(
+      child: RefreshIndicator(
+        onRefresh: store.refresh,
         child: Padding(
-          padding: const EdgeInsets.only(bottom: 36),
-          child: RefreshIndicator(
-      onRefresh: store.refresh,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
-        children: [
-          MemberBar(store: store),
-          const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          padding: EdgeInsets.fromLTRB(side, 8, side, 0),
+          child: Column(
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Flexible(
+                fit: idle ? FlexFit.loose : FlexFit.tight,
+                child: ListView(
+                  shrinkWrap: idle,
                   children: [
-                    Text(
-                      weekdayLabel(newDay()),
-                      style: const TextStyle(
-                        color: muted,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        height: 1.3,
+                    V6Mast(
+                      profileLabel: archiveLabel(
+                        self:
+                            store.current.isSelf &&
+                            store.current.owner == store.uid,
+                        name: store.displayName(store.current),
                       ),
+                      onProfile: _openProfile,
                     ),
-                    const SizedBox(height: 2),
-                    Text(greet, style: pageTitleStyle),
-                  ],
-                ),
-              ),
-              IconButton(
-                onPressed: lightPress(
-                  () => openSettings(context, store, widget.onReschedule),
-                ),
-                icon: const Icon(Icons.settings_outlined, size: 22),
-                tooltip: '设置',
-                style: IconButton.styleFrom(
-                  backgroundColor: sand,
-                  foregroundColor: teal,
-                  minimumSize: const Size(48, 48),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (quoteAtTop) ...[
-            const SizedBox(height: 18),
-            _quote(now, inCard: false),
-            const SizedBox(height: 18),
-          ] else
-            const SizedBox(height: 16),
-          if (store.unseenActivity > 0)
-            CardBox(
-              color: amberSoft,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => ActivityPage(store: store)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.notifications_active_outlined, color: amber),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      '家人有 ${store.unseenActivity} 条新动态：新的报告或看病笔记',
-                      style: const TextStyle(
-                        color: amber,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Text(
+                          '${selected.month}月${selected.day}日',
+                          style: const TextStyle(
+                            fontFamily: v6Sans,
+                            fontSize: 18,
+                            color: v6Ink,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          weekdayShort(selected),
+                          style: const TextStyle(
+                            fontFamily: v6Sans,
+                            fontSize: 15,
+                            color: v6Sub,
+                          ),
+                        ),
+                        const Spacer(),
+                        TextButton(
+                          onPressed: () => widget.onOpenPlan?.call(date: date),
+                          child: const Text(
+                            '日程',
+                            style: TextStyle(color: v6Sub, fontSize: 15),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const Icon(Icons.chevron_right, color: amber),
-                ],
-              ),
-            ),
-          _mainCard(card, next, docs),
-          CardBox(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  store.current.isSelf
-                      ? '今天想记点什么？'
-                      : '替${store.current.name}记点什么？',
-                  key: widget.headingKey,
-                  style: const TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (today.isNotEmpty)
-                  for (final n in today)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: Material(
-                        color: pageBg,
-                        borderRadius: BorderRadius.circular(14),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () => openJournal(context, store, old: n),
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${n.data['time'] ?? ''}',
-                                  style: const TextStyle(
-                                    color: muted,
-                                    fontSize: 13,
-                                  ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        for (var i = 0; i < 7; i++)
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => setState(
+                                () => selected = weekStartDay.add(
+                                  Duration(days: i),
                                 ),
-                                if ('${n.data['text'] ?? ''}'.isNotEmpty)
+                              ),
+                              child: Column(
+                                children: [
                                   Text(
-                                    '${n.data['text']}',
+                                    weekNames[i],
                                     style: const TextStyle(
-                                      fontSize: 16,
-                                      height: 1.6,
-                                    ),
-                                  ),
-                                if (n.data['temp'] != null)
-                                  Text(
-                                    '体温 ${n.data['temp']}℃',
-                                    style: const TextStyle(
-                                      color: muted,
                                       fontSize: 13,
+                                      color: v6Sub,
                                     ),
                                   ),
-                              ],
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${weekStartDay.add(Duration(days: i)).day}',
+                                    style: TextStyle(
+                                      fontSize: 32,
+                                      height: 40 / 32,
+                                      fontWeight:
+                                          day(
+                                                weekStartDay.add(
+                                                  Duration(days: i),
+                                                ),
+                                              ) ==
+                                              date
+                                          ? FontWeight.w400
+                                          : FontWeight.w300,
+                                      color: v6Ink,
+                                    ),
+                                  ),
+                                  Container(
+                                    width: 21,
+                                    height: 1.5,
+                                    color:
+                                        day(
+                                              weekStartDay.add(
+                                                Duration(days: i),
+                                              ),
+                                            ) ==
+                                            date
+                                        ? v6Ink
+                                        : Colors.transparent,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 22),
+                    if (store.loading)
+                      const Text('正在同步', style: TextStyle(color: v6Sub))
+                    else if (store.error != null)
+                      Text(store.error!, style: const TextStyle(color: v6Alert))
+                    else if (items.isNotEmpty) ...[
+                      for (final r in items.take(3))
+                        _AgendaRow(
+                          reminder: r,
+                          onTap: () => store.canEdit()
+                              ? openPlanEditor(context, store, old: r)
+                              : null,
+                        ),
+                      if (items.length > 3)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            onPressed: () =>
+                                widget.onOpenPlan?.call(date: date),
+                            child: Text(
+                              '还有 ${items.length - 3} 项',
+                              style: const TextStyle(
+                                color: v6Action,
+                                fontSize: 13,
+                              ),
                             ),
                           ),
                         ),
+                    ] else if (upcomingPlan != null)
+                      _CountdownBlock(
+                        selected: selected,
+                        today: today,
+                        plan: upcomingPlan,
+                        followUp: _isFollowUp(upcomingPlan),
+                        onOpen: () => store.canEdit()
+                            ? openPlanEditor(
+                                context,
+                                store,
+                                old: upcomingPlan,
+                              )
+                            : null,
+                        onAdd: _schedule,
+                      )
+                    else
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              date == today
+                                  ? (reminders.any(
+                                          (r) =>
+                                              '${r.data['date']}' == date &&
+                                              isDone(r),
+                                        )
+                                        ? '今天的安排已完成'
+                                        : '今天没有安排')
+                                  : '当天没有安排',
+                              style: const TextStyle(
+                                color: v6Sub,
+                                fontSize: 15,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: _schedule,
+                            child: const Text(
+                              '加日程',
+                              style: TextStyle(color: v6Action),
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextButton(
+                      onPressed: () => openJournal(context, store),
+                      child: const Text(
+                        '写随记',
+                        style: TextStyle(
+                          fontSize: 15,
+                          letterSpacing: 1.6,
+                          color: v6Ink,
+                        ),
                       ),
                     ),
-                if (store.canEdit())
-                  BigButton(
-                    today.isEmpty ? '写一写' : '再记一笔',
-                    onPressed: () => openJournal(context, store),
                   ),
-                BigButton(
-                  '这周记下的',
-                  tone: BigTone.outline,
-                  onPressed: () =>
-                      openWeek(context, store, weekStart(DateTime.now())),
+                  Container(width: 1, height: 22, color: v6Line),
+                  Expanded(
+                    child: TextButton(
+                      onPressed: () {
+                        widget.onOpenVisit?.call();
+                      },
+                      child: const Text(
+                        '想问医生',
+                        style: TextStyle(
+                          fontSize: 15,
+                          letterSpacing: 1.6,
+                          color: v6Ink,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const Divider(color: v6Line, height: 1),
+              _LinkRow(
+                title: '血检对比',
+                subtitle: labs == 0 ? '暂无' : '近${labs > 3 ? 3 : labs}次血常规',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => ComparePage(store: store)),
+                ),
+              ),
+              const Divider(color: v6Line, height: 1),
+              _LinkRow(
+                title: '给医生看',
+                subtitle: '先核对范围',
+                onTap: () {
+                  final open = openVisitPackPage;
+                  if (open != null) {
+                    open(context, store);
+                  } else {
+                    widget.onOpenVisit?.call();
+                  }
+                },
+              ),
+              if (latestNote != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 14, bottom: 8),
+                  child: InkWell(
+                    onTap: () => openJournal(context, store, old: latestNote),
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          const TextSpan(
+                            text: '最近随记  ',
+                            style: TextStyle(fontSize: 13, color: v6Sub),
+                          ),
+                          TextSpan(
+                            text: '${latestNote.data['text'] ?? ''}',
+                            style: const TextStyle(fontSize: 15, color: v6Ink),
+                          ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                )
+              else
+                const SizedBox(height: 12),
+              if (idle)
+                const Expanded(child: HalfFlowerBloom())
+              else
+                const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AgendaRow extends StatelessWidget {
+  const _AgendaRow({required this.reminder, required this.onTap});
+  final Record reminder;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final note = [
+      '${reminder.data['place'] ?? ''}'.trim(),
+      '${reminder.data['note'] ?? ''}'.trim(),
+    ].where((s) => s.isNotEmpty).join(' · ');
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 66,
+              child: Text(
+                clockText(reminder.data['time']).isEmpty
+                    ? '${reminder.data['time'] ?? ''}'
+                    : '${reminder.data['time']}',
+                style: const TextStyle(fontSize: 16, color: v6Ink),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${reminder.data['title']}',
+                    style: const TextStyle(fontSize: 15, color: v6Ink),
+                  ),
+                  if (note.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Row(
+                        children: [
+                          Container(width: 2, height: 14, color: v6Mark),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              note,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: v6Sub,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CountdownBlock extends StatelessWidget {
+  const _CountdownBlock({
+    required this.selected,
+    required this.today,
+    required this.plan,
+    required this.followUp,
+    required this.onOpen,
+    required this.onAdd,
+  });
+  final DateTime selected;
+  final String today;
+  final Record plan;
+  final bool followUp;
+  final VoidCallback onOpen;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final days = dayDiff(day(selected), '${plan.data['date']}') ?? 0;
+    final viewingToday = day(selected) == today;
+    final title = followUp ? '复查' : '${plan.data['title']}';
+    final headline = days == 1 && viewingToday
+        ? '明天$title'
+        : followUp
+        ? '距复查还有 $days 天'
+        : '$title · $days 天后';
+    final place = '${plan.data['place'] ?? ''}'.trim();
+    final note = '${plan.data['note'] ?? ''}'.trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: InkWell(
+                onTap: onOpen,
+                child: Text(
+                  headline,
+                  style: const TextStyle(fontSize: 18, color: v6Ink),
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: onAdd,
+              child: const Text('加日程', style: TextStyle(color: v6Action)),
+            ),
+          ],
+        ),
+        InkWell(
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${monthDay(plan.data['date'])}  ${plan.data['time'] ?? ''}  ${plan.data['title']}${place.isEmpty ? '' : '  $place'}',
+                    style: const TextStyle(fontSize: 15, color: v6Ink),
+                  ),
+                ),
+                const Icon(Icons.chevron_right, size: 16, color: v6Sub),
+              ],
+            ),
+          ),
+        ),
+        if (note.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
+              children: [
+                Container(width: 2, height: 14, color: v6Mark),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    note,
+                    style: const TextStyle(fontSize: 13, color: v6Sub),
+                  ),
                 ),
               ],
             ),
           ),
-          if (quoteBelow) _quote(now, inCard: true),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(4, 8, 4, 0),
-            child: Text(
-              '这里只帮你整理和提醒，不替代医生的判断。',
-              style: TextStyle(color: muted, fontSize: 13),
-            ),
-          ),
-        ],
-      ),
-          ),
+      ],
+    );
+  }
+}
+
+class _LinkRow extends StatelessWidget {
+  const _LinkRow({
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: SizedBox(
+        height: 56,
+        child: Row(
+          children: [
+            Text(title, style: const TextStyle(fontSize: 15, color: v6Ink)),
+            const Spacer(),
+            Text(subtitle, style: const TextStyle(fontSize: 13, color: v6Sub)),
+            const Icon(Icons.chevron_right, size: 16, color: v6Sub),
+          ],
         ),
       ),
     );
@@ -527,77 +761,6 @@ class _TealHeroButton extends StatelessWidget {
   }
 }
 
-class _Hero extends StatelessWidget {
-  const _Hero({required this.reminder, required this.onTap});
-  final Record reminder;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final n = daysFromToday(reminder.data['date']) ?? 0;
-    final note = '${reminder.data['note'] ?? ''}'.trim();
-    return _PinePanel(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: n <= 2 ? daysText(n) : '$n',
-                    style: const TextStyle(
-                      fontSize: 46,
-                      fontWeight: FontWeight.w600,
-                      height: 1,
-                      color: teal,
-                    ),
-                  ),
-                  if (n > 2)
-                    const TextSpan(
-                      text: ' 天后',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        color: teal,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              '${reminder.data['title']}',
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w600,
-                height: 1.35,
-                color: ink,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${weekdayLabel(reminder.data['date'])} ${clockText(reminder.data['time'])}',
-              style: const TextStyle(fontSize: 16, color: muted),
-            ),
-            if (note.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              const Divider(color: line, height: 1),
-              const SizedBox(height: 10),
-              Text(
-                note,
-                style: const TextStyle(fontSize: 15, height: 1.5, color: ink),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _PinePanel extends StatelessWidget {
   const _PinePanel({required this.child, this.onTap});
   final Widget child;
@@ -657,6 +820,48 @@ class _PinePanel extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<void> openArchiveMenu(
+  BuildContext context,
+  RecordStore store, {
+  Future<void> Function()? onReschedule,
+}) {
+  return showSheet<void>(
+    context,
+    SheetFrame(
+      title: '我的档案',
+      children: [
+        for (final m in store.visibleMembers)
+          ListTile(
+            title: Text(store.displayName(m)),
+            trailing: m.id == store.current.id
+                ? const Icon(Icons.check, color: teal)
+                : null,
+            onTap: () async {
+              await store.setCurrent(m.id);
+              if (context.mounted) Navigator.pop(context);
+            },
+          ),
+        ListTile(
+          title: const Text('家人管理'),
+          onTap: () {
+            Navigator.pop(context);
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => MembersPage(store: store)),
+            );
+          },
+        ),
+        ListTile(
+          title: const Text('设置'),
+          onTap: () {
+            Navigator.pop(context);
+            openSettings(context, store, onReschedule ?? () async {});
+          },
+        ),
+      ],
+    ),
+  );
 }
 
 void openSettings(
@@ -789,8 +994,13 @@ void openSettings(
               ))
                 return;
               try {
-                final n = await store.deleteAllOriginals();
-                if (c.mounted) message(c, '已删除 $n 个原件');
+                final result = await store.deleteAllOriginals();
+                if (c.mounted) {
+                  message(
+                    c,
+                    '已删除 ${result.deleted} 件 · 失败 ${result.failed} 件 · 待同步 ${result.pending} 件',
+                  );
+                }
               } catch (e) {
                 if (c.mounted) message(c, humanError(e));
               }
@@ -811,10 +1021,19 @@ void openSettings(
                 return;
               }
               try {
-                final files = await exportAccountBundle(store);
+                final bundle = await exportAccountBundle(store);
                 if (!c.mounted) return;
+                if (bundle.failed.isNotEmpty) {
+                  final sharePartial = await confirm(
+                    c,
+                    '已备好 ${bundle.got}/${bundle.expected} 件，${bundle.failed.length} 件下载失败',
+                    bundle.failed.join('\n'),
+                    ok: '仅分享已备好的文件',
+                  );
+                  if (!sharePartial) return;
+                }
                 await share_plus.Share.shareXFiles([
-                  for (final file in files) XFile(file.path),
+                  for (final file in bundle.files) XFile(file.path),
                 ]);
               } catch (e) {
                 if (c.mounted) message(c, humanError(e));

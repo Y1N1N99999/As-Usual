@@ -60,7 +60,7 @@ void main() {
       meds: const [],
     );
     final line = prep.facts.single.text;
-    expect(line, '化疗：已做 1 次，共 3 次。下次是第 2 次，${monthDay(rel(7))}。');
+    expect(line, '化疗：已做 0 次 · 待确认 1 次 · 待进行 2 次。下次 ${monthDay(rel(7))}。');
     expect(prep.materials.single.kind, 'course');
     expect(prep.canDraft, isTrue);
     expect(prep.prompts, isEmpty);

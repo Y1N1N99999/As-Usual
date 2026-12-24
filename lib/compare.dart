@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'domain.dart';
+import 'lab_judge.dart';
 
 /// 复查对比只复述报告上的数字和字眼，不判断病情。
 const compareDisclaimer = '只作记录对比，具体请问医生。';
@@ -584,12 +585,16 @@ bool hasPriorImaging(List<Record> docs, Json data, {String exceptId = ''}) {
   return false;
 }
 
-String flagWord(Json m) => switch (itemFlag(m)) {
-  '↑' => '高了',
-  '↓' => '低了',
-  '+' => '不是阴性',
-  _ => '范围内',
-};
+String flagWord(Json m) {
+  final j = judgeItem(m);
+  return switch (j.kind) {
+    LabKind.high => '高了',
+    LabKind.low => '低了',
+    LabKind.qualitative => j.flag == '+' ? '不是阴性' : (j.note.isEmpty ? '定性' : j.note),
+    LabKind.pending || LabKind.conflict => '待核对',
+    LabKind.inRange => '范围内',
+  };
+}
 
 double? rangeDistance(Json m) {
   final v = numeric(m['value']);
@@ -601,22 +606,15 @@ double? rangeDistance(Json m) {
   return null;
 }
 
-/// 好转、加重、恢复正常、仍异常。只比较两次记录相对参考范围的距离。
+/// 只比较数值方向。参考范围不同或口径不明时不计算升降。
 String labChangeLabel(Json earlier, Json later) {
-  final a = itemFlag(earlier);
-  final b = itemFlag(later);
-  if (a.isEmpty && b.isEmpty) return '';
-  if (a.isNotEmpty && b.isEmpty) return '恢复正常';
-  if (a.isEmpty && b.isNotEmpty) return '加重';
-  if (a == '+' || b == '+')
-    return a == '+' && b == '+' ? '仍异常' : (b.isEmpty ? '恢复正常' : '加重');
-  if (a != b) return '仍异常';
-  final da = rangeDistance(earlier);
-  final db = rangeDistance(later);
-  if (da == null || db == null) return '仍异常';
-  if (db + 0.0001 < da) return '好转';
-  if (db > da + 0.0001) return '加重';
-  return '仍异常';
+  if (!rangesComparable(earlier, later)) return '两次参考范围不同';
+  final a = numeric(earlier['value']);
+  final b = numeric(later['value']);
+  if (a == null || b == null) return '';
+  if (b > a) return '增加';
+  if (b < a) return '减少';
+  return '数值相同';
 }
 
 class LabPoint {
@@ -625,11 +623,19 @@ class LabPoint {
     required this.value,
     required this.mark,
     this.number,
+    this.docId = '',
+    this.hospital = '',
+    this.reference = '',
+    this.printedFlag = '',
   });
   final String date;
   final String value;
   final String mark;
   final double? number;
+  final String docId;
+  final String hospital;
+  final String reference;
+  final String printedFlag;
 }
 
 class LabCard {
@@ -643,6 +649,8 @@ class LabCard {
     required this.trend,
     this.low,
     this.high,
+    this.comparable = true,
+    this.anchorDocId = '',
   });
 
   final String keyId;
@@ -654,6 +662,8 @@ class LabCard {
   final List<TrendPoint> trend;
   final double? low;
   final double? high;
+  final bool comparable;
+  final String anchorDocId;
 
   String get subtitle {
     if (unit.isEmpty && reference.isEmpty) return '按报告原文';
@@ -666,33 +676,22 @@ class LabCard {
 String markFace(String mark) => switch (mark) {
   '高了' => '偏高',
   '低了' => '偏低',
-  '范围内' => '正常',
+  '范围内' => '范围内',
+  '待核对' => '待核对',
   _ => mark,
 };
 
-/// 卡片右上角的状态，按两次结果相对参考范围来写，不下诊断。
+/// 卡片右上角只写数值方向或不可比原因，不写好转、加重。
 String designStatus(LabCard card) {
-  final last = card.points.isEmpty ? '' : card.points.last.mark;
+  if (card.change == '两次参考范围不同') return '两次参考范围不同';
+  if (card.points.length < 2) {
+    final last = card.points.isEmpty ? '' : card.points.last.mark;
+    return markFace(last);
+  }
   return switch (card.change) {
-    '恢复正常' => '回到正常',
-    '好转' =>
-      last == '高了'
-          ? '下降，仍偏高'
-          : last == '低了'
-          ? '上升，仍偏低'
-          : '好转',
-    '加重' =>
-      last == '高了'
-          ? '升高，仍偏高'
-          : last == '低了'
-          ? '下降，仍偏低'
-          : '加重',
-    '仍异常' =>
-      last == '高了'
-          ? '仍偏高'
-          : last == '低了'
-          ? '仍偏低'
-          : '仍异常',
+    '增加' => '数值增加',
+    '减少' => '数值减少',
+    '数值相同' => '数值相同',
     _ => card.change,
   };
 }
@@ -705,69 +704,84 @@ String _numText(double v) {
 
 String compareSentence(LabCard card) {
   if (card.points.length < 2) return '记下了，下次复查可以比。';
+  if (card.change == '两次参考范围不同' || !card.comparable) {
+    final earlier = card.points[card.points.length - 2];
+    final later = card.points.last;
+    return '两次参考范围不同。上次 ${earlier.value}${card.unit.isEmpty ? '' : ' ${card.unit}'}，参考 ${earlier.reference.isEmpty ? '未写' : earlier.reference}；这次 ${later.value}${card.unit.isEmpty ? '' : ' ${card.unit}'}，参考 ${later.reference.isEmpty ? '未写' : later.reference}。';
+  }
   final earlier = card.points[card.points.length - 2];
   final later = card.points.last;
   final a = earlier.number;
   final b = later.number;
-  var delta = '';
-  if (a != null && b != null && a != b) {
-    final unit = card.unit.isEmpty ? '' : ' ${card.unit}';
-    delta = b > a
-        ? '比上次高了 ${_numText(b - a)}$unit'
-        : '比上次低了 ${_numText(a - b)}$unit';
-  } else if (a != null && b != null) {
-    delta = '和上次一样';
-  }
-  final tail = switch (card.change) {
-    '恢复正常' => '已回到报告写的参考范围',
-    '好转' => later.mark == '高了' ? '仍高于参考范围' : '仍低于参考范围',
-    '加重' => later.mark == '低了' ? '比参考范围更低' : '仍超出参考范围',
-    '仍异常' => '仍在参考范围外',
-    _ => card.points.every((p) => p.mark == '范围内') ? '两次都在报告写的参考范围内' : '',
-  };
-  if (delta.isEmpty) return tail.isEmpty ? '只作记录对比。' : '$tail。';
-  if (tail.isEmpty) return '$delta。';
-  return '$delta，$tail。';
+  if (a == null || b == null) return '只列出原值，不计算变化。';
+  final unit = card.unit.isEmpty ? '' : ' ${card.unit}';
+  if (b > a) return '比上次增加 ${_numText(b - a)}$unit。';
+  if (b < a) return '比上次减少 ${_numText(a - b)}$unit。';
+  return '数值相同。';
+}
+
+Record? previousComparableDoc(Record current, List<Record> docs, String key) {
+  if (examDatePending(current.data)) return null;
+  final currentDate = '${current.data['date']}';
+  final earlier =
+      docs
+          .where(
+            (d) =>
+                d.id != current.id &&
+                d.memberId == current.memberId &&
+                labCategories.contains(d.data['category']) &&
+                !examDatePending(d.data) &&
+                '${d.data['date']}'.compareTo(currentDate) < 0 &&
+                itemsOf(d).any((m) => metricKey(m) == key),
+          )
+          .toList()
+        ..sort(byDateTime);
+  if (earlier.isEmpty) return null;
+  return earlier.last;
+}
+
+List<Record> sameDayCandidates(Record current, List<Record> docs, String key) {
+  if (examDatePending(current.data)) return const [];
+  final date = '${current.data['date']}';
+  return [
+    for (final d in docs)
+      if (d.id != current.id &&
+          d.memberId == current.memberId &&
+          labCategories.contains(d.data['category']) &&
+          '${d.data['date']}' == date &&
+          itemsOf(d).any((m) => metricKey(m) == key))
+        d,
+  ];
 }
 
 String labFollowLine(Record current, List<Record> docs) {
   if (!labCategories.contains('${current.data['category']}')) return '';
-  final dates = {
-    for (final d in docs)
-      if (labCategories.contains(d.data['category']) &&
-          '${d.data['date']}'.isNotEmpty)
-        '${d.data['date']}',
-  };
-  final mine = itemsOf(current).map(metricKey).toSet();
-  final cards = labCompareCards(
-    docs,
-    dates,
-    onlyAbnormal: false,
-  ).where((c) => mine.contains(c.keyId) && c.points.length >= 2);
-  if (cards.isEmpty) return '记下了，下次复查可以比';
-  final better = cards
-      .where((c) => c.change == '恢复正常' || c.change == '好转')
-      .length;
-  final stillHigh = cards
-      .where(
-        (c) =>
-            (c.change == '仍异常' || c.change == '加重') &&
-            c.points.last.mark == '高了',
-      )
-      .length;
-  final stillLow = cards
-      .where(
-        (c) =>
-            (c.change == '仍异常' || c.change == '加重') &&
-            c.points.last.mark == '低了',
-      )
-      .length;
-  final parts = <String>[
-    if (better > 0) '$better 项好转',
-    if (stillHigh > 0) '$stillHigh 项仍偏高',
-    if (stillLow > 0) '$stillLow 项仍偏低',
-  ];
-  return parts.isEmpty ? '和上次比，都在参考范围内' : parts.join(' · ');
+  if (examDatePending(current.data)) return '检查日期待核对，暂不比较';
+  final mine = itemsOf(current);
+  if (mine.isEmpty) return '记下了，下次复查可以比';
+  var compared = 0;
+  var pending = 0;
+  var changed = 0;
+  String? prevDate;
+  for (final item in mine) {
+    final key = metricKey(item);
+    final sameDay = sameDayCandidates(current, docs, key);
+    if (sameDay.length > 1) return '同日有多份可比报告，请选择上次';
+    final prev = previousComparableDoc(current, docs, key);
+    if (prev == null) continue;
+    compared++;
+    prevDate ??= '${prev.data['date']}';
+    final prevItem = itemsOf(prev).firstWhere((m) => metricKey(m) == key);
+    final label = labChangeLabel(prevItem, item);
+    if (label == '两次参考范围不同' || judgeItem(item).needsReview) pending++;
+    if (label == '增加' || label == '减少') changed++;
+  }
+  if (compared == 0) return '暂无更早的可比报告';
+  final title =
+      '本次 ${reportDateShort(current.data['date'])} · 上次 ${reportDateShort(prevDate)}';
+  if (pending > 0) return '$title · $pending 项待核对';
+  if (changed > 0) return '$title · $changed 项数值有变化';
+  return '$title · 数值相同或仅列出原值';
 }
 
 /// 只列出至少有一次超出报告参考范围（或定性不是阴性）的项目。同名不同单位不会并到一张卡。
@@ -775,13 +789,24 @@ List<LabCard> labCompareCards(
   List<Record> docs,
   Set<String> dates, {
   bool onlyAbnormal = true,
+  String? anchorDocId,
 }) {
+  Record? anchor;
+  if (anchorDocId != null && anchorDocId.isNotEmpty) {
+    anchor = docs.where((d) => d.id == anchorDocId).firstOrNull;
+    if (anchor == null) return const [];
+  }
   final labs =
       docs
           .where(
             (d) =>
                 labCategories.contains(d.data['category']) &&
-                dates.contains('${d.data['date']}'),
+                !examDatePending(d.data) &&
+                dates.contains('${d.data['date']}') &&
+                (anchor == null ||
+                    d.memberId == anchor.memberId &&
+                        '${d.data['date']}'.compareTo('${anchor.data['date']}') <=
+                            0),
           )
           .toList()
         ..sort(byDateTime);
@@ -814,6 +839,10 @@ List<LabCard> labCompareCards(
           value: '${item['value'] ?? ''}',
           mark: flagWord(item),
           number: numeric(item['value']),
+          docId: entry.key.id,
+          hospital: '${entry.key.data['hospital'] ?? ''}',
+          reference: rangeText(item),
+          printedFlag: printedLabFlag(item['flag']),
         ),
       );
       final value = numeric(item['value']);
@@ -821,23 +850,61 @@ List<LabCard> labCompareCards(
       if (value != null && parsed != null)
         trend.add(TrendPoint(parsed, value, abnormal(item)));
     }
-    if (onlyAbnormal && !points.any((p) => p.mark != '范围内')) continue;
-    final change = raws.length >= 2
-        ? labChangeLabel(raws[raws.length - 2], raws.last)
+    if (onlyAbnormal &&
+        !points.any((p) => p.mark != '范围内' && p.mark != '待核对') &&
+        !raws.any(itemNeedsReview)) {
+      continue;
+    }
+    if (anchor != null && !points.any((p) => p.docId == anchor!.id)) continue;
+    Json? earlierRaw;
+    Json? laterRaw;
+    if (anchor != null) {
+      final laterIndex = points.lastIndexWhere((p) => p.docId == anchor!.id);
+      if (laterIndex < 0) continue;
+      laterRaw = raws[laterIndex];
+      if (laterIndex > 0) earlierRaw = raws[laterIndex - 1];
+      final keepPoints = <LabPoint>[
+        if (laterIndex > 0) points[laterIndex - 1],
+        points[laterIndex],
+      ];
+      points
+        ..clear()
+        ..addAll(keepPoints);
+      final keepRaws = <Json>[
+        if (laterIndex > 0) raws[laterIndex - 1],
+        raws[laterIndex],
+      ];
+      raws
+        ..clear()
+        ..addAll(keepRaws);
+    } else if (raws.length >= 2) {
+      earlierRaw = raws[raws.length - 2];
+      laterRaw = raws.last;
+    }
+    final comparable =
+        earlierRaw != null &&
+        laterRaw != null &&
+        rangesComparable(earlierRaw, laterRaw) &&
+        numeric(earlierRaw['value']) != null &&
+        numeric(laterRaw['value']) != null;
+    final change = earlierRaw != null && laterRaw != null
+        ? labChangeLabel(earlierRaw, laterRaw)
         : '';
     final last = raws.last;
-    final (lo, hi) = boundsOf(last);
+    final (lo, hi) = comparable ? boundsOf(last) : (null, null);
     cards.add(
       LabCard(
         keyId: key,
         name: metricName(last),
         unit: '${last['unit'] ?? ''}'.trim(),
-        reference: rangeText(last),
+        reference: comparable ? rangeText(last) : '',
         points: points,
         change: change,
-        trend: trend,
+        trend: comparable ? trend : const [],
         low: lo,
         high: hi,
+        comparable: comparable || raws.length < 2,
+        anchorDocId: anchor?.id ?? '',
       ),
     );
   }
@@ -855,7 +922,8 @@ String? compareOffer(List<Record> docs, Json draft) {
     return hasPriorImaging(docs, draft) ? 'imaging' : 'imaging_new';
   }
   if (labCategories.contains('${draft['category']}') &&
-      hasPriorAbnormalLabs(docs))
+      hasPriorAbnormalLabs(docs) &&
+      !examDatePending(draft))
     return 'labs';
   return null;
 }

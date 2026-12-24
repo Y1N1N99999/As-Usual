@@ -8,6 +8,7 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'domain.dart';
+import 'lab_judge.dart';
 import 'pdf_sheets.dart';
 import 'photo_edit.dart';
 import 'photo_edit_ui.dart';
@@ -596,7 +597,8 @@ class _CapturePageState extends State<CapturePage> {
   Json _blank() => {
     'category': '其他',
     'title': '其他',
-    'date': newDay(),
+    'date': '',
+    'date_status': 'pending',
     'hospital': '',
     'items': <Json>[],
   };
@@ -764,7 +766,7 @@ class _CapturePageState extends State<CapturePage> {
     required Json draft,
     String? warning,
   }) async {
-    if ('${draft['date'] ?? ''}'.isEmpty) draft['date'] = newDay();
+    stampExamDate(draft);
     normalizeRecognizedReport(draft);
     final groups = _pageGroups();
     await _dropTemps();
@@ -1012,8 +1014,7 @@ class _CapturePageState extends State<CapturePage> {
       }
     }
     final targets = [
-      for (final p in pages)
-        if (!p.skipRecognize) p,
+      for (final p in pages) p,
     ];
     for (var i = 0; i < targets.length; i++) {
       final page = targets[i];

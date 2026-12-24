@@ -85,7 +85,8 @@ Deno.serve(async (req) => {
     if (body.action === 'summarize') {
       const key = dashscopeKey('NOTE_API_KEY');
       if (!key) return reply({ error: 'note_not_configured' }, 503);
-      const visitDate = typeof body.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : new Date().toISOString().slice(0, 10);
+      const visitDate = typeof body.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : '';
+      if (!visitDate) return reply({ error: 'visit_date_required' }, 400);
       const lines: Line[] = (Array.isArray(body.lines) ? body.lines : []).slice(0, 600).map((l: Record<string, unknown>) => ({
         speaker: String(l?.speaker ?? '0').slice(0, 4),
         start: Math.max(0, Number(l?.start) || 0),

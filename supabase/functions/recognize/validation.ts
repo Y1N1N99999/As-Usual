@@ -56,10 +56,10 @@ function splitReference(reference: string): { low: string; high: string } {
     if (Number.isFinite(a) && Number.isFinite(b) && a <= b) return { low: between[1], high: between[2] };
     return { low: '', high: '' };
   }
-  const lt = s.match(/^[<≤](\d+(?:\.\d+)?|\.\d+)$/);
-  if (lt) return { low: '', high: lt[1] };
-  const gt = s.match(/^[>≥](\d+(?:\.\d+)?|\.\d+)$/);
-  if (gt) return { low: gt[1], high: '' };
+  const lt = s.match(/^([<≤])(\d+(?:\.\d+)?|\.\d+)$/);
+  if (lt) return { low: '', high: lt[2] };
+  const gt = s.match(/^([>≥])(\d+(?:\.\d+)?|\.\d+)$/);
+  if (gt) return { low: gt[2], high: '' };
   return { low: '', high: '' };
 }
 

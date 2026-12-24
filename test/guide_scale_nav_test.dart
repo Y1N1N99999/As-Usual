@@ -240,7 +240,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('今天想记点什么？'), findsOneWidget);
+    expect(find.text('写随记'), findsOneWidget);
     expect(find.text('想到什么就写什么，也可以直接说。'), findsNothing);
 
     await tester.pumpWidget(MaterialApp(home: JournalPage(store: store)));
@@ -307,7 +307,7 @@ void main() {
               ),
             ],
           ),
-          bottomNavigationBar: HomeNavBar(tab: 0, onSelect: (_) {}),
+          bottomNavigationBar: HomeNavBar(tab: 0, onSelect: (_) {}, onAdd: () {}),
         ),
       ),
     );
