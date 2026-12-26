@@ -44,8 +44,8 @@ void main() {
     expect(prep.canDraft, isFalse);
     expect(prep.visitSoon, isFalse);
     expect(prep.prompts, isEmpty);
-    expect(prep.facts.single.text, contains('下次看病'));
-    expect(prep.facts.single.text, contains('上午9点30分'));
+    expect(prep.facts.single.text, contains('下次就诊'));
+    expect(prep.facts.single.text, contains('09:30'));
   });
 
   test('course progress names the next session from stored dates', () {

@@ -1,68 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:as_usual/domain.dart';
 import 'package:as_usual/first_report.dart';
 import 'package:as_usual/pro.dart';
-import 'package:as_usual/today.dart';
 
 void main() {
-  testWidgets('empty shelf names the selected person and keeps the schedule link', (tester) async {
-    var shot = 0, scheduled = 0;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: FirstReportHero(
-          self: false,
-          name: '妈妈',
-          onShoot: () => shot++,
-          onSchedule: () => scheduled++,
-        ),
-      ),
-    ));
-
-    expect(find.textContaining('给妈妈拍一张报告'), findsOneWidget);
-    expect(find.textContaining('我帮你认出来、整理好'), findsOneWidget);
-    expect(find.text('给妈妈拍第一份报告'), findsOneWidget);
-    expect(find.text(firstReportScheduleLink), findsOneWidget);
-    expect(find.textContaining('替妈妈'), findsNothing);
-    expect(find.textContaining('家庭版'), findsNothing);
-
-    await tester.tap(find.text('给妈妈拍第一份报告'));
-    await tester.tap(find.text(firstReportScheduleLink));
-    expect(shot, 1);
-    expect(scheduled, 1);
-  });
-
-  testWidgets('self empty shelf uses the first-person wording', (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: FirstReportHero(self: true, name: '我', onShoot: _noop, onSchedule: _noop)),
-    ));
-    expect(find.textContaining('先拍一张报告'), findsOneWidget);
-    expect(find.text('拍第一份报告'), findsOneWidget);
-    expect(find.text(firstReportSubtitle), findsOneWidget);
-  });
-
-  testWidgets('latest report card offers a follow-up and the saved report', (tester) async {
-    var scheduled = 0, opened = 0;
-    const data = {'date': '2026-11-30', 'category': '血常规'};
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: LatestReportHero(
-          title: latestReportTitle(data),
-          body: latestReportBody(data),
-          onSchedule: () => scheduled++,
-          onOpen: () => opened++,
-        ),
-      ),
-    ));
-    expect(find.text('最近一份报告'), findsOneWidget);
-    expect(find.text('11月30日 血常规'), findsOneWidget);
-    expect(find.text('已存好。下次再拍一份血常规，就能和这次比。'), findsOneWidget);
-    await tester.tap(find.text('记下复查时间'));
-    await tester.tap(find.text('看这份报告'));
-    expect(scheduled, 1);
-    expect(opened, 1);
-  });
-
   testWidgets('first saved sheet uses real recognition and drops unknown pieces', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(

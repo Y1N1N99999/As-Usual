@@ -10,12 +10,12 @@ import 'package:flutter/services.dart';
 import 'domain.dart';
 import 'ui_common.dart';
 
-const rehabMinuteChoices = [15, 20, 30, 40, 45, 60, 75, 90, 120, 150, 180];
+const treatmentMinuteChoices = [15, 20, 30, 40, 45, 60, 75, 90, 120, 150, 180];
 
-int nearestRehabMinutes(int minutes) {
-  var best = rehabMinuteChoices.first;
+int nearestTreatmentMinutes(int minutes) {
+  var best = treatmentMinuteChoices.first;
   var gap = (minutes - best).abs();
-  for (final choice in rehabMinuteChoices) {
+  for (final choice in treatmentMinuteChoices) {
     final next = (minutes - choice).abs();
     if (next < gap) {
       best = choice;
@@ -57,13 +57,13 @@ Future<DateTime?> showScheduleDatePicker(
   return showDialog<DateTime>(
     context: context,
     builder: (dialogContext) => Dialog(
-      backgroundColor: Colors.white,
+      backgroundColor: pageBg,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: RepaintBoundary(
         key: const Key('schedule_date_dialog'),
         child: ColoredBox(
-          color: Colors.white,
+          color: pageBg,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
             child: CalendarDatePicker(
@@ -101,7 +101,7 @@ Future<String> showScheduleTimePicker(BuildContext context, String initial) {
   var minute = int.parse(parts[1]);
   return showModalBottomSheet<void>(
     context: context,
-    backgroundColor: Colors.white,
+    backgroundColor: pageBg,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -109,7 +109,7 @@ Future<String> showScheduleTimePicker(BuildContext context, String initial) {
       boundaryKey: const Key('schedule_time_sheet'),
       child: CupertinoDatePicker(
         mode: CupertinoDatePickerMode.time,
-        use24hFormat: false,
+        use24hFormat: true,
         initialDateTime: DateTime(2020, 1, 1, hour, minute),
         onDateTimeChanged: (value) {
           hour = value.hour;
@@ -124,10 +124,10 @@ Future<String> showScheduleTimePicker(BuildContext context, String initial) {
 }
 
 Future<int> showScheduleDurationPicker(BuildContext context, int initial) {
-  var selected = nearestRehabMinutes(initial);
+  var selected = nearestTreatmentMinutes(initial);
   return showModalBottomSheet<void>(
     context: context,
-    backgroundColor: Colors.white,
+    backgroundColor: pageBg,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -150,7 +150,7 @@ class _DurationWheel extends StatefulWidget {
 class _DurationWheelState extends State<_DurationWheel> {
   late final FixedExtentScrollController controller =
       FixedExtentScrollController(
-        initialItem: rehabMinuteChoices.indexOf(widget.initial),
+        initialItem: treatmentMinuteChoices.indexOf(widget.initial),
       );
 
   @override
@@ -166,9 +166,9 @@ class _DurationWheelState extends State<_DurationWheel> {
         scrollController: controller,
         itemExtent: 40,
         onSelectedItemChanged: (index) =>
-            widget.onChanged(rehabMinuteChoices[index]),
+            widget.onChanged(treatmentMinuteChoices[index]),
         children: [
-          for (final minutes in rehabMinuteChoices)
+          for (final minutes in treatmentMinuteChoices)
             Center(
               child: Text(
                 durationLabel(minutes),
@@ -197,7 +197,7 @@ class _PickerSheet extends StatelessWidget {
     return RepaintBoundary(
       key: boundaryKey,
       child: ColoredBox(
-        color: Colors.white,
+        color: pageBg,
         child: SafeArea(
           top: false,
           child: SizedBox(
@@ -289,7 +289,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
   final everyCtrl = FixedExtentScrollController(initialItem: 6);
   final countCtrl = FixedExtentScrollController(initialItem: 7);
 
-  late String type = '检查';
+  late String type = '就诊';
   late String date = day(DateTime.now().add(const Duration(days: 1)));
   var time = '09:00';
   var minutes = 30;
@@ -319,7 +319,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
 
   void _read(Json data) {
     final stored = '${data['type'] ?? ''}'.trim();
-    type = scheduleTypeOf(stored.isEmpty ? '检查' : stored);
+    type = scheduleTypeOf(stored.isEmpty ? '就诊' : stored);
     final parsedDate = '${data['date'] ?? ''}'.trim();
     final fromNote = data['from_note'] == true;
     date = DateTime.tryParse(parsedDate) == null
@@ -328,21 +328,33 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
     time = fromNote && '${data['time'] ?? ''}'.trim().isEmpty
         ? ''
         : normalizeClock('${data['time'] ?? ''}');
+    if (!widget.editing &&
+        !fromNote &&
+        data['time'] == null &&
+        date == newDay()) {
+      final now = DateTime.now();
+      if (now.hour >= 9 && now.hour < 23) {
+        time = normalizeClock('${now.hour + 1}:00');
+      }
+      if (now.hour == 23) time = '23:59';
+    }
     place.text = '${data['place'] ?? ''}'.trim();
     final title = _stripSession('${data['title'] ?? ''}');
     final note = '${data['note'] ?? ''}'.trim();
     remark.text = switch (type) {
       '检查' => title == '检查' ? '' : title,
-      '用药' || '其他' => note,
+      '用药' || '其他' || '就诊' => note,
       _ => '',
     };
+    if (type == '就诊' || type == '治疗')
+      name.text = title == type || title == '\u590d\u5065' ? '' : title;
     if (type == '其他') name.text = title == '其他' ? '' : title;
-    if (type == '复健') {
+    if (type == '治疗') {
       observation.text = note;
       final storedMinutes = data['minutes'] is num
           ? (data['minutes'] as num).toInt()
           : int.tryParse('${data['minutes'] ?? ''}');
-      minutes = nearestRehabMinutes(storedMinutes ?? 30);
+      minutes = nearestTreatmentMinutes(storedMinutes ?? 30);
     }
     final slots = medSlotsOf(data['slots']);
     if (slots.isNotEmpty) {
@@ -374,7 +386,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
   void _setType(String next) {
     setState(() {
       type = next;
-      if (next == '复健') minutes = nearestRehabMinutes(minutes);
+      if (next == '治疗') minutes = nearestTreatmentMinutes(minutes);
       if (next == '用药' && slotEditors.isEmpty) {
         slotEditors = [
           _SlotEditor('08:00', const [MedDose('')]),
@@ -404,7 +416,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
         case '用药':
           everyDays = 1;
           count = 7;
-        case '复健':
+        case '治疗':
           everyDays = 1;
           count = 10;
         case '检查':
@@ -428,7 +440,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
     name: name.text,
     place: place.text,
     observation: observation.text,
-    minutes: type == '复健' ? minutes : 0,
+    minutes: type == '治疗' ? minutes : 0,
     slots: [
       for (final slot in slotEditors)
         MedSlot(slot.time, [
@@ -446,6 +458,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
   );
 
   Future<void> _save() async {
+    if (busy) return;
     final input = _input();
     final error = scheduleError(input);
     if (error != null) {
@@ -630,23 +643,39 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
 
   Widget _chips() {
     return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+      alignment: WrapAlignment.spaceBetween,
+      spacing: 4,
       children: [
         for (final item in scheduleTypes)
-          ChoiceChip(
-            label: Text(item),
+          Semantics(
             selected: type == item,
-            showCheckmark: false,
-            labelStyle: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: type == item ? Colors.white : ink,
+            button: true,
+            child: InkWell(
+              onTap: () => _setType(item),
+              child: Container(
+                alignment: Alignment.center,
+                width: MediaQuery.textScalerOf(context).scale(16) * 2.1 + 18,
+                constraints: const BoxConstraints(minHeight: 48),
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      width: 2,
+                      color: type == item ? teal : line,
+                    ),
+                  ),
+                ),
+                child: Text(
+                  item,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: type == item
+                        ? FontWeight.w700
+                        : FontWeight.w400,
+                    color: type == item ? teal : muted,
+                  ),
+                ),
+              ),
             ),
-            selectedColor: teal,
-            backgroundColor: Colors.white,
-            side: BorderSide(color: type == item ? teal : line),
-            onSelected: (_) => _setType(item),
           ),
       ],
     );
@@ -657,7 +686,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
       key: const Key('schedule_date'),
       style: OutlinedButton.styleFrom(
         minimumSize: const Size.fromHeight(54),
-        backgroundColor: Colors.white,
+        backgroundColor: pageBg,
         foregroundColor: ink,
       ),
       icon: const Icon(Icons.calendar_month),
@@ -678,7 +707,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
       key: key,
       style: OutlinedButton.styleFrom(
         minimumSize: const Size.fromHeight(54),
-        backgroundColor: Colors.white,
+        backgroundColor: pageBg,
         foregroundColor: ink,
       ),
       icon: const Icon(Icons.schedule),
@@ -802,7 +831,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: pageBg,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: line),
       ),
@@ -846,7 +875,9 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
                 suffixIcon: slot.meds.length > 1
                     ? IconButton(
                         tooltip: '去掉',
-                        onPressed: lightPress(() => _removeMed(index, medIndex)),
+                        onPressed: lightPress(
+                          () => _removeMed(index, medIndex),
+                        ),
                         icon: const Icon(Icons.close, size: 18),
                       )
                     : null,
@@ -943,7 +974,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
     );
   }
 
-  Widget _rehab() {
+  Widget _treatment() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -957,7 +988,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
           key: const Key('schedule_duration'),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size.fromHeight(54),
-            backgroundColor: Colors.white,
+            backgroundColor: pageBg,
             foregroundColor: ink,
           ),
           icon: const Icon(Icons.timelapse),
@@ -999,7 +1030,7 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
                   onDeleted: () => _deleteTemplate(template),
                   deleteButtonTooltipMessage: '去掉模板',
                   deleteIconColor: muted,
-                  backgroundColor: Colors.white,
+                  backgroundColor: pageBg,
                   side: const BorderSide(color: line),
                 ),
             ],
@@ -1065,16 +1096,31 @@ class _ScheduleEditorBodyState extends State<ScheduleEditorBody> {
         _chips(),
         const SizedBox(height: 16),
         if (type == '用药') _meds(),
-        if (type == '复健') ...[_rehab(), const SizedBox(height: 12)],
+        if (type == '就诊' || type == '治疗') ...[
+          TextField(
+            controller: name,
+            decoration: InputDecoration(
+              labelText: type == '就诊' ? '医院或科室（选填）' : '治疗项目（选填）',
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (type == '就诊')
+            TextField(
+              controller: place,
+              decoration: const InputDecoration(labelText: '地点（选填）'),
+            ),
+          const SizedBox(height: 12),
+        ],
+        if (type == '治疗') ...[_treatment(), const SizedBox(height: 12)],
         if (type == '其他') ...[_other(), const SizedBox(height: 12)],
         if (type == '检查') ...[_remarkField(), const SizedBox(height: 12)],
         _whenRow(),
         _repeatBlock(),
-        if (type == '用药' || type == '其他') ...[
+        if (type == '用药' || type == '其他' || type == '就诊') ...[
           const SizedBox(height: 4),
           _remarkField(),
         ],
-        if (type == '复健') ...[
+        if (type == '治疗') ...[
           const SizedBox(height: 4),
           TextField(
             key: const Key('schedule_observation'),

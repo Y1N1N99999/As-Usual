@@ -18,7 +18,7 @@ Future<void> _loadChineseFont() async {
     ..addFont(Future.value(ByteData.sublistView(latin)));
   await latinLoader.load();
   final bytes = File(
-    '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf',
+    'assets/fonts/NotoSansSC-Regular.ttf',
   ).readAsBytesSync();
   final loader = FontLoader('Zh')
     ..addFont(Future.value(ByteData.sublistView(bytes)));
@@ -170,7 +170,7 @@ void main() {
     expect(find.textContaining('公开或发到网上'), findsNothing);
     expect(find.text('看原来的对话'), findsOneWidget);
     expect(find.text('听这次的录音'), findsOneWidget);
-    await _shoot(tester, '/opt/cursor/artifacts/note-detail.png');
+    await _shoot(tester, 'build/test-shots/note-detail.png');
   });
 
   testWidgets('recording sheet keeps only the doctor-permission line', (
@@ -204,7 +204,7 @@ void main() {
     expect(find.textContaining('如常没有替'), findsNothing);
     expect(find.textContaining('公开或发到网上'), findsNothing);
     await tester.tap(find.text(recordingStartLabel));
-    await _shoot(tester, '/opt/cursor/artifacts/recording-sheet.png');
+    await _shoot(tester, 'build/test-shots/recording-sheet.png');
   });
 
   testWidgets('login statements carry the removed recording rules', (
@@ -221,7 +221,7 @@ void main() {
     expect(find.text('我们的承诺'), findsOneWidget);
     expect(find.textContaining('律师'), findsNothing);
     expect(find.textContaining('法律审查'), findsNothing);
-    await _shoot(tester, '/opt/cursor/artifacts/terms-page.png');
+    await _shoot(tester, 'build/test-shots/terms-page.png');
     await tester.scrollUntilVisible(
       find.text('1. 资料只属于你'),
       240,
@@ -240,13 +240,13 @@ void main() {
       expect(find.text(paragraph), findsOneWidget);
     }
     expect(find.textContaining('律师'), findsNothing);
-    await _shoot(tester, '/opt/cursor/artifacts/privacy-page.png');
+    await _shoot(tester, 'build/test-shots/privacy-page.png');
     await tester.scrollUntilVisible(
-      find.text('6. 保护得很严'),
+      find.text('5. 保护得很严'),
       240,
       scrollable: find.byType(Scrollable),
     );
-    expect(find.text('6. 保护得很严'), findsOneWidget);
+    expect(find.text('5. 保护得很严'), findsOneWidget);
     expect(find.textContaining('美国东部'), findsWidgets);
     expect(find.textContaining('阿里云百炼'), findsWidgets);
   });

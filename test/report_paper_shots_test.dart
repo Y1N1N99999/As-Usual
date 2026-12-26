@@ -30,7 +30,7 @@ Future<void> _fonts() async {
   }
 
   await load(v6Sans, 'assets/fonts/NotoSansSC-Regular.ttf');
-  await load(v6Kai, 'assets/fonts/LXGWWenKai-Regular.ttf');
+  await load(v6Serif, 'assets/fonts/RuchangSerif.otf');
   await load(
     'MaterialIcons',
     '${Platform.environment['FLUTTER_ROOT'] ?? '/opt/flutter'}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
@@ -53,7 +53,10 @@ Future<void> _shoot(WidgetTester tester, String name) async {
   await tester.pump();
   await tester.runAsync(() async {
     final context = tester.element(find.byType(MaterialApp));
-    await precacheImage(const AssetImage('assets/paper/paper_v6.png'), context);
+    await precacheImage(
+      const AssetImage('assets/paper/landscape.png'),
+      context,
+    );
   });
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 300));
@@ -64,7 +67,7 @@ Future<void> _shoot(WidgetTester tester, String name) async {
   final bytes = await tester.runAsync(
     () => image!.toByteData(format: ui.ImageByteFormat.png),
   );
-  final file = File('/opt/cursor/artifacts/$name.png');
+  final file = File('build/test-shots/$name.png');
   file.parent.createSync(recursive: true);
   file.writeAsBytesSync(bytes!.buffer.asUint8List());
 }
@@ -225,21 +228,14 @@ void main() {
     await _shoot(tester, 'report-detail-urine');
   });
 
-  testWidgets('lab compare titles thyroid rows by the report type', (
-    tester,
-  ) async {
+  testWidgets('one thyroid report never produces a comparison', (tester) async {
     await _phone(tester);
     final store = await _store([_thyroid()]);
     await tester.pumpWidget(_page(ComparePage(store: store)));
     await tester.pump();
     expect(find.text('血检对比'), findsOneWidget);
-    expect(find.text('甲状腺功能'), findsOneWidget);
-    expect(find.text('血常规'), findsNothing);
-    expect(find.text('甘油三酯'), findsNothing);
-    expect(find.textContaining('甲状腺球蛋白'), findsWidgets);
-    expect(find.textContaining('1.26'), findsWidgets);
-    expect(find.textContaining('nmol/L'), findsWidgets);
-    expect(find.text('12月8日'), findsWidgets);
+    expect(find.text('仅有一份报告，无法对比'), findsOneWidget);
+    expect(find.textContaining('甲状腺球蛋白'), findsNothing);
     _expectNoJudgments();
     await _shoot(tester, 'lab-compare-thyroid');
   });

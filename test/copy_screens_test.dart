@@ -18,7 +18,7 @@ Future<void> _loadChineseFont() async {
     ..addFont(Future.value(ByteData.sublistView(latin)));
   await latinLoader.load();
   final bytes = File(
-    '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf',
+    'assets/fonts/NotoSansSC-Regular.ttf',
   ).readAsBytesSync();
   final loader = FontLoader('Zh')
     ..addFont(Future.value(ByteData.sublistView(bytes)));
@@ -148,7 +148,7 @@ void main() {
     expect(find.text(unsupportedReportKinds), findsOneWidget);
     expect(find.textContaining('磨玻璃'), findsNothing);
     expect(find.text('这份先不逐项识别'), findsNothing);
-    await _shoot(tester, '/opt/cursor/artifacts/report-details-title.png');
+    await _shoot(tester, 'build/test-shots/report-details-title.png');
 
     await tester.pumpWidget(
       MaterialApp(
@@ -183,7 +183,7 @@ void main() {
     expect(find.text(explanation), findsOneWidget);
     expect(find.text(unsupportedReportKinds), findsOneWidget);
     expect(find.text('留下原件'), findsOneWidget);
-    await _shoot(tester, '/opt/cursor/artifacts/report-decline-explanation.png');
+    await _shoot(tester, 'build/test-shots/report-decline-explanation.png');
   });
 
   testWidgets('visit prep drops the thin-record paragraph', (tester) async {
@@ -228,6 +228,6 @@ void main() {
     expect(find.text(prepSectionTitle), findsOneWidget);
     expect(find.text(prepDisclaimer), findsOneWidget);
     expect(find.textContaining('记下的还不多'), findsNothing);
-    await _shoot(tester, '/opt/cursor/artifacts/visit-prep-empty.png');
+    await _shoot(tester, 'build/test-shots/visit-prep-empty.png');
   });
 }

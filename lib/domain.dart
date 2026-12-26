@@ -37,22 +37,11 @@ String weekdayLabel(dynamic date) {
   return '${d.month}月${d.day}日 ${weekdayShort(d)}';
 }
 
-/// 把 “14:30” 说成 “下午2点30分”。
+/// 日程、提醒和编辑器统一使用 24 小时制。
 String clockText(dynamic time) {
   final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch('${time ?? ''}');
-  if (m == null) return '';
-  final h = int.parse(m.group(1)!), min = int.parse(m.group(2)!);
-  final part = h < 6
-      ? '凌晨'
-      : h < 12
-      ? '上午'
-      : h < 13
-      ? '中午'
-      : h < 18
-      ? '下午'
-      : '晚上';
-  final hh = h > 12 ? h - 12 : h;
-  return '$part$hh点${min > 0 ? '$min分' : ''}';
+  if (m == null || int.parse(m[1]!) > 23 || int.parse(m[2]!) > 59) return '';
+  return "${m[1]!.padLeft(2, '0')}:${m[2]}";
 }
 
 String daysText(int n) => n == 0
@@ -142,31 +131,23 @@ int byDateTime(Record a, Record b) => _dt(a).compareTo(_dt(b));
 
 // ───────────────────────── 日程 ─────────────────────────
 
-/// 加日程时可选的四类。抽血和复查都归在检查里，吃药称为用药。
-const scheduleTypes = ['检查', '用药', '复健', '其他'];
+const scheduleTypes = ['就诊', '检查', '治疗', '用药', '其他'];
+const reminderTypes = [...scheduleTypes, '复查', '入院', '抽血', '吃药'];
 
-/// 新类型加上仍可能出现在旧记录、看病笔记里的类型。
-const reminderTypes = ['检查', '用药', '复健', '其他', '复查', '治疗', '入院', '抽血', '吃药'];
-
-/// 打开旧日程时，把原来的类型归到现在的四类。
-String scheduleTypeOf(Object? raw) {
-  switch ('$raw') {
-    case '复查':
-    case '抽血':
-    case '检查':
-      return '检查';
-    case '吃药':
-    case '用药':
-      return '用药';
-    case '复健':
-      return '复健';
-    case '治疗':
-    case '入院':
-    case '其他':
-      return '其他';
-    default:
-      return '检查';
-  }
+/// 旧版类别只在读取时归类，保留历史记录原文。
+const _legacyTreatment = '\u590d\u5065';
+String scheduleTypeOf(Object? raw) => switch (raw) {
+  '复查' || '就诊' => '就诊',
+  '吃药' || '用药' => '用药',
+  _legacyTreatment || '治疗' => '治疗',
+  '入院' || '其他' => '其他',
+  _ => '检查',
+};
+String agendaTitle(Record r) {
+  final t = '${r.data['title'] ?? ''}'.trim();
+  return t.isEmpty
+      ? scheduleTypeOf(r.data['type'])
+      : t.replaceAll(_legacyTreatment, '治疗');
 }
 
 /// 把 “9:05” 收成 “09:05”。认不出就用早上 9 点。
@@ -510,12 +491,12 @@ Json schedulePayload(ScheduleInput input, [Json previous = const {}]) {
   final observation = input.observation.trim();
   final title = switch (type) {
     '用药' => medicationTitle(slots),
-    '复健' => '复健',
+    '就诊' || '治疗' => name.isEmpty ? type : name,
     '检查' => remark.isEmpty ? '检查' : remark,
     _ => name.isEmpty ? '其他' : name,
   };
   final note = switch (type) {
-    '复健' => observation,
+    '治疗' => observation.isEmpty ? remark : observation,
     '检查' => '',
     _ => remark,
   };
@@ -547,8 +528,9 @@ Json schedulePayload(ScheduleInput input, [Json previous = const {}]) {
         },
     ];
   }
-  if (place.isNotEmpty && (type == '复健' || type == '其他')) data['place'] = place;
-  if (type == '复健' && input.minutes > 0) data['minutes'] = input.minutes;
+  if (place.isNotEmpty && (type == '治疗' || type == '就诊' || type == '其他'))
+    data['place'] = place;
+  if (type == '治疗' && input.minutes > 0) data['minutes'] = input.minutes;
   return data;
 }
 
@@ -565,9 +547,9 @@ String _keptSlotId(Object? previousSlots, String time, int index) {
 }
 
 String scheduleCourseName(Json data) {
-  if (data['type'] == '复健') {
+  if (data['type'] == '治疗') {
     final place = '${data['place'] ?? ''}'.trim();
-    return place.isEmpty ? '复健' : place;
+    return place.isEmpty ? '治疗' : place;
   }
   final title = '${data['title'] ?? ''}'.trim();
   if (title.isNotEmpty) return title;
@@ -845,7 +827,8 @@ List<VisitMedicine> visitMedicines({
     ...scheduled,
     for (final med in meds)
       if (medNeedsReview(med) ||
-          (medConfirmedActive(med) && '${med.data['text'] ?? ''}'.trim().isNotEmpty))
+          (medConfirmedActive(med) &&
+              '${med.data['text'] ?? ''}'.trim().isNotEmpty))
         VisitMedicine(text: '${med.data['text']}'.trim(), manual: med),
   ];
 }
@@ -964,9 +947,9 @@ bool medRegimenChanged(Record med, List<Record> reminders) {
   final source = reminders.where((r) => r.id == sourceId).firstOrNull;
   if (source == null) return false;
   final name = medSourceName(med);
-  final current = scheduledVisitMedicines([source])
-      .where((line) => medicineNameOf(line.text) == name)
-      .firstOrNull;
+  final current = scheduledVisitMedicines([
+    source,
+  ]).where((line) => medicineNameOf(line.text) == name).firstOrNull;
   if (current == null) return true;
   final previous = '${med.data['text'] ?? ''}'.trim();
   return previous.isNotEmpty && previous != current.text;
@@ -987,11 +970,11 @@ bool reminderWithin48Hours(Record reminder, DateTime now) {
 }
 
 /// 检查、复查，以及标题里写了门诊、复诊的，才提前提醒准备就诊包。
-/// 用药、复健、旧的抽血记录仍只在到点提醒。
+/// 用药、治疗、旧的抽血记录仍只在到点提醒。
 bool isClinicVisit(Record reminder) {
   if (reminder.kind != 'reminder' || isDone(reminder)) return false;
   final type = '${reminder.data['type'] ?? ''}';
-  if (type == '复查' || type == '检查') return true;
+  if (type == '就诊' || type == '复查' || type == '检查') return true;
   return RegExp('门诊|复诊').hasMatch('${reminder.data['title'] ?? ''}');
 }
 
@@ -1098,7 +1081,7 @@ List<LocalNotice> localNotices(
         LocalNotice(
           when: at,
           title: clinic ? '如常 · 就诊准备' : '如常 · 日程提醒',
-          body: clinic ? '到了看病的时间。打开就诊包，给医生看。' : '你有一项安排，请打开 App 查看',
+          body: clinic ? '你有一项安排，打开就诊包查看。' : '你有一项安排，请打开 App 查看',
           payload: clinic ? 'prep:${r.id}' : r.id,
         ),
       );
@@ -1196,7 +1179,7 @@ Record? nextVisit(List<Record> reminders) => upcoming(reminders)
     .where(
       (r) =>
           r.data['type'] == '复查' ||
-          r.data['type'] == '检查' ||
+          r.data['type'] == '就诊' ||
           RegExp('门诊|复诊').hasMatch('${r.data['title'] ?? ''}'),
     )
     .firstOrNull;
@@ -1239,7 +1222,7 @@ const docCategories = [
 const labCategories = ['血常规', '肝肾功能', '血糖血脂', '甲状腺功能', '肿瘤标志物', '尿常规', '大便常规'];
 
 const firstReportSecondLine = '我帮你认出来、整理好';
-const firstReportSubtitle = '化验单、出院小结，或者医院 App 里的截图都可以。';
+const firstReportSubtitle = '化验单、影像报告，或者医院 App 里的截图都可以。';
 const firstReportScheduleLink = '手头没有报告？先加一个复查日程';
 
 String _memberCall(String name) {
@@ -1405,11 +1388,7 @@ List<String> plainSummary(Record r) {
   final items = itemsOf(r);
   if (r.data['category'] == '费用票据') {
     final total = items.where((m) => '${m['name']}'.contains('合计')).firstOrNull;
-    return [
-      total == null
-          ? '票据已保存，整理理赔材料时会用到。'
-          : '合计 ${total['value']} 元。整理理赔材料时会用到。',
-    ];
+    return [total == null ? '票据已保存。' : '合计 ${total['value']} 元。'];
   }
   if (r.data['category'] == '影像') {
     final f = '${r.data['findings'] ?? ''}'.trim();
@@ -1803,12 +1782,12 @@ extension on String {
 
 // ───────────────────────── 报告名称 ─────────────────────────
 
-/// 就诊页还没填下次看病时的入口。
-/// 「记下下次看病的时间」会被读成「下次再记」，这里直接问是哪一天。
-const nextVisitPrompt = '下次看病是哪一天';
+/// 就诊页还没填下次就诊时的入口。
+/// 「记下下次就诊的时间」会被读成「下次再记」，这里直接问是哪一天。
+const nextVisitPrompt = '下次就诊是哪一天';
 
 /// 就诊包里同一件事的空状态。
-const nextVisitMissing = '还没写下次看病是哪一天';
+const nextVisitMissing = '还没写下次就诊是哪一天';
 
 /// 对比页标题。影像页单独叫影像对比。
 String comparePageTitle({required int segment, required int abnormalCount}) {

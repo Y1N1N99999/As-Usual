@@ -25,6 +25,29 @@ class ChangePill extends StatelessWidget {
   }
 }
 
+typedef _LabColumn = ({String date, String docId});
+
+List<_LabColumn> _recentColumns(List<LabCard> cards) {
+  // Two different tests on one day must not share a value or an original.
+  final cols =
+      {
+        for (final card in cards)
+          for (final p in card.points) (date: p.date, docId: p.docId),
+      }.toList()..sort((a, b) {
+        final order = a.date.compareTo(b.date);
+        return order == 0 ? a.docId.compareTo(b.docId) : order;
+      });
+  return cols.length > 3 ? cols.sublist(cols.length - 3) : cols;
+}
+
+String _columnLabel(_LabColumn col, List<_LabColumn> columns) {
+  final sameDay = columns.where((c) => c.date == col.date).toList();
+  final d = DateTime.tryParse(col.date);
+  final year = d != null && d.year != DateTime.now().year ? '${d.year}年\n' : '';
+  final suffix = sameDay.length > 1 ? ' · ${sameDay.indexOf(col) + 1}' : '';
+  return '$year${monthDay(col.date)}$suffix';
+}
+
 class LabCompareTable extends StatelessWidget {
   const LabCompareTable({super.key, required this.cards, this.onOpenDoc});
   final List<LabCard> cards;
@@ -32,17 +55,8 @@ class LabCompareTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dates = <String>{};
-    final docByDate = <String, String>{};
-    for (final card in cards) {
-      for (final p in card.points) {
-        dates.add(p.date);
-        if (p.docId.isNotEmpty) docByDate[p.date] = p.docId;
-      }
-    }
-    final cols = dates.toList()..sort();
-    final recent = cols.length > 3 ? cols.sublist(cols.length - 3) : cols;
     final groups = groupLabCards(cards);
+    final byGroup = [for (final group in groups) _recentColumns(group.value)];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -58,15 +72,15 @@ class LabCompareTable extends StatelessWidget {
               const Expanded(
                 child: Text('项目', style: TextStyle(color: paperMuted)),
               ),
-              for (final d in recent)
+              for (final d in byGroup[g])
                 SizedBox(
-                  width: recent.length == 1 ? 88 : 72,
+                  width: byGroup[g].length == 1 ? 88 : 72,
                   child: InkWell(
-                    onTap: docByDate[d] == null || onOpenDoc == null
+                    onTap: d.docId.isEmpty || onOpenDoc == null
                         ? null
-                        : () => onOpenDoc!(docByDate[d]!),
+                        : () => onOpenDoc!(d.docId),
                     child: Text(
-                      monthDay(d),
+                      _columnLabel(d, byGroup[g]),
                       textAlign: TextAlign.right,
                       style: const TextStyle(
                         color: paperMuted,
@@ -80,12 +94,12 @@ class LabCompareTable extends StatelessWidget {
           ),
           for (final card in groups[g].value) ...[
             const Divider(color: v6Line, height: 18),
-            _LabCompareRow(card: card, dates: recent, onOpenDoc: onOpenDoc),
+            _LabCompareRow(card: card, dates: byGroup[g], onOpenDoc: onOpenDoc),
           ],
         ],
         const SizedBox(height: 10),
         const Text(
-          '箭头沿用原报告标记。点日期也能直接查看原件。',
+          '每组列出最近三份，箭头沿用原报告标记。点日期查看原件。',
           style: TextStyle(fontSize: 13, color: paperMuted),
         ),
       ],
@@ -100,7 +114,7 @@ class _LabCompareRow extends StatelessWidget {
     this.onOpenDoc,
   });
   final LabCard card;
-  final List<String> dates;
+  final List<_LabColumn> dates;
   final void Function(String docId)? onOpenDoc;
 
   @override
@@ -134,7 +148,7 @@ class _LabCompareRow extends StatelessWidget {
                 child: Text(
                   () {
                     final point = card.points
-                        .where((p) => p.date == d)
+                        .where((p) => p.date == d.date && p.docId == d.docId)
                         .firstOrNull;
                     if (point == null) return '—';
                     final mark = point.printedFlag;
@@ -672,7 +686,7 @@ class _RangePainter extends CustomPainter {
           y + 5,
           const Radius.circular(5),
         ),
-        Paint()..color = const Color(0x336E8B5A),
+        Paint()..color = const Color(0x33225E52),
       );
     }
     canvas.drawLine(

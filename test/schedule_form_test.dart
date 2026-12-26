@@ -28,13 +28,10 @@ Future<void> loadShotFont() async {
     'ScheduleLatin',
     '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
   );
-  await load(
-    'ScheduleCJK',
-    '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf',
-  );
+  await load('ScheduleCJK', 'assets/fonts/NotoSansSC-Regular.ttf');
   await load(
     'MaterialIcons',
-    '/home/ubuntu/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+    '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
   );
 }
 
@@ -59,10 +56,12 @@ void main() {
       );
       await tester.pump();
 
+      expect(find.text('就诊'), findsOneWidget);
+      await tapLabel(tester, '检查');
       expect(find.text('这次是'), findsOneWidget);
       expect(find.text('检查'), findsOneWidget);
       expect(find.text('用药'), findsOneWidget);
-      expect(find.text('复健'), findsOneWidget);
+      expect(find.text('治疗'), findsOneWidget);
       expect(find.text('其他'), findsOneWidget);
       expect(find.text('备注'), findsOneWidget);
       expect(find.text('按间隔重复'), findsOneWidget);
@@ -94,6 +93,12 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(CupertinoDatePicker), findsOneWidget);
+      expect(
+        tester
+            .widget<CupertinoDatePicker>(find.byType(CupertinoDatePicker))
+            .use24hFormat,
+        isTrue,
+      );
       expect(find.text('确认'), findsNothing);
       expect(find.text('取消'), findsNothing);
       await tester.tapAt(const Offset(20, 20));
@@ -139,7 +144,7 @@ void main() {
       expect((meds['slots'] as List).last['time'], '20:00');
       expect(meds['title'], '氨氯地平、二甲双胍、阿托伐他汀');
 
-      await tapLabel(tester, '复健');
+      await tapLabel(tester, '治疗');
       expect(find.text('地点'), findsWidgets);
       expect(find.text('观察'), findsOneWidget);
       expect(find.text('30分钟'), findsOneWidget);
@@ -155,7 +160,7 @@ void main() {
       await tester.tap(find.text('保存'));
       await tester.pump();
       final rehab = schedulePayload(saved!);
-      expect(rehab['title'], '复健');
+      expect(rehab['title'], '治疗');
       expect(rehab['place'], '社区卫生服务中心');
       expect(rehab['minutes'], 30);
       expect(rehab['note'], '右腿有些沉');
@@ -342,7 +347,7 @@ void main() {
       ScheduleEditorBody(key: const ValueKey('rehab'), onSave: (_) async {}),
       size: const Size(390, 1100),
     );
-    await tapLabel(tester, '复健');
+    await tapLabel(tester, '治疗');
     await tester.enterText(find.byKey(const Key('schedule_place')), '社区卫生服务中心');
     await tester.enterText(
       find.byKey(const Key('schedule_observation')),

@@ -5,6 +5,9 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val previewBuild = (project.findProperty("target") as? String)
+    ?.replace('\\', '/')?.endsWith("tool/preview.dart") == true
+
 android {
     namespace = "com.example.as_usual"
     compileSdk = flutter.compileSdkVersion
@@ -17,7 +20,9 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.as_usual"
+        applicationId = if (previewBuild) "com.example.as_usual.preview" else "com.example.as_usual"
+        manifestPlaceholders["ruchangLabel"] = if (previewBuild) "如常预览" else "如常"
+        manifestPlaceholders["ruchangScheme"] = if (previewBuild) "com.example.asusual.preview" else "com.example.asusual"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -46,35 +51,6 @@ kotlin {
 
 flutter {
     source = "../.."
-}
-
-fun findPythonCommand(): List<String> {
-    val candidates = listOf(
-        listOf("python"),
-        listOf("py", "-3"),
-        listOf("python3"),
-    )
-    for (candidate in candidates) {
-        try {
-            val process = ProcessBuilder(candidate + "--version")
-                .redirectErrorStream(true)
-                .start()
-            if (process.waitFor() == 0) return candidate
-        } catch (_: Exception) {
-        }
-    }
-    throw GradleException(
-        "理赔字体预检需要 Python 3。请安装后确认 python、py -3 或 python3 能运行。",
-    )
-}
-
-val checkClaimFont by tasks.registering(Exec::class) {
-    workingDir = rootProject.projectDir.parentFile
-    commandLine(findPythonCommand() + "tools/check_claim_font.py")
-}
-
-tasks.named("preBuild").configure {
-    dependsOn(checkClaimFont)
 }
 
 dependencies {

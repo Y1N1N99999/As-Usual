@@ -94,8 +94,8 @@ void main() {
   });
 
   test('speaks times the way people say them', () {
-    expect(clockText('09:00'), '上午9点');
-    expect(clockText('14:30'), '下午2点30分');
+    expect(clockText('09:00'), '09:00');
+    expect(clockText('14:30'), '14:30');
     expect(clockText(''), '');
     expect(daysText(0), '今天');
     expect(daysText(5), '5 天后');
@@ -587,8 +587,8 @@ void main() {
     expect(comparePageTitle(segment: 0, abnormalCount: 0), '血检对比');
     expect(comparePageTitle(segment: 0, abnormalCount: 3), '血检对比');
     expect(comparePageTitle(segment: 2, abnormalCount: 3), '影像对比');
-    expect(nextVisitPrompt, '下次看病是哪一天');
-    expect(nextVisitMissing, '还没写下次看病是哪一天');
+    expect(nextVisitPrompt, '下次就诊是哪一天');
+    expect(nextVisitMissing, '还没写下次就诊是哪一天');
   });
 
   test('old notes with marks still open and do not invent medicine', () {
@@ -672,12 +672,12 @@ void main() {
     expect(discussed.title, isNot(contains(visitDialogueTitle)));
   });
 
-  test('schedule types fold follow-up and blood draw into 检查', () {
-    expect(scheduleTypes, ['检查', '用药', '复健', '其他']);
-    expect(scheduleTypeOf('复查'), '检查');
+  test('appointments, treatments and investigations stay distinct', () {
+    expect(scheduleTypes, ['就诊','检查','治疗','用药','其他']);
+    expect(scheduleTypeOf('复查'), '就诊');
     expect(scheduleTypeOf('抽血'), '检查');
     expect(scheduleTypeOf('吃药'), '用药');
-    expect(scheduleTypeOf('治疗'), '其他');
+    expect(scheduleTypeOf('治疗'), '治疗');
     expect(scheduleTypeOf('入院'), '其他');
     expect(reminderTypes, contains('复查'));
     expect(durationLabel(45), '45分钟');
@@ -761,8 +761,8 @@ void main() {
           rec('reminder', {
             'date': rel(4),
             'time': '09:00',
-            'type': '检查',
-            'title': '血常规',
+            'type': '就诊',
+            'title': '门诊',
           }, 'c'),
         ])?.id,
         'c',
@@ -814,7 +814,7 @@ void main() {
 
       final rehab = schedulePayload(
         const ScheduleInput(
-          type: '复健',
+          type: '治疗',
           date: '2026-12-13',
           time: '15:00',
           place: '社区卫生服务中心',
@@ -822,7 +822,7 @@ void main() {
           observation: '右腿有些沉',
         ),
       );
-      expect(rehab['title'], '复健');
+      expect(rehab['title'], '治疗');
       expect(rehab['place'], '社区卫生服务中心');
       expect(rehab['minutes'], 45);
       expect(rehab['note'], '右腿有些沉');
@@ -838,7 +838,7 @@ void main() {
 
       final copies = scheduleCopies(
         const ScheduleInput(
-          type: '复健',
+          type: '治疗',
           date: '2026-01-31',
           place: '康复科',
           repeat: true,
@@ -853,7 +853,7 @@ void main() {
         '2026-02-02',
       ]);
       expect(copies.first['course'], '康复科');
-      expect(copies.first['title'], '复健（第1次）');
+      expect(copies.first['title'], '治疗（第1次）');
       expect(copies.last['minutes'], 30);
     },
   );

@@ -62,7 +62,7 @@ class MemberBar extends StatelessWidget {
                 ),
               ),
               tooltip: '添加家人',
-              backgroundColor: Colors.white,
+              backgroundColor: pageBg,
               side: const BorderSide(color: line),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),

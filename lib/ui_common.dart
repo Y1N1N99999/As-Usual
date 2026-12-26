@@ -4,26 +4,26 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'domain.dart';
 import 'v6.dart';
 
-const teal = Color(0xff6e8b5a);
-const tealSoft = Color(0xffe7efe3);
+const teal = Color(0xff225E52);
+const tealSoft = Color(0xffE9EEE6);
 const rose = Color(0xff944625);
 const roseSoft = Color(0xfff3e4d8);
-const blue = Color(0xff3557b7);
+const blue = Color(0xff385D70);
 const amber = Color(0xff8a5a0b);
 const amberSoft = Color(0xfff6e6c8);
-const ink = Color(0xff302c25);
-const muted = Color(0xff6c6357);
-const line = Color(0x306c5333);
-const pageBg = Color(0xfff6efe4);
-const ivory = Color(0xfff6efe4);
-const sand = Color(0xffefe4d4);
+const ink = Color(0xff232B28);
+const muted = Color(0xff61675E);
+const line = Color(0xFFDCDED3);
+const pageBg = Color(0xffFAF8F2);
+const ivory = Color(0xffFAF8F2);
+const sand = Color(0xffEEEDE4);
 const blush = Color(0xfff3e6d8);
 
 /// 手机上铺满，平板上收成一栏手账，不把稀疏的内容拉满。
 const contentMaxWidth = 640.0;
 const formMaxWidth = 460.0;
-const cardRadius = 28.0;
-const controlRadius = 18.0;
+const cardRadius = 14.0;
+const controlRadius = 12.0;
 
 const pageTitleStyle = TextStyle(
   fontSize: 34,
@@ -229,7 +229,7 @@ class _SoftArriveState extends State<SoftArrive>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 280),
+    duration: const Duration(milliseconds: 120),
   )..forward();
 
   @override
@@ -390,7 +390,7 @@ Future<T?> showSheet<T>(BuildContext context, Widget child) =>
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Colors.white,
+      backgroundColor: pageBg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -783,7 +783,7 @@ class CheckCircle extends StatelessWidget {
           shape: BoxShape.circle,
           color: checked ? teal : sand,
           border: Border.all(
-            color: checked ? teal : const Color(0xffd9c6b6),
+            color: checked ? teal : const Color(0xff84948C),
             width: 1.6,
           ),
         ),

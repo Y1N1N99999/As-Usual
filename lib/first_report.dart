@@ -196,7 +196,7 @@ class _FirstReportSavedSheetState extends State<FirstReportSavedSheet> {
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Material(
-        color: Colors.white,
+        color: pageBg,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(controlRadius),

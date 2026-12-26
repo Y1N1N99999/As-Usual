@@ -1,243 +1,12 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'domain.dart';
 import 'notifications.dart';
 import 'schedule_form.dart';
 import 'store.dart';
-import 'today.dart';
 import 'ui_common.dart';
-import 'v6.dart';
 
-class PlanTab extends StatefulWidget {
-  const PlanTab({
-    super.key,
-    required this.store,
-    this.lockedEventId,
-    this.noticeError,
-    this.focusDate,
-  });
-  final RecordStore store;
-  final String? lockedEventId;
-  final String? noticeError;
-  final String? focusDate;
-
-  @override
-  State<PlanTab> createState() => _PlanTabState();
-}
-
-class _PlanTabState extends State<PlanTab> {
-  bool all = false;
-  late DateTime selected = DateTime.tryParse(widget.focusDate ?? '') ??
-      DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
-
-  @override
-  void didUpdateWidget(covariant PlanTab oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.focusDate != null && widget.focusDate != oldWidget.focusDate) {
-      selected = DateTime.tryParse(widget.focusDate!) ?? selected;
-    }
-    _lockToEvent();
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _lockToEvent();
-  }
-
-  void _lockToEvent() {
-    final id = widget.lockedEventId;
-    if (id == null) return;
-    final event = widget.store.byId(id);
-    final parsed = DateTime.tryParse('${event?.data['date'] ?? ''}');
-    if (parsed != null) selected = parsed;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final store = widget.store;
-    if (widget.noticeError != null) {
-      return JournalScaffold(
-        child: Center(child: Text(widget.noticeError!)),
-      );
-    }
-    if (widget.lockedEventId != null &&
-        widget.store.byId(widget.lockedEventId!) == null) {
-      return const JournalScaffold(
-        child: Center(child: Text('这条日程已删除或无法查看')),
-      );
-    }
-    final showAll = all && store.isFamily;
-    final list = showAll ? store.ofVisible('reminder') : store.of('reminder');
-    final focused = day(selected);
-    final dayList = list.where((r) => '${r.data['date']}' == focused).toList();
-    final lateList = overdue(list),
-        next = upcoming(list).where((r) => '${r.data['date']}' != focused);
-    final months = <String, List<Record>>{};
-    for (final r in next) {
-      months.putIfAbsent('${r.data['date']}'.substring(0, 7), () => []).add(r);
-    }
-    Widget row(Record r) => ReminderRow(
-      store: store,
-      r: r,
-      who: showAll ? store.memberById(r.memberId) : null,
-      highlighted: r.id == widget.lockedEventId,
-    );
-    return JournalScaffold(
-      child: SoftArrive(
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 36),
-          child: RefreshIndicator(
-      onRefresh: store.refresh,
-      child: ListView(
-        padding: EdgeInsets.fromLTRB(
-          v6Side(MediaQuery.sizeOf(context).width),
-          v6MastTop(
-            MediaQuery.sizeOf(context).height,
-            textScale: v6TextScale(context),
-          ),
-          v6Side(MediaQuery.sizeOf(context).width),
-          28,
-        ),
-        children: [
-          V6Mast(
-            title: showAll ? '全家日程' : '日程',
-            profileLabel: archiveLabel(
-              self: store.current.isSelf && store.current.owner == store.uid,
-              name: store.displayName(store.current),
-            ),
-            onProfile: () => openArchiveMenu(context, store),
-          ),
-          SizedBox(
-            height: v6DateTop(
-              MediaQuery.sizeOf(context).height,
-              textScale: v6TextScale(context),
-            ),
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Row(
-                    children: [
-                      Text(
-                        '${selected.month}月${selected.day}日',
-                        style: const TextStyle(fontSize: 18, color: v6Ink),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        v6Weekday(selected),
-                        style: const TextStyle(fontSize: 15, color: v6Sub),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (store.isFamily)
-                TextButton(
-                  onPressed: () => setState(() {
-                    all = !all;
-                    store.familyOverview = all && store.isFamily;
-                  }),
-                  child: Text(
-                    showAll ? '只看当前档案' : '全家',
-                    style: const TextStyle(color: v6Action),
-                  ),
-                ),
-              if (!showAll && store.canEdit())
-                TextButton(
-                  onPressed: lightPress(() => openPlanEditor(context, store)),
-                  child: const Text(
-                    '加日程',
-                    style: TextStyle(fontSize: 15, color: v6Action),
-                  ),
-                ),
-            ],
-          ),
-          SizedBox(
-            height: v6WeekTop(
-              MediaQuery.sizeOf(context).height,
-              textScale: v6TextScale(context),
-            ),
-          ),
-          V6WeekStrip(
-            selected: selected,
-            onSelect: (value) => setState(() => selected = value),
-          ),
-          const SizedBox(height: 16),
-          if (!showAll)
-            for (final e in courseGroups(list).entries)
-              CourseProgress(name: e.key, items: e.value),
-          if (lateList.isNotEmpty) ...[
-            const SectionLabel('过了日期还没勾的', color: rose),
-            Group(children: [for (final r in lateList) row(r)]),
-          ],
-          if (dayList.where((r) => !isDone(r)).isEmpty)
-            const EmptyMark(text: '这一天暂无待办。')
-          else
-            Group(
-              children: [
-                for (final r in dayList.where((r) => !isDone(r))) row(r),
-              ],
-            ),
-          if (next.isNotEmpty)
-            const SectionLabel('之后的安排'),
-          for (final e in months.entries) ...[
-            SectionLabel(
-              '${int.parse(e.key.substring(5, 7))}月${e.key.substring(0, 4) != '${DateTime.now().year}' ? ' ${e.key.substring(0, 4)}' : ''}',
-            ),
-            Group(children: [for (final r in e.value) row(r)]),
-          ],
-          if (!showAll)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: lightPress(
-                  () => pushPage<void>(
-                    context,
-                    '做完的',
-                    (c) => ListenableBuilder(
-                      listenable: store,
-                      builder: (c, _) {
-                        final done = store
-                            .of('reminder')
-                            .where(isDone)
-                            .toList();
-                        return ListView(
-                          padding: const EdgeInsets.all(18),
-                          children: [
-                            if (done.isEmpty) const EmptyMark(text: '还没有'),
-                            if (done.isNotEmpty)
-                              Group(
-                                children: [
-                                  for (final r in done)
-                                    ReminderRow(store: store, r: r),
-                                ],
-                              ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                child: const Text(
-                  '看做完的',
-                  style: TextStyle(fontSize: 15, color: v6Action),
-                ),
-              ),
-            ),
-        ],
-      ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 疗程进度：比如康复理疗、透析、化疗，做到第几次。
 class CourseProgress extends StatelessWidget {
   const CourseProgress({super.key, required this.name, required this.items});
   final String name;
@@ -422,9 +191,7 @@ class ReminderRow extends StatelessWidget {
     ].join('，');
     final tile = Tile(
       leading: DateBlock(date),
-      title: who == null
-          ? '${r.data['title']}'
-          : '${who!.name}：${r.data['title']}',
+      title: who == null ? agendaTitle(r) : '${who!.name}：${agendaTitle(r)}',
       subtitle: when,
       subtitleColor: isLate ? rose : null,
       onTap: () async {
@@ -475,7 +242,9 @@ class ReminderRow extends StatelessWidget {
         DecoratedBox(
           decoration: BoxDecoration(
             border: highlighted
-                ? const Border(left: BorderSide(color: Color(0xFF944625), width: 3))
+                ? const Border(
+                    left: BorderSide(color: Color(0xFF944625), width: 3),
+                  )
                 : null,
           ),
           child: tile,
@@ -527,7 +296,7 @@ Future<void> _editSlots(
   await showSheet<void>(
     context,
     SheetFrame(
-      title: '${r.data['title']}',
+      title: agendaTitle(r),
       children: [
         for (final slot in slots)
           ListTile(
@@ -542,8 +311,9 @@ Future<void> _editSlots(
               };
               map[id] = map[id] != true;
               final allDone = slots.every(
-                (s) =>
-                    (s.time == slot.time ? map[id] == true : slotDone(r, slotIdOf(r, s))),
+                (s) => (s.time == slot.time
+                    ? map[id] == true
+                    : slotDone(r, slotIdOf(r, s))),
               );
               try {
                 await store.save('reminder', {
@@ -592,6 +362,7 @@ class PlanEditor extends StatefulWidget {
 }
 
 class _PlanEditorState extends State<PlanEditor> {
+  late final String memberId = widget.old?.memberId ?? widget.store.current.id;
   var templates = <ScheduleTemplate>[];
   var templatesDirty = false;
 
@@ -599,7 +370,7 @@ class _PlanEditorState extends State<PlanEditor> {
   void initState() {
     super.initState();
     widget.store
-        .loadScheduleTemplates()
+        .loadScheduleTemplates(memberId)
         .then((value) {
           if (!mounted || templatesDirty) return;
           setState(() => templates = value);
@@ -612,23 +383,35 @@ class _PlanEditorState extends State<PlanEditor> {
     final rows = scheduleCopies(input, previous);
     String? id;
     if (widget.old == null && input.repeat) {
-      await widget.store.insertMany('reminder', rows);
+      await widget.store.insertMany('reminder', rows, memberId: memberId);
     } else {
-      id = await widget.store.save('reminder', rows.first, old: widget.old);
+      id = await widget.store.save(
+        'reminder',
+        rows.first,
+        memberId: memberId,
+        old: widget.old,
+      );
     }
     if (!mounted) return;
-    if (isClinicVisit(Record('new', 'reminder', rows.first, 0))) {
-      await promptClinicNotifications(context);
-      await notifications.sync(widget.store.remindersForThisPhone);
-    }
-    if (!mounted) return;
-    message(context, '日程保存好了');
+    final host = Navigator.of(context).overlay!.context;
+    message(context, '日程已保存');
     Navigator.pop(context, id);
+    if (isClinicVisit(Record('new', 'reminder', rows.first, 0))) {
+      final store = widget.store;
+      unawaited(
+        promptClinicNotifications(host)
+            .then((changed) async {
+              if (changed && host.mounted && store.hasListenersForReminders)
+                await notifications.sync(store.remindersForThisPhone);
+            })
+            .catchError((_) {}),
+      );
+    }
   }
 
   Future<void> persistTemplates(List<ScheduleTemplate> next) async {
     templatesDirty = true;
-    await widget.store.saveScheduleTemplates(next);
+    await widget.store.saveScheduleTemplates(next, memberId);
     if (mounted) setState(() => templates = next);
   }
 

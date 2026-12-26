@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:as_usual/domain.dart';
 import 'package:as_usual/family.dart';
-import 'package:as_usual/journal.dart';
 import 'package:as_usual/main.dart';
 import 'package:as_usual/photo_edit.dart';
 import 'package:as_usual/photo_edit_ui.dart';
@@ -38,18 +37,25 @@ void main() {
     expect(tabWalkthroughShouldShow(walkthrough: '1'), isFalse);
   });
 
-  testWidgets('system text scale reaches the app and is not clamped', (tester) async {
+  testWidgets('system text scale reaches the app and is not clamped', (
+    tester,
+  ) async {
     tester.platformDispatcher.textScaleFactorTestValue = 1.7;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(const App(problem: '还没有云端'));
     final scaler = MediaQuery.textScalerOf(tester.element(find.text('还没有云端')));
     expect(scaler.scale(100), closeTo(170, 0.2));
-    expect(scaler.clamp(minScaleFactor: 1, maxScaleFactor: 1.2).scale(100), lessThan(140));
+    expect(
+      scaler.clamp(minScaleFactor: 1, maxScaleFactor: 1.2).scale(100),
+      lessThan(140),
+    );
     expect(find.text('大字模式'), findsNothing);
     expect(find.text('如常'), findsNothing);
   });
 
-  testWidgets('settings no longer offers an in-app large text switch', (tester) async {
+  testWidgets('settings no longer offers an in-app large text switch', (
+    tester,
+  ) async {
     final store = RecordStore(
       SupabaseClient(
         'https://example.supabase.co',
@@ -77,88 +83,80 @@ void main() {
     expect(find.text('我们的承诺'), findsOneWidget);
   });
 
-  testWidgets('the walkthrough steps one tab at a time and drops the old card', (
-    tester,
-  ) async {
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.binding.setSurfaceSize(const Size(360, 700));
-    final finished = <int>[];
-    final tabs = [
-      const Rect.fromLTWH(0, 630, 72, 56),
-      const Rect.fromLTWH(72, 630, 72, 56),
-      const Rect.fromLTWH(216, 630, 72, 56),
-      const Rect.fromLTWH(288, 630, 72, 56),
-    ];
-    const heading = Rect.fromLTWH(24, 280, 180, 28);
+  testWidgets(
+    'the walkthrough steps one tab at a time and drops the old card',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.binding.setSurfaceSize(const Size(360, 700));
+      final finished = <int>[];
+      final tabs = [
+        const Rect.fromLTWH(0, 630, 72, 56),
+        const Rect.fromLTWH(72, 630, 72, 56),
+        const Rect.fromLTWH(216, 630, 72, 56),
+        const Rect.fromLTWH(288, 630, 72, 56),
+      ];
+      const heading = Rect.fromLTWH(24, 280, 180, 28);
 
-    Future<void> pump() {
-      return tester.pumpWidget(
-        MaterialApp(
-          home: TabWalkthrough(
-            tabRects: tabs,
-            headingRect: heading,
-            onFinished: () => finished.add(1),
+      Future<void> pump() {
+        return tester.pumpWidget(
+          MaterialApp(
+            home: TabWalkthrough(
+              tabRects: tabs,
+              headingRect: heading,
+              onFinished: () => finished.add(1),
+            ),
           ),
-        ),
+        );
+      }
+
+      await pump();
+      expect(find.text('这四个页面可以这样用'), findsNothing);
+      expect(find.textContaining('中间的加号'), findsNothing);
+      expect(walkSteps.map((step) => step.tab), [0, 1, 2]);
+      expect(walkSteps.map((step) => step.copy), [
+        '点日期展开全年日历。',
+        '检查报告收在这里',
+        '就诊前，选好报告，记下想问的问题。',
+      ]);
+      expect(
+        walkSteps.where((step) => step.besideHeading).map((step) => step.tab),
+        [0],
       );
-    }
+      expect(find.text(walkSteps[0].copy), findsOneWidget);
+      expect(find.text(walkSteps[1].copy), findsNothing);
+      expect(find.text(walkNextLabel), findsOneWidget);
+      expect(find.text(walkSkipLabel), findsOneWidget);
+      expect(find.text(walkDoneLabel), findsNothing);
+      final bubble = tester.getTopLeft(find.text(walkSteps[0].copy));
+      expect(bubble.dy, greaterThan(heading.bottom));
 
-    await pump();
-    expect(find.text('这四个页面可以这样用'), findsNothing);
-    expect(find.textContaining('中间的加号'), findsNothing);
-    expect(walkSteps.map((step) => step.tab), [0, 1, 2, 3]);
-    expect(walkSteps.map((step) => step.copy), [
-      '想到什么，就写一句。',
-      '检查报告收在这里',
-      '要带什么、想问什么，先写在这儿。',
-      '该检查、该吃药、该康复，都替你记着',
-    ]);
-    expect(
-      walkSteps.where((step) => step.besideHeading).map((step) => step.tab),
-      [0],
-    );
-    expect(find.text(walkSteps[0].copy), findsOneWidget);
-    expect(find.text(walkSteps[1].copy), findsNothing);
-    expect(find.text(walkNextLabel), findsOneWidget);
-    expect(find.text(walkSkipLabel), findsOneWidget);
-    expect(find.text(walkDoneLabel), findsNothing);
-    final bubble = tester.getTopLeft(find.text(walkSteps[0].copy));
-    expect(bubble.dy, greaterThan(heading.bottom));
+      final scrimTop = tester.getTopLeft(find.byKey(const Key('walk_scrim')));
+      await tester.tapAt(scrimTop + const Offset(16, 24));
+      await tester.pump();
+      expect(find.text(walkSteps[0].copy), findsOneWidget);
+      expect(finished, isEmpty);
 
-    final scrimTop = tester.getTopLeft(find.byKey(const Key('walk_scrim')));
-    await tester.tapAt(scrimTop + const Offset(16, 24));
-    await tester.pump();
-    expect(find.text(walkSteps[0].copy), findsOneWidget);
-    expect(finished, isEmpty);
+      await tester.tap(find.text(walkNextLabel));
+      await tester.pump();
+      expect(find.text(walkSteps[1].copy), findsOneWidget);
+      expect(find.text(walkSteps[0].copy), findsNothing);
+      expect(find.text(walkNextLabel), findsOneWidget);
+      expect(find.text(walkSkipLabel), findsOneWidget);
+      expect(find.text(walkDoneLabel), findsNothing);
 
-    await tester.tap(find.text(walkNextLabel));
-    await tester.pump();
-    expect(find.text(walkSteps[1].copy), findsOneWidget);
-    expect(find.text(walkSteps[0].copy), findsNothing);
-    expect(find.text(walkNextLabel), findsOneWidget);
-    expect(find.text(walkSkipLabel), findsOneWidget);
-    expect(find.text(walkDoneLabel), findsNothing);
+      await tester.tap(find.text(walkNextLabel));
+      await tester.pump();
+      expect(find.text(walkSteps[2].copy), findsOneWidget);
+      expect(find.text(walkDoneLabel), findsOneWidget);
+      expect(find.text(walkSkipLabel), findsNothing);
+      expect(find.text(walkNextLabel), findsNothing);
+      expect(finished, isEmpty);
 
-    await tester.tap(find.text(walkNextLabel));
-    await tester.pump();
-    expect(find.text(walkSteps[2].copy), findsOneWidget);
-    expect(find.text(walkNextLabel), findsOneWidget);
-    expect(find.text(walkSkipLabel), findsOneWidget);
-    expect(find.text(walkDoneLabel), findsNothing);
-
-    await tester.tap(find.text(walkNextLabel));
-    await tester.pump();
-    expect(find.text(walkSteps[3].copy), findsOneWidget);
-    expect(walkSteps[3].besideHeading, isFalse);
-    expect(find.text(walkDoneLabel), findsOneWidget);
-    expect(find.text(walkSkipLabel), findsNothing);
-    expect(find.text(walkNextLabel), findsNothing);
-    expect(finished, isEmpty);
-
-    await tester.tap(find.text(walkDoneLabel));
-    await tester.pump();
-    expect(finished, [1]);
-  });
+      await tester.tap(find.text(walkDoneLabel));
+      await tester.pump();
+      expect(finished, [1]);
+    },
+  );
 
   testWidgets('skip on an earlier step ends the walkthrough', (tester) async {
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -180,9 +178,7 @@ void main() {
 
     await tester.tap(find.text(walkNextLabel));
     await tester.pump();
-    await tester.tap(find.text(walkNextLabel));
-    await tester.pump();
-    expect(find.text('要带什么、想问什么，先写在这儿。'), findsOneWidget);
+    expect(find.text(walkSteps[1].copy), findsOneWidget);
     expect(find.text(walkSkipLabel), findsOneWidget);
     expect(find.text(walkDoneLabel), findsNothing);
 
@@ -191,7 +187,9 @@ void main() {
     expect(finished, [1]);
   });
 
-  testWidgets('the walkthrough stays readable at a large text size', (tester) async {
+  testWidgets('the walkthrough stays readable at a large text size', (
+    tester,
+  ) async {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.binding.setSurfaceSize(const Size(320, 640));
     tester.platformDispatcher.textScaleFactorTestValue = 1.8;
@@ -240,25 +238,22 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('写随记'), findsOneWidget);
+    expect(find.text('写随记'), findsNothing);
     expect(find.text('想到什么就写什么，也可以直接说。'), findsNothing);
 
-    await tester.pumpWidget(MaterialApp(home: JournalPage(store: store)));
-    await tester.pump();
-    expect(find.text('想到什么就写什么。'), findsOneWidget);
-    expect(find.text('想到什么就写什么，也可以直接说。'), findsNothing);
-
+    expect(find.text('加日程'), findsOneWidget);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Builder(
-            builder: (context) => ListView(children: addChoices(context, store)),
+            builder: (context) =>
+                ListView(children: addChoices(context, store)),
           ),
         ),
       ),
     );
     await tester.pump();
-    expect(find.text('想到什么写什么'), findsOneWidget);
+    expect(find.text('我想问医生'), findsOneWidget);
     expect(find.textContaining('也可以直接说'), findsNothing);
     expect(find.text('想到什么就写什么，也可以直接说。'), findsNothing);
     clientStop(store);
@@ -300,14 +295,27 @@ void main() {
               CourseProgress(
                 name: '康复理疗',
                 items: [
-                  Record('a', 'reminder', {'date': '2099-01-02', 'done': false}, 1),
-                  Record('b', 'reminder', {'date': '2099-01-09', 'done': false}, 1),
-                  Record('c', 'reminder', {'date': '2099-01-16', 'done': false}, 1),
+                  Record('a', 'reminder', {
+                    'date': '2099-01-02',
+                    'done': false,
+                  }, 1),
+                  Record('b', 'reminder', {
+                    'date': '2099-01-09',
+                    'done': false,
+                  }, 1),
+                  Record('c', 'reminder', {
+                    'date': '2099-01-16',
+                    'done': false,
+                  }, 1),
                 ],
               ),
             ],
           ),
-          bottomNavigationBar: HomeNavBar(tab: 0, onSelect: (_) {}, onAdd: () {}),
+          bottomNavigationBar: HomeNavBar(
+            tab: 0,
+            onSelect: (_) {},
+            onAdd: () {},
+          ),
         ),
       ),
     );
@@ -316,7 +324,7 @@ void main() {
     expect(find.text('今天'), findsOneWidget);
     expect(find.text('报告'), findsOneWidget);
     expect(find.text('就诊'), findsOneWidget);
-    expect(find.text('日程'), findsOneWidget);
+    expect(find.text('日程'), findsNothing);
     expect(find.text('康复理疗进度'), findsOneWidget);
   });
 
@@ -336,21 +344,38 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: PhotoCropPage(bytes: photo)));
     await tester.pump();
     expect(find.text('取消'), findsOneWidget);
-    expectLeading(tester, find.byKey(const Key('crop_cancel')), find.byType(Scaffold));
-    expect(tester.getTopLeft(find.text('取消')).dy, lessThan(tester.getTopLeft(find.text(cropHintText)).dy));
+    expectLeading(
+      tester,
+      find.byKey(const Key('crop_cancel')),
+      find.byType(Scaffold),
+    );
+    expect(
+      tester.getTopLeft(find.text('取消')).dy,
+      lessThan(tester.getTopLeft(find.text(cropHintText)).dy),
+    );
 
     await tester.pumpWidget(MaterialApp(home: PhotoClarityPage(bytes: photo)));
     await tester.pump();
     expect(find.text('取消'), findsOneWidget);
-    expectLeading(tester, find.byKey(const Key('clarity_cancel')), find.byType(Scaffold));
+    expectLeading(
+      tester,
+      find.byKey(const Key('clarity_cancel')),
+      find.byType(Scaffold),
+    );
 
     await tester.pumpWidget(
-      MaterialApp(home: PhotoCropPage(bytes: Uint8List.fromList(const [1, 2, 3]))),
+      MaterialApp(
+        home: PhotoCropPage(bytes: Uint8List.fromList(const [1, 2, 3])),
+      ),
     );
     await tester.pump();
     expect(find.text('返回'), findsOneWidget);
     expect(find.text('取消'), findsNothing);
-    expectLeading(tester, find.byKey(const Key('dismiss_back')), find.byType(Scaffold));
+    expectLeading(
+      tester,
+      find.byKey(const Key('dismiss_back')),
+      find.byType(Scaffold),
+    );
     expect(
       tester.getTopLeft(find.text('返回')).dy,
       lessThan(tester.getTopLeft(find.text('这张照片裁不了，请重拍。')).dy),
@@ -377,7 +402,10 @@ void main() {
     expect(cancel.center.dx, lessThan(dialog.center.dx));
     expect(cancel.top, lessThan(dialog.center.dy));
     expect(cancel.top, lessThan(tester.getTopLeft(find.text('删掉这一笔？')).dy));
-    expect(tester.getTopLeft(find.text('取消')).dy, lessThan(tester.getTopLeft(find.text('删除')).dy));
+    expect(
+      tester.getTopLeft(find.text('取消')).dy,
+      lessThan(tester.getTopLeft(find.text('删除')).dy),
+    );
     expect(tester.takeException(), isNull);
   });
 }

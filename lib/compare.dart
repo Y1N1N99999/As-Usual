@@ -590,12 +590,7 @@ String labChangeLabel(
   Map<String, dynamic>? laterDoc,
 }) {
   if (!rangesComparable(earlier, later)) return '两次参考范围不同';
-  if (!labsComparable(
-    earlier,
-    later,
-    docA: earlierDoc,
-    docB: laterDoc,
-  )) {
+  if (!labsComparable(earlier, later, docA: earlierDoc, docB: laterDoc)) {
     return '方法或来源待核对';
   }
   return '';
@@ -689,9 +684,7 @@ String compareSentence(LabCard card) {
   if (card.change == '两次参考范围不同' ||
       card.change == '方法或来源待核对' ||
       !card.comparable) {
-    final why = card.change == '方法或来源待核对'
-        ? '方法或来源待核对。'
-        : '两次参考范围不同。';
+    final why = card.change == '方法或来源待核对' ? '方法或来源待核对。' : '两次参考范围不同。';
     return '上次 ${_pointFact(earlier, card.unit)}；这次 ${_pointFact(later, card.unit)}。$why';
   }
   return '上次 ${_pointFact(earlier, card.unit)}；这次 ${_pointFact(later, card.unit)}。';
@@ -853,11 +846,6 @@ List<LabCard> labCompareCards(
       if (value != null && parsed != null)
         trend.add(TrendPoint(parsed, value, abnormal(item)));
     }
-    if (onlyAbnormal &&
-        !points.any((p) => p.printedFlag.isNotEmpty || p.mark == '待核对') &&
-        !raws.any(itemNeedsReview)) {
-      continue;
-    }
     if (anchor != null && !points.any((p) => p.docId == anchor!.id)) continue;
     Json? earlierRaw;
     Json? laterRaw;
@@ -897,6 +885,16 @@ List<LabCard> labCompareCards(
       earlierDoc = entries[entries.length - 2].key.data;
       laterDoc = entries.last.key.data;
     }
+    // Only show an explicit source flag. An unconfirmed value is not
+    // automatically abnormal. Keep previous normal results for context.
+    if (onlyAbnormal &&
+        !points.any(
+          (p) => RegExp(
+            r'^(?:↑+|↓+|H{1,2}|L{1,2}|偏高|偏低|高|低|异常|阳性|\+{1,4})$',
+            caseSensitive: false,
+          ).hasMatch(p.printedFlag.trim()),
+        ))
+      continue;
     final comparable =
         earlierRaw != null &&
         laterRaw != null &&

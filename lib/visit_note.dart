@@ -17,7 +17,7 @@ const visitStatusNoted = '记下了';
 const visitStatusQuote = '原话';
 const visitStatusScheduled = '已在日程';
 const visitStatusUnscheduled = '待加入日程';
-const visitStatusJournal = '去记一笔';
+const visitStatusJournal = '日常留意';
 
 const _timeWords = ['两周后', '一周后', '下周', '下个月', '明天', '后天'];
 
@@ -336,7 +336,7 @@ class VisitNoteOrganized extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: paper,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: paperLine),
       ),
