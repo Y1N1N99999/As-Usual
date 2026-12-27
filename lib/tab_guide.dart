@@ -45,19 +45,18 @@ class WalkStep {
     this.besideHeading = false,
   });
 
-  /// 底部栏里的位置：0 今天，1 报告，2 就诊，3 日程。
+  /// 底部栏里的位置：0 今天，1 报告，2 就诊。
   final int tab;
   final String copy;
 
-  /// 「今天」这一步的句子放在「今天想记点什么？」旁边，而不是贴着底栏。
+  /// 「今天」这一步的句子放在「今天」旁边，而不是贴着底栏。
   final bool besideHeading;
 }
 
 const walkSteps = [
-  WalkStep(tab: 0, copy: '想到什么，就写一句。', besideHeading: true),
+  WalkStep(tab: 0, copy: '点日期展开全年日历。', besideHeading: true),
   WalkStep(tab: 1, copy: '检查报告收在这里'),
-  WalkStep(tab: 2, copy: '要带什么、想问什么，先写在这儿。'),
-  WalkStep(tab: 3, copy: '该检查、该吃药、该康复，都替你记着'),
+  WalkStep(tab: 2, copy: '就诊前，选好报告，记下想问的问题。'),
 ];
 
 const walkNextLabel = '下一步';

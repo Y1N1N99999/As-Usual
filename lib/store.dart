@@ -68,10 +68,12 @@ class PlanStatus {
   int get visitLimit => (json['visit_limit'] as num?)?.toInt() ?? 0;
   int get storageUsed => (json['storage_used'] as num?)?.toInt() ?? 0;
   int get storageLimit => (json['storage_limit'] as num?)?.toInt() ?? 0;
-  int? get recordingUsed =>
-      json['recording_used'] is num ? (json['recording_used'] as num).toInt() : null;
-  int? get recordingLimit =>
-      json['recording_limit'] is num ? (json['recording_limit'] as num).toInt() : null;
+  int? get recordingUsed => json['recording_used'] is num
+      ? (json['recording_used'] as num).toInt()
+      : null;
+  int? get recordingLimit => json['recording_limit'] is num
+      ? (json['recording_limit'] as num).toInt()
+      : null;
 }
 
 class Activity {
@@ -97,9 +99,7 @@ class Activity {
 
 class _RecordEvent {
   _RecordEvent.delete(this.id) : record = null;
-  _RecordEvent.upsert(Record incoming)
-    : id = incoming.id,
-      record = incoming;
+  _RecordEvent.upsert(Record incoming) : id = incoming.id, record = incoming;
   final String id;
   final Record? record;
 }
@@ -118,6 +118,20 @@ class RecordStore extends ChangeNotifier {
   String currentId = '';
   int lastSeenActivity = 0;
   bool loading = true;
+  bool agendaReady = false;
+  bool _profilesReady = false;
+  bool _hasAgenda = false;
+  void _publishAgenda() {
+    if (_profilesReady &&
+        _hasAgenda &&
+        loading &&
+        !agendaReady &&
+        _startup != null) {
+      agendaReady = true;
+      notifyListeners();
+    }
+  }
+
   String? error;
   final subs = <StreamSubscription>[];
   bool _resolvingPendingUploads = false;
@@ -129,6 +143,7 @@ class RecordStore extends ChangeNotifier {
   final List<_RecordEvent> _pendingRecordEvents = [];
 
   String get uid => client.auth.currentUser!.id;
+  bool get isPreview => false;
   bool get isFamily => status.family;
 
   Member? memberById(String id) => members.where((m) => m.id == id).firstOrNull;
@@ -230,63 +245,111 @@ class RecordStore extends ChangeNotifier {
       .where((a) => a.id > lastSeenActivity && activityVisible(a))
       .length;
 
-  Future<void> start() async {
-    try {
-      selfId = '${await client.rpc('ensure_self')}';
-      currentId = await _secure.read(key: 'current_member_$uid') ?? selfId;
-      lastSeenActivity =
-          int.tryParse(await _secure.read(key: 'seen_activity_$uid') ?? '') ??
-          0;
-    } catch (_) {
-      error = '连接失败，请检查网络后重试';
-    }
-    _listenRecords();
-    try {
-      await _syncRecords(full: true);
-      loading = false;
-      error = null;
-      notifyListeners();
-      unawaited(_resolvePendingUploadCleanup());
-      unawaited(_resolvePendingOriginalDeletes());
-    } catch (_) {
-      loading = false;
-      error = '读取失败，请检查网络';
-      notifyListeners();
-    }
-    subs.add(
-      client.from('members').stream(primaryKey: ['id']).listen((rows) {
-        members = rows.map(Member.fromJson).toList();
-        notifyListeners();
-      }, onError: (_) {}),
-    );
-    subs.add(
-      client.from('shares').stream(primaryKey: ['id']).listen((rows) {
-        shares = rows.map(Share.new).toList();
-        notifyListeners();
-      }, onError: (_) {}),
-    );
-    await refreshStatus();
-    await refreshActivity();
+  Future<void>? _startup, _refreshing;
+  bool _disposed = false;
+  bool get hasListenersForReminders => !_disposed && hasListeners;
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
   }
 
-  Future<void> refresh() async {
+  Future<void> start() =>
+      _startup ??= _start().whenComplete(() => _startup = null);
+
+  Future<void> _start() async {
+    final timer = Stopwatch()..start();
+    _profilesReady = false;
+    _hasAgenda = false;
     try {
-      await _syncRecords(full: _recordCursor == null);
-      final m = await client.from('members').select();
-      final s = await client.from('shares').select();
-      members = m.map(Member.fromJson).toList();
-      shares = s.map(Share.new).toList();
+      final init = await Future.wait<Object?>([
+        client.rpc('ensure_self'),
+        _secure.read(key: 'current_member_$uid'),
+        _secure.read(key: 'seen_activity_$uid'),
+        _latestDeletion(),
+      ]);
+      if (_disposed) return;
+      selfId = '${init[0]}';
+      currentId = init[1] as String? ?? selfId;
+      lastSeenActivity = int.tryParse(init[2] as String? ?? '') ?? 0;
+      _listenRecords();
+      // Resolve permissions and the selected profile before exposing any data.
+      final profiles = Future.wait([_profiles(), refreshStatus()]).then((_) {
+        _profilesReady = true;
+        _publishAgenda();
+      });
+      await Future.wait([
+        _syncRecords(full: true, boundary: init[3] as Json),
+        profiles,
+      ]);
+      agendaReady = true;
+      if (_disposed) return;
       error = null;
+      if (kDebugMode) debugPrint('[perf] ready ${timer.elapsedMilliseconds}ms');
+      if (subs.isEmpty) {
+        subs.add(
+          client.from('members').stream(primaryKey: ['id']).listen((rows) {
+            members = rows.map(Member.fromJson).toList();
+            notifyListeners();
+          }, onError: (_) {}),
+        );
+        subs.add(
+          client.from('shares').stream(primaryKey: ['id']).listen((rows) {
+            shares = rows.map(Share.new).toList();
+            notifyListeners();
+          }, onError: (_) {}),
+        );
+      }
+      _background();
+    } catch (_) {
+      // Never present an incomplete snapshot as an empty archive.
+      agendaReady = false;
+      error = '读取失败，请检查网络后重试';
+    } finally {
       loading = false;
       notifyListeners();
-      await _resolvePendingUploadCleanup();
-      await _resolvePendingOriginalDeletes();
-      await refreshStatus();
-      await refreshActivity();
+    }
+  }
+
+  Future<void> _profiles() async {
+    final results = await Future.wait([
+      client.from('members').select(),
+      client.from('shares').select(),
+    ]);
+    members = results.first.map(Member.fromJson).toList();
+    shares = results.last.map(Share.new).toList();
+  }
+
+  void _background() {
+    unawaited(refreshActivity());
+    unawaited(_resolvePendingUploadCleanup().catchError((_) {}));
+    unawaited(_resolvePendingOriginalDeletes().catchError((_) {}));
+  }
+
+  Future<void> refresh() {
+    if (_startup != null) return _startup!;
+    if (selfId.isEmpty || subs.isEmpty) {
+      loading = true;
+      notifyListeners();
+      return start();
+    }
+    return _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
+  }
+
+  Future<void> _refresh() async {
+    try {
+      await Future.wait([
+        _syncRecords(full: _recordCursor == null),
+        _profiles(),
+        refreshStatus(),
+      ]);
+      error = null;
+      loading = false;
+      _background();
     } catch (_) {
       error = '读取失败，请检查网络';
-      notifyListeners();
       rethrow;
+    } finally {
+      notifyListeners();
     }
   }
 
@@ -360,114 +423,70 @@ class RecordStore extends ChangeNotifier {
     String? memberId,
     String? id,
   }) async {
+    final timer = Stopwatch()..start();
+    final recordId = old?.id ?? id ?? const Uuid().v4();
+    final target = old?.memberId ?? memberId ?? current.id;
+    final Json confirmed;
     if (old == null) {
-      final recordId = id ?? const Uuid().v4();
-      final targetMember = memberId ?? current.id;
-
-      print(
-        '[ASUSUAL][STORE][$kind] INSERT_BEGIN id=$recordId at=${DateTime.now().toIso8601String()}',
-      );
-
-      Object? insertFailure;
-      StackTrace? insertStack;
+      Json? inserted;
       try {
-        await client.from('records').insert({
-          'id': recordId,
-          'member_id': targetMember,
-          'kind': kind,
-          'data': data,
-        });
-        print(
-          '[ASUSUAL][STORE][$kind] INSERT_SUCCESS id=$recordId at=${DateTime.now().toIso8601String()}',
-        );
-      } catch (e, st) {
-        insertFailure = e;
-        insertStack = st;
-        print('[ASUSUAL][STORE][$kind] INSERT_ERROR id=$recordId error=$e');
-        print(st);
-      }
-
-      final failedInsert = insertFailure;
-      if (failedInsert != null) {
-        // 请求失败不代表数据库一定没有提交：网络可能在服务端提交后中断。
-        // 先按稳定 ID 回查；只有确认不存在时才把失败交给上层清理原件。
-        Map<String, dynamic>? existing;
+        inserted = await client
+            .from('records')
+            .insert({
+              'id': recordId,
+              'member_id': target,
+              'kind': kind,
+              'data': data,
+            })
+            .select()
+            .single();
+      } catch (error, stack) {
+        // The insert may have committed even when the response was lost.
+        // Verify the stable ID before permitting cleanup of any originals.
         try {
-          final row = await client
+          inserted = await client
               .from('records')
-              .select('id,kind,member_id')
+              .select()
               .eq('id', recordId)
               .maybeSingle();
-          existing = row == null ? null : Map<String, dynamic>.from(row);
-        } catch (verifyError, verifyStack) {
-          print(
-            '[ASUSUAL][STORE][$kind] VERIFY_UNKNOWN id=$recordId error=$verifyError',
-          );
-          print(verifyStack);
+        } catch (_) {
           throw RecordSaveOutcomeUnknown(recordId);
         }
-
-        if (existing == null ||
-            existing['kind'] != kind ||
-            '${existing['member_id']}' != targetMember) {
-          Error.throwWithStackTrace(
-            failedInsert,
-            insertStack ?? StackTrace.current,
-          );
-        }
-        print('[ASUSUAL][STORE][$kind] INSERT_CONFIRMED_BY_ID id=$recordId');
-      }
-
-      // 数据库写入（或回查确认）成功后，刷新失败不能再被当作保存失败。
-      // 否则上层可能删除原件，造成“记录存在、原件丢失”。
-      try {
-        print('[ASUSUAL][STORE][$kind] REFRESH_BEGIN id=$recordId');
-        await refresh();
-        print('[ASUSUAL][STORE][$kind] REFRESH_SUCCESS id=$recordId');
-      } catch (e, st) {
-        print(
-          '[ASUSUAL][STORE][$kind] REFRESH_AFTER_SAVE_FAILED id=$recordId error=$e',
-        );
-        print(st);
-        if (!records.any((r) => r.id == recordId)) {
-          records = [...records, Record(recordId, kind, data, 1, targetMember)];
-          notifyListeners();
+        if (inserted == null ||
+            inserted['kind'] != kind ||
+            inserted['member_id'] != target) {
+          Error.throwWithStackTrace(error, stack);
         }
       }
-      return recordId;
+      confirmed = inserted;
+    } else {
+      final rows = await client
+          .from('records')
+          .update({'data': data})
+          .eq('id', old.id)
+          .eq('revision', old.revision)
+          .select();
+      if (rows.isEmpty) throw StateError('这条记录已在另一台设备修改或删除。请刷新后重新编辑。');
+      confirmed = rows.single;
     }
+    _accept([Record.fromJson(confirmed)]);
+    if (kDebugMode) debugPrint('[perf] save ${timer.elapsedMilliseconds}ms');
+    return recordId;
+  }
 
-    final changed = await client
-        .from('records')
-        .update({'data': data})
-        .eq('id', old.id)
-        .eq('revision', old.revision)
-        .select('id');
-    if (changed.isEmpty) throw StateError('这条记录已在另一台设备修改或删除。请刷新后重新编辑。');
-    try {
-      await refresh();
-    } catch (e, st) {
-      print(
-        '[ASUSUAL][STORE][$kind] REFRESH_AFTER_UPDATE_FAILED id=${old.id} error=$e',
-      );
-      print(st);
-      records = records
-          .map(
-            (r) => r.id == old.id
-                ? Record(old.id, old.kind, data, old.revision + 1, old.memberId)
-                : r,
-          )
-          .toList();
-      notifyListeners();
-    }
-    return old.id;
+  // Apply acknowledged changes immediately, then replay them if a snapshot
+  // was in flight. Only a completed page advances the incremental cursor.
+  void _accept(List<Record> rows) {
+    if (_recordSyncing)
+      _pendingRecordEvents.addAll(rows.map(_RecordEvent.upsert));
+    records = mergeRecords(records, rows);
+    notifyListeners();
   }
 
   Future<void> delete(Record r) async {
-    final paths = filesOf(r)
-        .map((f) => '${f['path'] ?? ''}')
-        .where((p) => p.isNotEmpty)
-        .toList();
+    final paths = filesOf(
+      r,
+    ).map((f) => '${f['path'] ?? ''}').where((p) => p.isNotEmpty).toList();
     final rows = await client
         .from('records')
         .delete()
@@ -475,6 +494,9 @@ class RecordStore extends ChangeNotifier {
         .eq('revision', r.revision)
         .select('id');
     if (rows.isEmpty) throw StateError('记录已发生变化，请刷新后再删除');
+    if (_recordSyncing) _pendingRecordEvents.add(_RecordEvent.delete(r.id));
+    records = dropRecordIds(records, [r.id]);
+    notifyListeners();
     if (paths.isNotEmpty) {
       try {
         await removeFilesChecked(originalsBucket, paths);
@@ -486,20 +508,67 @@ class RecordStore extends ChangeNotifier {
         await rememberUploadCleanup(recordId: r.id, paths: paths);
       }
     }
-    await refresh();
   }
 
   Future<void> insertMany(
     String kind,
     List<Json> data, {
     String? memberId,
+    List<String>? ids,
   }) async {
     final m = memberId ?? current.id;
-    await client.from('records').insert([
-      for (final d in data)
-        {'id': const Uuid().v4(), 'member_id': m, 'kind': kind, 'data': d},
-    ]);
-    await refresh();
+    if (data.isEmpty) return;
+    final recordIds = [
+      for (var i = 0; i < data.length; i++)
+        if (ids != null && i < ids.length && ids[i].trim().isNotEmpty)
+          ids[i]
+        else
+          const Uuid().v4(),
+    ];
+    List<Map<String, dynamic>> confirmed;
+    try {
+      final rows = await client.from('records').insert([
+        for (var i = 0; i < data.length; i++)
+          {
+            'id': recordIds[i],
+            'member_id': m,
+            'kind': kind,
+            'data': data[i],
+          },
+      ]).select();
+      confirmed = [
+        for (final row in rows) Map<String, dynamic>.from(row as Map),
+      ];
+    } catch (error, stack) {
+      // A lost response after commit must reuse the same IDs on retry.
+      try {
+        confirmed = [];
+        for (final id in recordIds) {
+          final row = await client
+              .from('records')
+              .select()
+              .eq('id', id)
+              .maybeSingle();
+          if (row == null) {
+            confirmed = [];
+            break;
+          }
+          confirmed.add(Map<String, dynamic>.from(row));
+        }
+      } catch (_) {
+        throw RecordSaveOutcomeUnknown(recordIds.first);
+      }
+      final matched =
+          confirmed.length == recordIds.length &&
+          confirmed.every(
+            (row) =>
+                row['kind'] == kind &&
+                '${row['member_id']}' == m &&
+                recordIds.contains('${row['id']}'),
+          );
+      if (!matched) Error.throwWithStackTrace(error, stack);
+    }
+    _accept(confirmed.map(Record.fromJson).toList());
   }
 
   String get _pendingUploadCleanupKey => 'pending_upload_cleanup_$uid';
@@ -865,11 +934,7 @@ class RecordStore extends ChangeNotifier {
             continue;
           }
           removedHere++;
-          tasks.add({
-            'record_id': r.id,
-            'path': path,
-            'revision': r.revision,
-          });
+          tasks.add({'record_id': r.id, 'path': path, 'revision': r.revision});
         } catch (_) {
           kept.add(file);
           failed++;
@@ -979,9 +1044,7 @@ class RecordStore extends ChangeNotifier {
     if (map['ok'] != true) {
       final error = '${map['error'] ?? 'invalid_code'}';
       throw StateError(
-        error == 'own_invite'
-            ? '这是你自己发出的邀请码，要发给家人用。'
-            : '这个码不对、过期了，或者已经用过了。',
+        error == 'own_invite' ? '这是你自己发出的邀请码，要发给家人用。' : '这个码不对、过期了，或者已经用过了。',
       );
     }
     await refresh();
@@ -1042,15 +1105,10 @@ class RecordStore extends ChangeNotifier {
       return;
     }
     records = mergeRecords(records, [record]);
-    final cursor = cursorOf(record);
-    if (cursor != null &&
-        (_recordCursor == null || cursorIsAfter(cursor, _recordCursor!))) {
-      _recordCursor = cursor;
-    }
     notifyListeners();
   }
 
-  Future<void> _syncRecords({required bool full}) async {
+  Future<void> _syncRecords({required bool full, Json? boundary}) async {
     _recordSyncing = true;
     try {
       var reload = full || _recordCursor == null;
@@ -1064,19 +1122,16 @@ class RecordStore extends ChangeNotifier {
         }
       }
       if (reload) {
-        final loaded = await _pullAllRecordPages();
-        records = loaded;
+        // Take the boundary BEFORE the snapshot, so a concurrent deletion
+        // is never skipped on the next incremental pull.
+        final last = boundary ?? await _latestDeletion();
+        records = await _pullAllRecordPages();
         _recordCursor = latestCursor(records);
-        _tombstoneCursor = null;
-        _tombstoneId = null;
-        try {
-          await _pullTombstones();
-        } catch (e) {
-          debugPrint('[ASUSUAL][STORE] tombstones unavailable: $e');
-        }
+        _tombstoneCursor = DateTime.tryParse('${last['deleted_at']}')?.toUtc();
+        _tombstoneId = last['id'] as String?;
       }
-      _applyPendingRecordEvents();
     } finally {
+      _applyPendingRecordEvents();
       _recordSyncing = false;
     }
   }
@@ -1089,11 +1144,6 @@ class RecordStore extends ChangeNotifier {
         continue;
       }
       records = mergeRecords(records, [incoming]);
-      final cursor = cursorOf(incoming);
-      if (cursor != null &&
-          (_recordCursor == null || cursorIsAfter(cursor, _recordCursor!))) {
-        _recordCursor = cursor;
-      }
     }
     _pendingRecordEvents.clear();
   }
@@ -1105,6 +1155,10 @@ class RecordStore extends ChangeNotifier {
       final batch = await _fetchRecordPage(cursor);
       loaded.addAll(batch);
       if (batch.length < recordPageSize) return loaded;
+      // Only large accounts need the extra partial read. It never blocks the
+      // complete snapshot, nor changes its cursor or notification set.
+      if (page == 0 && loading && _startup != null)
+        unawaited(_agendaPreview(_startup!));
       final next = cursorOf(batch.last);
       if (next == null || (cursor != null && !cursorIsAfter(next, cursor))) {
         throw StateError('记录分页没有前进');
@@ -1112,6 +1166,27 @@ class RecordStore extends ChangeNotifier {
       cursor = next;
     }
     throw StateError('记录分页没有前进');
+  }
+
+  Future<void> _agendaPreview(Future<void> boot) async {
+    try {
+      const cap = 500;
+      final rows = await client
+          .from('records')
+          .select()
+          .eq('kind', 'reminder')
+          .limit(cap);
+      if (_disposed ||
+          !identical(boot, _startup) ||
+          !_recordSyncing ||
+          rows.length >= cap)
+        return;
+      records = mergeRecords(records, rows.map(Record.fromJson).toList());
+      _hasAgenda = true;
+      _publishAgenda();
+    } catch (_) {
+      /* The complete paginated read remains authoritative. */
+    }
   }
 
   Future<void> _pullRecordChanges() async {
@@ -1138,9 +1213,10 @@ class RecordStore extends ChangeNotifier {
   Future<List<Record>> _fetchRecordPage(RecordCursor? after) async {
     final filter = after == null
         ? client.from('records').select()
-        : client.from('records').select().or(
-            recordKeysetFilter(after.updatedAt, after.id),
-          );
+        : client
+              .from('records')
+              .select()
+              .or(recordKeysetFilter(after.updatedAt, after.id));
     final rows = await filter
         .order('updated_at', ascending: true)
         .order('id', ascending: true)
@@ -1150,13 +1226,28 @@ class RecordStore extends ChangeNotifier {
     ];
   }
 
+  Future<Json> _latestDeletion() async {
+    try {
+      final rows = await client
+          .from('record_tombstones')
+          .select('id, deleted_at')
+          .order('deleted_at', ascending: false)
+          .order('id', ascending: false)
+          .limit(1);
+      return rows.isEmpty ? <String, dynamic>{} : rows.single;
+    } catch (_) {
+      return <String, dynamic>{};
+    }
+  }
+
   Future<void> _pullTombstones() async {
     for (var page = 0; page < 2000; page++) {
       final filter = _tombstoneCursor == null || _tombstoneId == null
           ? client.from('record_tombstones').select('id, deleted_at')
-          : client.from('record_tombstones').select('id, deleted_at').or(
-              tombstoneKeysetFilter(_tombstoneCursor!, _tombstoneId!),
-            );
+          : client
+                .from('record_tombstones')
+                .select('id, deleted_at')
+                .or(tombstoneKeysetFilter(_tombstoneCursor!, _tombstoneId!));
       final rows = await filter
           .order('deleted_at', ascending: true)
           .order('id', ascending: true)
@@ -1178,6 +1269,7 @@ class RecordStore extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     for (final s in subs) {
       s.cancel();
     }

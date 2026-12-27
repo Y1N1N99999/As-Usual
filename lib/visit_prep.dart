@@ -7,7 +7,7 @@ import 'ui_common.dart';
 
 /// 就诊包里的「帮我准备这次看病」。
 ///
-/// 事实来自已经记下的下次看病、疗程、就诊包里的报告、指标和上次可对照的结果、
+/// 事实来自已经记下的下次就诊、疗程、就诊包里的报告、指标和上次可对照的结果、
 /// 最近一次看病笔记里还没做完的事、以及就诊包里的药。不读取随手记里的身体感受，
 /// 避免把感受写成严不严重。这里不诊断，也不把生成的句子写进「想问医生的问题」。
 
@@ -49,7 +49,7 @@ class PrepMaterial {
 
   final String id;
 
-  /// visit、course、report、note、med。visit 只表示下次看病的日期。
+  /// visit、course、report、note、med。visit 只表示下次就诊的日期。
   final String kind;
   final String label;
   final String text;
@@ -151,9 +151,9 @@ VisitPrep buildVisitPrep({
         '${weekdayLabel(next.data['date'])} ${clockText(next.data['time'])}'
             .trim();
     final place = '${next.data['place'] ?? next.data['hospital'] ?? ''}'.trim();
-    final text = place.isEmpty ? '下次看病是 $when。' : '下次看病是 $when，$place。';
+    final text = place.isEmpty ? '下次就诊是 $when。' : '下次就诊是 $when，$place。';
     materials.add(
-      PrepMaterial(id: id, kind: 'visit', label: '下次看病', text: text),
+      PrepMaterial(id: id, kind: 'visit', label: '下次就诊', text: text),
     );
     facts.add(SourcedLine(text: text, sourceIds: [id]));
   }

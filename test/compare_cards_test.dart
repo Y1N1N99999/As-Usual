@@ -31,9 +31,7 @@ Future<void> _font() async {
     '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
     '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
   ]);
-  await _loadFamily('AppCjk', [
-    '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf',
-  ]);
+  await _loadFamily('AppCjk', ['assets/fonts/NotoSansSC-Regular.ttf']);
 }
 
 Future<void> _shot(WidgetTester tester, String name) async {
@@ -48,7 +46,7 @@ Future<void> _shot(WidgetTester tester, String name) async {
   );
   if (data == null) return;
   final png = data.buffer.asUint8List();
-  for (final dir in ['/tmp', '/opt/cursor/artifacts']) {
+  for (final dir in ['/tmp', 'build/test-shots']) {
     final folder = Directory(dir);
     if (!folder.existsSync()) {
       try {
@@ -67,6 +65,68 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(_font);
+
+  testWidgets('same-day lab columns open the correct individual original', (
+    tester,
+  ) async {
+    final cards = labCompareCards(
+      [
+        for (final id in ['a', 'b'])
+          doc(id, '2026-12-26', {
+            'category': '血常规',
+            'items': [
+              {
+                'name': '血红蛋白',
+                'value': id == 'a' ? '108' : '109',
+                'unit': 'g/L',
+                'flag': '↓',
+              },
+            ],
+          }),
+      ],
+      {'2026-12-26'},
+      onlyAbnormal: true,
+    );
+    final opened = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: LabCompareTable(cards: cards, onOpenDoc: opened.add),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('108 ↓'), findsOneWidget);
+    expect(find.text('109 ↓'), findsOneWidget);
+    await tester.tap(find.textContaining('12月26日 · 1'));
+    await tester.tap(find.textContaining('12月26日 · 2'));
+    expect(opened, ['a', 'b']);
+  });
+
+  test('a flag outside the selected pair cannot add a normal item', () {
+    final cards = labCompareCards(
+      [
+        for (final id in ['1', '2', '3'])
+          doc(id, '2026-12-0$id', {
+            'category': '血常规',
+            'items': [
+              {
+                'name': '血红蛋白',
+                'value': '129',
+                'unit': 'g/L',
+                if (id == '1') 'flag': '↓',
+              },
+            ],
+          }),
+      ],
+      {'2026-12-01', '2026-12-02', '2026-12-03'},
+      onlyAbnormal: true,
+      anchorDocId: '3',
+      previousDocId: '2',
+    );
+    expect(cards, isEmpty);
+  });
 
   testWidgets('abnormal lab cards stack on a narrow phone', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));

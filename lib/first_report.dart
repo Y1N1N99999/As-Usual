@@ -176,7 +176,7 @@ class _FirstReportSavedSheetState extends State<FirstReportSavedSheet> {
         _step(
           icon: Icons.folder_outlined,
           title: '放进就诊包',
-          subtitle: '看病时一次给医生看',
+          subtitle: '看病时可以一起带上',
           onTap: busy ? null : pack,
         ),
         TextButton(
@@ -196,7 +196,7 @@ class _FirstReportSavedSheetState extends State<FirstReportSavedSheet> {
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Material(
-        color: Colors.white,
+        color: pageBg,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(controlRadius),

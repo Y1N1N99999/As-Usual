@@ -3,13 +3,15 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart' show Printing;
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 import 'capture.dart';
-import 'claims.dart';
+import 'package:flutter/cupertino.dart'
+    show CupertinoDatePicker, CupertinoDatePickerMode;
 import 'compare.dart';
 import 'compare_cards.dart';
 import 'domain.dart';
@@ -26,33 +28,89 @@ import 'ui_common.dart';
 import 'today.dart';
 import 'v6.dart';
 import 'visit_pack.dart';
+import 'visit.dart' show openQuestion;
 
 // ───────────────────────── 报告列表 ─────────────────────────
 
 class DocsTab extends StatefulWidget {
-  const DocsTab({super.key, required this.store});
+  const DocsTab({
+    super.key,
+    required this.store,
+    this.picking = false,
+    this.memberId,
+  });
+  final bool picking;
+  final String? memberId;
   final RecordStore store;
 
   @override
   State<DocsTab> createState() => _DocsTabState();
 }
 
+class _ReportBrowseMemory {
+  String query = '';
+  String category = '检验';
+  int period = 1;
+  bool undated = false;
+  DateTimeRange? custom;
+  double scroll = 0;
+}
+
+final _pickingMemory = <String, _ReportBrowseMemory>{};
+
 class _DocsTabState extends State<DocsTab> {
-  String query = '', category = '全部';
+  String query = '', category = '检验';
   Timer? _searchTimer;
   var _searchGen = 0;
   List<String> _aliases = const [];
   List<String> _related = const [];
   final _searchCache = <String, ReportSearchExpansion>{};
+  final _scroll = ScrollController();
+  late final TextEditingController _search;
+
+  String get _memoryKey =>
+      '${widget.memberId ?? widget.store.current.id}|${widget.picking}';
+
+  @override
+  void initState() {
+    super.initState();
+    _search = TextEditingController();
+    if (!widget.picking) return;
+    final saved = _pickingMemory[_memoryKey];
+    if (saved == null) return;
+    query = saved.query;
+    _search.text = saved.query;
+    category = saved.category;
+    period = saved.period;
+    undated = saved.undated;
+    custom = saved.custom;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) _scroll.jumpTo(saved.scroll);
+    });
+  }
+
+  void _rememberBrowse() {
+    if (!widget.picking) return;
+    _pickingMemory[_memoryKey] = _ReportBrowseMemory()
+      ..query = query
+      ..category = category
+      ..period = period
+      ..undated = undated
+      ..custom = custom
+      ..scroll = _scroll.hasClients ? _scroll.offset : 0;
+  }
 
   @override
   void dispose() {
+    _rememberBrowse();
     _searchTimer?.cancel();
+    _scroll.dispose();
+    _search.dispose();
     super.dispose();
   }
 
   bool match(Record d) {
-    if (category != '全部' && d.data['category'] != category) return false;
+    if (reportGroup(d.data) != category) return false;
     return reportFolderMatch(
       d.data,
       query,
@@ -70,7 +128,7 @@ class _DocsTabState extends State<DocsTab> {
       _aliases = cached?.aliases ?? const [];
       _related = cached?.titles ?? const [];
     });
-    if (key.length < 2 || cached != null) return;
+    if (widget.store.isPreview || key.length < 2 || cached != null) return;
     _searchTimer = Timer(const Duration(milliseconds: 450), () {
       _expand(value.trim(), key);
     });
@@ -80,7 +138,7 @@ class _DocsTabState extends State<DocsTab> {
     final gen = ++_searchGen;
     final titles = <String>[];
     final seen = <String>{};
-    for (final doc in widget.store.of('doc')) {
+    for (final doc in widget.store.of('doc', member: widget.memberId)) {
       final title = reportTitle(doc.data);
       if (title.isEmpty || !seen.add(title)) continue;
       titles.add(title);
@@ -108,43 +166,40 @@ class _DocsTabState extends State<DocsTab> {
     } catch (_) {}
   }
 
+  int period = 1;
+  bool undated = false;
+  DateTimeRange? custom;
+  @override
+  void didUpdateWidget(DocsTab old) {
+    super.didUpdateWidget(old);
+    if (old.memberId != widget.memberId) {
+      _searchTimer?.cancel();
+      _searchGen++;
+      _searchCache.clear();
+      query = '';
+      _aliases = const [];
+      _related = const [];
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
-    final docs = store.of('doc');
-    final cats = [
-      '全部',
-      ...docCategories.where((c) => docs.any((d) => d.data['category'] == c)),
-    ];
-    if (!cats.contains(category)) category = '全部';
-    final list = docs.where(match).toList();
-    final months = <String, List<Record>>{};
-    for (final d in list) {
-      final k = examDatePending(d.data) ? '日期待补' : '${d.data['date']}';
-      months
-          .putIfAbsent(
-            k == '日期待补' ? k : (k.length >= 7 ? k.substring(0, 7) : k),
-            () => [],
-          )
-          .add(d);
-    }
-    return JournalScaffold(
-      child: SoftArrive(
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 36),
-          child: RefreshIndicator(
-      onRefresh: store.refresh,
-      child: ListView(
-        padding: EdgeInsets.fromLTRB(
-          v6Side(MediaQuery.sizeOf(context).width),
-          v6MastTop(
-            MediaQuery.sizeOf(context).height,
-            textScale: v6TextScale(context),
-          ),
-          v6Side(MediaQuery.sizeOf(context).width),
-          28,
-        ),
-        children: [
+    final docs = store.of('doc', member: widget.memberId);
+    final range = custom ?? recentRange(DateTime.now(), period);
+    final filtered = docs.where(match).toList();
+    final pending = filtered.where((r) => examDatePending(r.data)).length;
+    final list = filtered.where((r) {
+      if (examDatePending(r.data)) return undated;
+      if (undated) return false;
+      final d = DateTime.tryParse('${r.data["date"]}');
+      return d != null && !d.isBefore(range.start) && !d.isAfter(range.end);
+    }).toList();
+    final side = v6Side(MediaQuery.sizeOf(context).width);
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!widget.picking)
           V6Mast(
             title: '报告',
             profileLabel: archiveLabel(
@@ -153,162 +208,349 @@ class _DocsTabState extends State<DocsTab> {
             ),
             onProfile: () => openArchiveMenu(context, store),
           ),
-          const SizedBox(height: 18),
-          _PaperLink(
-            title: '血检对比',
-            subtitle: docs.where((d) => d.data['category'] == '血常规').isEmpty
-                ? '暂无报告'
-                : '近${docs.where((d) => d.data['category'] == '血常规').length.clamp(1, 3)}次血常规',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => ComparePage(store: store)),
-            ),
+        const SizedBox(height: 16),
+        DecoratedBox(
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: line)),
           ),
-          _PaperLink(
-            title: '理赔材料',
-            subtitle: '整理已收资料',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => ClaimPage(store: store)),
-            ),
-          ),
-          const SizedBox(height: 18),
-          const Text(
-            '报告夹',
-            style: TextStyle(fontSize: 15, color: v6Ink),
-          ),
-          const SizedBox(height: 8),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final search = TextField(
-                decoration: const InputDecoration(
-                  hintText: '找一份，比如 CT、血常规',
-                  prefixIcon: Icon(Icons.search, color: muted),
-                  filled: false,
-                  border: UnderlineInputBorder(
-                    borderSide: BorderSide(color: v6Line),
-                  ),
-                  enabledBorder: UnderlineInputBorder(
-                    borderSide: BorderSide(color: v6Line),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('reportSearch'),
+                  controller: _search,
+                  onChanged: _setQuery,
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    hintText: '搜索报告',
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
                   ),
                 ),
-                onChanged: _setQuery,
-              );
-              final filter = DropdownButtonFormField<String>(
+              ),
+              PopupMenuButton<String>(
+                tooltip: '报告分类',
                 initialValue: category,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  filled: false,
-                  border: UnderlineInputBorder(
-                    borderSide: BorderSide(color: v6Line),
+                itemBuilder: (_) => [
+                  for (final c in reportGroups)
+                    PopupMenuItem(value: c, child: Text(c)),
+                ],
+                onSelected: (c) => setState(() => category = c),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(
+                    children: [
+                      Text(category, style: const TextStyle(color: teal)),
+                      const Icon(Icons.expand_more, color: teal),
+                    ],
                   ),
                 ),
-                items: [
-                  for (final c in cats)
-                    DropdownMenuItem(value: c, child: Text(c)),
-                ],
-                onChanged: (v) => setState(() => category = v ?? '全部'),
-              );
-              if (constraints.maxWidth < 560) {
-                return Column(
-                  children: [
-                    search,
-                    const SizedBox(height: 10),
-                    filter,
-                  ],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(flex: 3, child: search),
-                  const SizedBox(width: 10),
-                  Expanded(flex: 2, child: filter),
-                ],
-              );
-            },
-          ),
-          if (docs.isEmpty)
-            Column(
-              children: [
-                const EmptyMark(icon: Icons.description_outlined, text: '还没有报告'),
-                if (store.canEdit())
-                  BigButton(
-                    '拍第一份报告',
-                    tone: BigTone.soft,
-                    onPressed: () => openShoot(context, store),
-                  ),
-              ],
-            )
-          else if (list.isEmpty)
-            const EmptyMark(text: '没有找到报告')
-          else
-            for (final e in months.entries) ...[
-              SectionLabel(_monthLabel(e.key)),
-              Group(
-                children: [
-                  for (final d in e.value)
-                    Tile(
-                      title: reportTitle(d.data),
-                      subtitle: [
-                        reportDateShort(d.data['date']),
-                        if (itemsOf(d).isNotEmpty)
-                          '记下 ${itemsOf(d).length} 项',
-                        if (d.data['in_pack'] == true) '已放进就诊包',
-                      ].join('，'),
-                      trailing: const V6Chevron(),
-                      onTap: () => openDoc(context, store, d.id),
-                    ),
-                ],
               ),
             ],
-        ],
+          ),
+        ),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            for (final m in [1, 3, 12])
+              TextButton(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  foregroundColor: !undated && custom == null && period == m
+                      ? teal
+                      : muted,
+                ),
+                onPressed: () => setState(() {
+                  period = m;
+                  custom = null;
+                  undated = false;
+                }),
+                child: Text(
+                  m == 12 ? '近1年' : '近$m个月',
+                  style: TextStyle(
+                    fontWeight: !undated && custom == null && period == m
+                        ? FontWeight.w700
+                        : FontWeight.normal,
+                    decoration: !undated && custom == null && period == m
+                        ? TextDecoration.underline
+                        : TextDecoration.none,
+                  ),
+                ),
+              ),
+            IconButton(
+              tooltip: '筛选时间',
+              onPressed: () async {
+                final result = await showSheet<DateTimeRange>(
+                  context,
+                  _ReportRange(range),
+                );
+                if (mounted && result != null)
+                  setState(() {
+                    final month = recentRange(DateTime.now(), 1);
+                    custom = result == month ? null : result;
+                    if (custom == null) period = 1;
+                    undated = false;
+                  });
+              },
+              icon: const Icon(Icons.calendar_month_outlined, color: teal),
+            ),
+          ],
+        ),
+        if (custom != null && !undated)
+          Text(
+            '${day(range.start)} 至 ${day(range.end)}',
+            style: const TextStyle(color: teal),
+          ),
+        if (pending > 0 || undated)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => setState(() => undated = !undated),
+              child: Text(undated ? '返回按日期查看' : '日期待补  $pending'),
+            ),
+          ),
+        const SizedBox(height: 14),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('${list.length} 份报告', style: const TextStyle(fontSize: 18)),
+            if (!widget.picking)
+              TextButton.icon(
+                icon: const Icon(Icons.compare_arrows),
+                label: const Text('血检对比'),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => ComparePage(store: store)),
+                ),
+              ),
+          ],
+        ),
+        const Divider(),
+        if (list.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 36),
+            child: Text(
+              docs.isEmpty
+                  ? '还没有报告'
+                  : undated
+                  ? '没有日期待补的报告'
+                  : '这段时间没有匹配的报告',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: muted),
+            ),
+          ),
+        if (docs.isEmpty && !widget.picking && store.canEdit())
+          OutlinedButton(
+            onPressed: () => openShoot(context, store),
+            child: const Text('拍第一份报告'),
+          ),
+      ],
+    );
+    return RefreshIndicator(
+      onRefresh: store.refresh,
+      child: ListView.builder(
+        controller: _scroll,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(side, 16, side, 32),
+        itemCount: list.length + 1,
+        itemBuilder: (context, i) {
+          if (i == 0) return header;
+          final d = list[i - 1];
+          final packed = d.data['in_pack'] == true;
+          return Column(
+            children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  reportTitle(d.data),
+                  style: const TextStyle(fontSize: 17),
+                ),
+                subtitle: Text(
+                  [
+                    if (undated) '日期待补' else '${d.data["date"]}',
+                    if ('${d.data["hospital"] ?? ""}'.trim().isNotEmpty)
+                      '${d.data["hospital"]}',
+                    if (packed && !widget.picking) '已选入就诊',
+                  ].join('  ·  '),
+                ),
+                onTap: () => widget.picking
+                    ? openReportOriginal(context, store, d)
+                    : openDoc(context, store, d.id),
+                trailing: widget.picking && store.canEdit(d.memberId)
+                    ? TextButton(
+                        onPressed: () async {
+                          try {
+                            await store.save('doc', {
+                              ...d.data,
+                              'in_pack': !packed,
+                            }, old: d);
+                          } catch (_) {
+                            if (context.mounted)
+                              message(context, '未能更新，请刷新后再试');
+                          }
+                        },
+                        child: Text(packed ? '移出本次就诊' : '添加到本次就诊'),
+                      )
+                    : const V6Chevron(),
+              ),
+              const Divider(),
+            ],
+          );
+        },
       ),
+    );
+  }
+}
+
+const reportGroups = ['检验', '放射检查', '其他检查'];
+String reportGroup(Json data) {
+  final category = data['category'];
+  if (labCategories.contains(category) || category == '检验')
+    return reportGroups.first;
+  if (category == '影像' || category == '放射检查') return reportGroups[1];
+  return reportGroups.last;
+}
+
+DateTimeRange recentRange(DateTime now, int months) {
+  final end = dateOnly(now);
+  final first = DateTime(end.year, end.month - months);
+  final last = DateTime(first.year, first.month + 1, 0);
+  return DateTimeRange(
+    start: DateTime(first.year, first.month, math.min(end.day, last.day)),
+    end: end,
+  );
+}
+
+Future<void> openReportOriginal(
+  BuildContext context,
+  RecordStore store,
+  Record doc,
+) async {
+  final files = filesOf(doc);
+  if (files.isEmpty) {
+    await openDoc(context, store, doc.id);
+    return;
+  }
+  await _showOriginal(context, store, files);
+}
+
+Future<void> _showOriginal(
+  BuildContext context,
+  RecordStore store,
+  List<Json> files, {
+  Future<Uint8List>? first,
+}) async {
+  await Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => Scaffold(
+        appBar: AppBar(title: const Text('原件')),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 32),
+            children: [
+              OriginalViewer(
+                store: store,
+                files: files,
+                tall: true,
+                first: first,
+              ),
+            ],
           ),
         ),
       ),
-    );
-  }
-
-  String _monthLabel(String k) {
-    if (k == '日期待补') return k;
-    if (k.length < 7) return k;
-    final y = k.substring(0, 4), m = int.tryParse(k.substring(5, 7)) ?? 0;
-    return '$m月${y != '${DateTime.now().year}' ? ' $y' : ''}';
-  }
+    ),
+  );
 }
 
-class _PaperLink extends StatelessWidget {
-  const _PaperLink({
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
+class _ReportRange extends StatefulWidget {
+  const _ReportRange(this.range);
+  final DateTimeRange range;
   @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 56),
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: v6Line)),
-        ),
-        child: Row(
-          children: [
-            Text(title, style: const TextStyle(fontSize: 15, color: v6Ink)),
-            const Spacer(),
-            Text(subtitle, style: const TextStyle(fontSize: 13, color: v6Sub)),
-            const SizedBox(width: 8),
-            const V6Chevron(),
+  State<_ReportRange> createState() => _ReportRangeState();
+}
+
+class _ReportRangeState extends State<_ReportRange> {
+  late DateTime start = widget.range.start, end = widget.range.end;
+  bool to = false;
+  int reset = 0;
+  @override
+  Widget build(BuildContext context) => SheetFrame(
+    title: '筛选时间',
+    children: [
+      Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (final b in [false, true]) ...[
+            if (b) const Text('至'),
+            TextButton(
+              onPressed: () => setState(() => to = b),
+              child: Text(
+                day(b ? end : start),
+                style: TextStyle(
+                  color: to == b ? teal : muted,
+                  decoration: to == b ? TextDecoration.underline : null,
+                ),
+              ),
+            ),
           ],
+        ],
+      ),
+      SizedBox(
+        height: 206,
+        child: CupertinoDatePicker(
+          key: ValueKey('$to-$reset'),
+          mode: CupertinoDatePickerMode.date,
+          initialDateTime: to ? end : start,
+          minimumYear: 1900,
+          maximumDate: DateTime.now(),
+          onDateTimeChanged: (d) => setState(() {
+            if (to) {
+              end = dateOnly(d);
+            } else {
+              start = dateOnly(d);
+            }
+          }),
         ),
       ),
-    );
-  }
+      if (end.isBefore(start))
+        const Text('结束日期早于开始日期', style: TextStyle(color: rose)),
+      Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: () => setState(() {
+                final r = recentRange(DateTime.now(), 1);
+                start = r.start;
+                end = r.end;
+                to = false;
+                reset++;
+              }),
+              child: const Text('重置'),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: FilledButton(
+              onPressed: end.isBefore(start)
+                  ? null
+                  : () => Navigator.pop(
+                      context,
+                      DateTimeRange(start: start, end: end),
+                    ),
+              child: const Text('确定'),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
 }
-
-// ───────────────────────── 拍报告 ─────────────────────────
 
 const _secure = FlutterSecureStorage();
 
@@ -347,6 +589,10 @@ Future<void> openShoot(
   RecordStore store, {
   String? memberId,
 }) async {
+  if (store.isPreview) {
+    message(context, '预览版不接收真实医疗资料');
+    return;
+  }
   final target = memberId ?? store.current.id;
   if (!store.canEdit(target)) {
     message(context, '你只能看${store.current.name}的资料，不能添加');
@@ -366,7 +612,7 @@ Future<void> openShoot(
           BigChoice(
             icon: Icons.photo_camera_outlined,
             title: '拍照',
-            subtitle: '化验单、片子报告、出院小结都可以',
+            subtitle: '化验单、影像报告等',
             onTap: () => Navigator.pop(c, 'camera'),
           ),
           BigChoice(
@@ -510,8 +756,8 @@ Future<void> openShoot(
   }
   final files = ready.files;
   final recognized = ready.recognized;
-    final data = <String, dynamic>{
-      ...ready.draft,
+  final data = <String, dynamic>{
+    ...ready.draft,
     'files': files,
     'source_hash': ready.hash,
     'in_pack': false,
@@ -529,9 +775,7 @@ Future<void> openShoot(
       recognized: recognized,
       warning: ready.warning,
       offer: offer,
-      memberName: store.displayName(
-        store.memberById(target) ?? store.current,
-      ),
+      memberName: store.displayName(store.memberById(target) ?? store.current),
     ),
   );
   // 点了「对，保存」之后，即使页面刚好被关掉，也要把报告留下。放弃或去修改时，页面没了就清掉临时原件。
@@ -609,9 +853,7 @@ Future<void> openShoot(
     if (data['category'] == '影像') {
       await openDoc(context, store, recordId);
     } else {
-      await Navigator.of(
-        context,
-      ).push(
+      await Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => ComparePage(store: store, anchorDocId: recordId),
         ),
@@ -753,10 +995,7 @@ Future<void> _saveRecognizedBatch(
             onTap: () => Navigator.pop(context, 'one:$i'),
           ),
         if (failed.length > 1)
-          BigButton(
-            '补全部失败的',
-            onPressed: () => Navigator.pop(context, 'all'),
-          ),
+          BigButton('补全部失败的', onPressed: () => Navigator.pop(context, 'all')),
         TextButton(
           onPressed: lightPress(() => Navigator.pop(context)),
           child: const Text('先不补了', style: TextStyle(color: muted)),
@@ -766,13 +1005,7 @@ Future<void> _saveRecognizedBatch(
   );
   if (!context.mounted) return;
   if (retryId == 'all') {
-    await _saveRecognizedBatch(
-      context,
-      store,
-      failed,
-      0,
-      memberId: memberId,
-    );
+    await _saveRecognizedBatch(context, store, failed, 0, memberId: memberId);
     return;
   }
   if (retryId != null && retryId.startsWith('one:')) {
@@ -1019,11 +1252,11 @@ class _ShootConfirm extends StatelessWidget {
             '只存原件，存入$memberName的报告',
             onPressed: () => Navigator.pop(context, 'save'),
           ),
-          BigButton(
-            '核对后保存',
-            tone: BigTone.outline,
-            onPressed: () => Navigator.pop(context, 'edit'),
-          ),
+        BigButton(
+          '核对后保存',
+          tone: BigTone.outline,
+          onPressed: () => Navigator.pop(context, 'edit'),
+        ),
       ],
     );
   }
@@ -1212,7 +1445,8 @@ class _DocEditorState extends State<DocEditor> {
       message(context, '请核对检查日期');
       return;
     }
-    final memberId = widget.memberId ?? widget.old?.memberId ?? widget.store.current.id;
+    final memberId =
+        widget.memberId ?? widget.old?.memberId ?? widget.store.current.id;
     if (widget.store.client.auth.currentUser == null ||
         !widget.store.canEdit(memberId)) {
       message(context, '登录或权限已变化，请重新确认后再保存');
@@ -1270,7 +1504,8 @@ class _DocEditorState extends State<DocEditor> {
       'size1': size1.text.trim(),
       'size2': size2.text.trim(),
       'birads': birads.text.trim(),
-      'reviewed': items.isNotEmpty ||
+      'reviewed':
+          items.isNotEmpty ||
           findings.text.trim().isNotEmpty ||
           widget.initial['reviewed'] == true,
     };
@@ -1321,7 +1556,7 @@ class _DocEditorState extends State<DocEditor> {
       decoration: InputDecoration(
         labelText: label,
         isDense: true,
-        fillColor: Colors.white,
+        fillColor: sand,
       ),
     ),
   );
@@ -1343,7 +1578,7 @@ class _DocEditorState extends State<DocEditor> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final c in docCategories)
+            for (final c in docCategoryChoices(category))
               ChoiceChip(
                 label: Text(c, style: const TextStyle(fontSize: 16)),
                 selected: category == c,
@@ -1354,7 +1589,8 @@ class _DocEditorState extends State<DocEditor> {
         const SizedBox(height: 14),
         if (dateCandidateLines(widget.initial).isNotEmpty) ...[
           const Text('两页识别出不同检查日，请选择：'),
-          for (final item in (widget.initial['date_candidates'] as List? ?? const []))
+          for (final item
+              in (widget.initial['date_candidates'] as List? ?? const []))
             if (item is Map)
               ListTile(
                 title: Text('第${item['page'] ?? '?'}页：${item['date']}'),
@@ -1370,9 +1606,7 @@ class _DocEditorState extends State<DocEditor> {
           ),
           icon: const Icon(Icons.calendar_month),
           label: Text(
-            date.trim().isEmpty
-                ? '检查日期：待核对'
-                : '检查日期：${weekdayLabel(date)}',
+            date.trim().isEmpty ? '检查日期：待核对' : '检查日期：${weekdayLabel(date)}',
             style: const TextStyle(fontSize: 16),
           ),
           onPressed: lightPress(() async {
@@ -1474,13 +1708,15 @@ class _DocEditorState extends State<DocEditor> {
                     decoration: const InputDecoration(
                       labelText: '项目名称',
                       isDense: true,
-                      fillColor: Colors.white,
+                      fillColor: sand,
                     ),
                     onChanged: (_) => setState(() {}),
                   ),
                 ),
                 IconButton(
-                  onPressed: lightPress(() => setState(() => _disposeLater(rows.removeAt(i)))),
+                  onPressed: lightPress(
+                    () => setState(() => _disposeLater(rows.removeAt(i))),
+                  ),
                   icon: const Icon(Icons.delete_outline),
                   tooltip: '删除这一项',
                 ),
@@ -1507,9 +1743,13 @@ class _DocEditorState extends State<DocEditor> {
                   ),
                   Row(
                     children: [
-                      Expanded(child: _f(r.fields['low']!, '参考下限', number: true)),
+                      Expanded(
+                        child: _f(r.fields['low']!, '参考下限', number: true),
+                      ),
                       const SizedBox(width: 10),
-                      Expanded(child: _f(r.fields['high']!, '参考上限', number: true)),
+                      Expanded(
+                        child: _f(r.fields['high']!, '参考上限', number: true),
+                      ),
                     ],
                   ),
                 ],
@@ -1880,338 +2120,352 @@ class DocPage extends StatelessWidget {
       ),
       body: JournalScaffold(
         child: ListenableBuilder(
-        listenable: store,
-        builder: (context, _) {
-          final d = store.byId(id);
-          if (d == null)
-            return const Center(
-              child: Text('这份报告已删除', style: TextStyle(color: muted)),
-            );
-          final docs = store.of('doc');
-          final inPack = d.data['in_pack'] == true;
-          final hospital = reportHospital(d.data);
-          final items = itemsOf(d);
-          final pendingCount = items.where(itemNeedsReview).length;
-          final printedCount = items
-              .where((m) => sourcePrintedMark(m).isNotEmpty)
-              .length;
-          final follow = d.data['category'] == '影像'
-              ? _imagingFollowLine(d, docs)
-              : labCategories.contains(d.data['category'])
-              ? labFollowLine(d, docs)
-              : '打开对比，看这位家人记下的报告';
-          final side = v6Side(MediaQuery.sizeOf(context).width);
-          return ListView(
-            padding: EdgeInsets.fromLTRB(side, 4, side, 40),
-            children: [
-              const Text(
-                '报告详情',
-                style: TextStyle(
-                  fontSize: 15,
-                  color: v6Sub,
+          listenable: store,
+          builder: (context, _) {
+            final d = store.byId(id);
+            if (d == null)
+              return const Center(
+                child: Text('这份报告已删除', style: TextStyle(color: muted)),
+              );
+            final docs = store.of('doc');
+            final inPack = d.data['in_pack'] == true;
+            final hospital = reportHospital(d.data);
+            final items = itemsOf(d);
+            final pendingCount = items.where(itemNeedsReview).length;
+            final printedCount = items
+                .where((m) => sourcePrintedMark(m).isNotEmpty)
+                .length;
+            final follow = d.data['category'] == '影像'
+                ? _imagingFollowLine(d, docs)
+                : labCategories.contains(d.data['category'])
+                ? labFollowLine(d, docs)
+                : '打开对比，看这位家人记下的报告';
+            final side = v6Side(MediaQuery.sizeOf(context).width);
+            return ListView(
+              padding: EdgeInsets.fromLTRB(side, 4, side, 40),
+              children: [
+                const Text(
+                  '报告详情',
+                  style: TextStyle(fontSize: 15, color: v6Sub),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                keepLabNameTogether(
-                  reportTitle(d.data)
-                      .replaceAll('，', '，\u200B')
-                      .replaceAll(',', ',\u200B'),
-                ),
-                style: const TextStyle(
-                  fontSize: 26,
-                  letterSpacing: 1.3,
-                  height: 1.35,
-                  color: v6Ink,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${reportDateLabel(d.data['date'])}${hospital.isEmpty ? '' : ' · $hospital'}',
-                style: const TextStyle(color: v6Sub, height: 1.4),
-              ),
-              if (items.isNotEmpty || printedCount > 0 || pendingCount > 0) ...[
                 const SizedBox(height: 8),
                 Text(
-                  [
-                    if (items.isNotEmpty) '记下 ${items.length} 项',
-                    if (printedCount > 0) '原单标记 $printedCount',
-                    if (pendingCount > 0) '待核对 $pendingCount',
-                  ].join('  ·  '),
-                  style: const TextStyle(color: v6Sub, fontSize: 13),
+                  keepLabNameTogether(
+                    reportTitle(
+                      d.data,
+                    ).replaceAll('，', '，\u200B').replaceAll(',', ',\u200B'),
+                  ),
+                  style: const TextStyle(
+                    fontSize: 26,
+                    letterSpacing: 1.3,
+                    height: 1.35,
+                    color: v6Ink,
+                  ),
                 ),
-              ],
-              if (dateCandidateLines(d.data).isNotEmpty) ...[
-                const SizedBox(height: 8),
-                const Text(
-                  '两页识别出不同检查日，请选择后再比较。',
-                  style: TextStyle(color: v6Sub, height: 1.4),
+                const SizedBox(height: 4),
+                Text(
+                  '${reportDateLabel(d.data['date'])}${hospital.isEmpty ? '' : ' · $hospital'}',
+                  style: const TextStyle(color: v6Sub, height: 1.4),
                 ),
-                for (final line in dateCandidateLines(d.data))
-                  Text(line, style: const TextStyle(color: paperInk, height: 1.4)),
-              ],
-              if (recognizedDetailLines(d.data).isNotEmpty) ...[
-                const SizedBox(height: 16),
-                for (final line in recognizedDetailLines(d.data))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
+                if (items.isNotEmpty ||
+                    printedCount > 0 ||
+                    pendingCount > 0) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    [
+                      if (items.isNotEmpty) '记下 ${items.length} 项',
+                      if (printedCount > 0) '原单标记 $printedCount',
+                      if (pendingCount > 0) '待核对 $pendingCount',
+                    ].join('  ·  '),
+                    style: const TextStyle(color: v6Sub, fontSize: 13),
+                  ),
+                ],
+                if (dateCandidateLines(d.data).isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  const Text(
+                    '两页识别出不同检查日，请选择后再比较。',
+                    style: TextStyle(color: v6Sub, height: 1.4),
+                  ),
+                  for (final line in dateCandidateLines(d.data))
+                    Text(
                       line,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        height: 1.5,
-                        color: paperInk,
-                      ),
+                      style: const TextStyle(color: paperInk, height: 1.4),
                     ),
-                  ),
-              ],
-              const SizedBox(height: 12),
-              if (filesOf(d).isNotEmpty)
-                OriginalEntry(store: store, files: filesOf(d)),
-              if (d.data['support'] == 'unsupported')
-                UnsupportedReportNotice(data: d.data)
-              else if (_nothingRecognized(d) && filesOf(d).isNotEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    '上次没有分条识别出来。可以点「重新识别」。',
-                    style: TextStyle(color: remind, height: 1.45),
-                  ),
-                ),
-              if (store.canEdit(d.memberId) && items.isEmpty)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: lightPress(() => showSheet<DocEditorResult>(
-                      context,
-                      DocEditor(store: store, initial: d.data, old: d),
-                    )),
-                    child: const Text(
-                      '改一下',
-                      style: TextStyle(
-                        color: pine,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              if (items.isNotEmpty) ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
-                  child: Row(
-                    children: [
-                      Text(
-                        '识别出 ${items.length} 项',
+                ],
+                if (recognizedDetailLines(d.data).isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  for (final line in recognizedDetailLines(d.data))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        line,
                         style: const TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.w700,
+                          height: 1.5,
                           color: paperInk,
                         ),
                       ),
-                      const Spacer(),
-                      if (store.canEdit(d.memberId))
-                        TextButton(
-                          onPressed: lightPress(() => showSheet<DocEditorResult>(
-                            context,
-                            DocEditor(store: store, initial: d.data, old: d),
-                          )),
-                          child: const Text(
-                            '改一下',
-                            style: TextStyle(
-                              color: pine,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                    ],
+                    ),
+                ],
+                const SizedBox(height: 12),
+                if (filesOf(d).isNotEmpty)
+                  OriginalEntry(store: store, files: filesOf(d)),
+                if (d.data['support'] == 'unsupported')
+                  UnsupportedReportNotice(data: d.data)
+                else if (_nothingRecognized(d) && filesOf(d).isNotEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      '上次没有分条识别出来。可以点「重新识别」。',
+                      style: TextStyle(color: remind, height: 1.45),
+                    ),
                   ),
-                ),
-                ReportItemTiles(
-                  items: items,
-                  onOpen: (m) => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => TrendPage(
-                        store: store,
-                        metricKey: metricKey(m),
-                        title: metricName(m),
-                        anchorDocId: d.id,
+                if (store.canEdit(d.memberId) && items.isEmpty)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: lightPress(
+                        () => showSheet<DocEditorResult>(
+                          context,
+                          DocEditor(store: store, initial: d.data, old: d),
+                        ),
+                      ),
+                      child: const Text(
+                        '改一下',
+                        style: TextStyle(
+                          color: pine,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
-              if (d.data['support'] == 'unsupported')
-                const SizedBox(height: 12)
-              else ...[
-                const SizedBox(height: 8),
-                InkWell(
-                  onTap: () async {
-                    final sameDay = sameDayPreviousChoices(d, docs);
-                    String? previousId;
-                    if (sameDay.length > 1) {
-                      previousId = await showSheet<String>(
-                        context,
-                        SheetFrame(
-                          title: '同日有多份可比报告，请选择上次',
-                          children: [
-                            for (final other in sameDay)
-                              ListTile(
-                                title: Text(reportTitle(other.data)),
-                                subtitle: Text(
-                                  '${reportDateLabel(other.data['date'])}${reportHospital(other.data).isEmpty ? '' : ' · ${reportHospital(other.data)}'}',
-                                ),
-                                onTap: () => Navigator.pop(context, other.id),
-                              ),
-                          ],
-                        ),
-                      );
-                      if (previousId == null || !context.mounted) return;
-                    }
-                    if (!context.mounted) return;
-                    await Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => ComparePage(
-                          store: store,
-                          initialSegment: d.data['category'] == '影像' ? 2 : 0,
-                          anchorDocId: d.id,
-                          previousDocId: previousId,
-                        ),
-                      ),
-                    );
-                  },
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 56),
-                    decoration: const BoxDecoration(
-                      border: Border(
-                        top: BorderSide(color: v6Line),
-                        bottom: BorderSide(color: v6Line),
-                      ),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                if (items.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
                     child: Row(
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                '和上次比',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  color: paperInk,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                follow,
-                                style: const TextStyle(
-                                  color: paperMuted,
-                                  height: 1.35,
-                                ),
-                              ),
-                            ],
+                        Text(
+                          '识别出 ${items.length} 项',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: paperInk,
                           ),
                         ),
-                        const V6Chevron(),
+                        const Spacer(),
+                        if (store.canEdit(d.memberId))
+                          TextButton(
+                            onPressed: lightPress(
+                              () => showSheet<DocEditorResult>(
+                                context,
+                                DocEditor(
+                                  store: store,
+                                  initial: d.data,
+                                  old: d,
+                                ),
+                              ),
+                            ),
+                            child: const Text(
+                              '改一下',
+                              style: TextStyle(
+                                color: pine,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                   ),
-                ),
+                  ReportItemTiles(
+                    items: items,
+                    onOpen: (m) => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => TrendPage(
+                          store: store,
+                          metricKey: metricKey(m),
+                          title: metricName(m),
+                          anchorDocId: d.id,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                if (d.data['support'] == 'unsupported')
+                  const SizedBox(height: 12)
+                else ...[
+                  const SizedBox(height: 8),
+                  InkWell(
+                    onTap: () async {
+                      final sameDay = sameDayPreviousChoices(d, docs);
+                      String? previousId;
+                      if (sameDay.length > 1) {
+                        previousId = await showSheet<String>(
+                          context,
+                          SheetFrame(
+                            title: '同日有多份可比报告，请选择上次',
+                            children: [
+                              for (final other in sameDay)
+                                ListTile(
+                                  title: Text(reportTitle(other.data)),
+                                  subtitle: Text(
+                                    '${reportDateLabel(other.data['date'])}${reportHospital(other.data).isEmpty ? '' : ' · ${reportHospital(other.data)}'}',
+                                  ),
+                                  onTap: () => Navigator.pop(context, other.id),
+                                ),
+                            ],
+                          ),
+                        );
+                        if (previousId == null || !context.mounted) return;
+                      }
+                      if (!context.mounted) return;
+                      await Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ComparePage(
+                            store: store,
+                            initialSegment: d.data['category'] == '影像' ? 2 : 0,
+                            anchorDocId: d.id,
+                            previousDocId: previousId,
+                          ),
+                        ),
+                      );
+                    },
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 56),
+                      decoration: const BoxDecoration(
+                        border: Border(
+                          top: BorderSide(color: v6Line),
+                          bottom: BorderSide(color: v6Line),
+                        ),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  '和上次比',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    color: paperInk,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  follow,
+                                  style: const TextStyle(
+                                    color: paperMuted,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const V6Chevron(),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                if ('${d.data['follow_up'] ?? ''}'.trim().isNotEmpty &&
+                    store.canEdit(d.memberId))
+                  TextButton(
+                    onPressed: lightPress(() {
+                      final text = '${d.data['follow_up']}'.trim();
+                      final place =
+                          '${d.data['site'] ?? d.data['lesion'] ?? '影像'}'
+                              .trim();
+                      final when = suggestFollowUpDate(
+                        text,
+                        '${d.data['date'] ?? ''}',
+                      );
+                      openPlanEditor(
+                        context,
+                        store,
+                        preset: {
+                          'type': '复查',
+                          'title': '$place复查',
+                          'date':
+                              when ??
+                              day(DateTime.now().add(const Duration(days: 90))),
+                          'note': '报告里写的：$text',
+                        },
+                      );
+                    }),
+                    child: Text(
+                      '按报告里的建议加复查日程：${d.data['follow_up']}',
+                      style: const TextStyle(color: pine),
+                    ),
+                  ),
+                if (store.canEdit(d.memberId))
+                  TextButton(
+                    onPressed: lightPress(() async {
+                      try {
+                        await store.save('doc', {
+                          ...d.data,
+                          'in_pack': !inPack,
+                        }, old: d);
+                        if (context.mounted)
+                          message(context, inPack ? '已从就诊包拿出' : '已放进就诊包');
+                      } catch (e) {
+                        if (context.mounted) message(context, humanError(e));
+                      }
+                    }),
+                    child: Text(
+                      inPack ? '从就诊包拿出来' : '放进就诊包',
+                      style: const TextStyle(color: pine),
+                    ),
+                  ),
+                if (store.canEdit(d.memberId) && filesOf(d).isNotEmpty)
+                  TextButton(
+                    onPressed: lightPress(
+                      () => rerecognizeDoc(context, store, d),
+                    ),
+                    child: const Text('重新识别', style: TextStyle(color: pine)),
+                  ),
+                if (store.canEdit(d.memberId) &&
+                    d.data['previous_snapshot'] is Map)
+                  TextButton(
+                    onPressed: lightPress(() async {
+                      final latest = store.byId(d.id) ?? d;
+                      final snap = Map<String, dynamic>.from(
+                        latest.data['previous_snapshot'] as Map,
+                      );
+                      try {
+                        await store.save('doc', snap, old: latest);
+                        if (context.mounted) message(context, '已恢复上一版');
+                      } catch (e) {
+                        if (context.mounted) message(context, humanError(e));
+                      }
+                    }),
+                    child: const Text('恢复上一版', style: TextStyle(color: pine)),
+                  ),
+                if (store.canEdit(d.memberId))
+                  TextButton(
+                    onPressed: lightPress(() async {
+                      if (!await confirm(
+                        context,
+                        '删除这份报告？',
+                        '报告和云端原件都会删除，不能恢复。',
+                        ok: '删除',
+                      ))
+                        return;
+                      try {
+                        await store.delete(d);
+                        if (context.mounted) Navigator.pop(context);
+                      } catch (e) {
+                        if (context.mounted) message(context, humanError(e));
+                      }
+                    }),
+                    child: const Text(
+                      '删除这份报告',
+                      style: TextStyle(color: rose, fontSize: 16),
+                    ),
+                  ),
               ],
-              if ('${d.data['follow_up'] ?? ''}'.trim().isNotEmpty &&
-                  store.canEdit(d.memberId))
-                TextButton(
-                  onPressed: lightPress(() {
-                    final text = '${d.data['follow_up']}'.trim();
-                    final place =
-                        '${d.data['site'] ?? d.data['lesion'] ?? '影像'}'.trim();
-                    final when = suggestFollowUpDate(
-                      text,
-                      '${d.data['date'] ?? ''}',
-                    );
-                    openPlanEditor(
-                      context,
-                      store,
-                      preset: {
-                        'type': '复查',
-                        'title': '$place复查',
-                        'date':
-                            when ??
-                            day(DateTime.now().add(const Duration(days: 90))),
-                        'note': '报告里写的：$text',
-                      },
-                    );
-                  }),
-                  child: Text(
-                    '按报告里的建议加复查日程：${d.data['follow_up']}',
-                    style: const TextStyle(color: pine),
-                  ),
-                ),
-              if (store.canEdit(d.memberId))
-                TextButton(
-                  onPressed: lightPress(() async {
-                    try {
-                      await store.save('doc', {
-                        ...d.data,
-                        'in_pack': !inPack,
-                      }, old: d);
-                      if (context.mounted)
-                        message(context, inPack ? '已从就诊包拿出' : '已放进就诊包');
-                    } catch (e) {
-                      if (context.mounted) message(context, humanError(e));
-                    }
-                  }),
-                  child: Text(
-                    inPack ? '从就诊包拿出来' : '放进就诊包',
-                    style: const TextStyle(color: pine),
-                  ),
-                ),
-              if (store.canEdit(d.memberId) && filesOf(d).isNotEmpty)
-                TextButton(
-                  onPressed: lightPress(() => rerecognizeDoc(context, store, d)),
-                  child: const Text('重新识别', style: TextStyle(color: pine)),
-                ),
-              if (store.canEdit(d.memberId) && d.data['previous_snapshot'] is Map)
-                TextButton(
-                  onPressed: lightPress(() async {
-                    final latest = store.byId(d.id) ?? d;
-                    final snap = Map<String, dynamic>.from(
-                      latest.data['previous_snapshot'] as Map,
-                    );
-                    try {
-                      await store.save('doc', snap, old: latest);
-                      if (context.mounted) message(context, '已恢复上一版');
-                    } catch (e) {
-                      if (context.mounted) message(context, humanError(e));
-                    }
-                  }),
-                  child: const Text('恢复上一版', style: TextStyle(color: pine)),
-                ),
-              if (store.canEdit(d.memberId))
-                TextButton(
-                  onPressed: lightPress(() async {
-                    if (!await confirm(
-                      context,
-                      '删除这份报告？',
-                      '报告和云端原件都会删除，不能恢复。',
-                      ok: '删除',
-                    ))
-                      return;
-                    try {
-                      await store.delete(d);
-                      if (context.mounted) Navigator.pop(context);
-                    } catch (e) {
-                      if (context.mounted) message(context, humanError(e));
-                    }
-                  }),
-                  child: const Text(
-                    '删除这份报告',
-                    style: TextStyle(color: rose, fontSize: 16),
-                  ),
-                ),
-            ],
-          );
-        },
+            );
+          },
         ),
       ),
     );
@@ -2241,81 +2495,48 @@ class OriginalEntry extends StatefulWidget {
 
 class _OriginalEntryState extends State<OriginalEntry> {
   Uint8List? thumb;
-  int? pages;
-
+  Future<Uint8List>? _first;
   @override
   void initState() {
     super.initState();
     _load();
   }
 
+  @override
+  void didUpdateWidget(OriginalEntry old) {
+    super.didUpdateWidget(old);
+    if (old.files.firstOrNull?['path'] != widget.files.firstOrNull?['path']) {
+      _first = null;
+      thumb = null;
+      _load();
+    }
+  }
+
   Future<void> _load() async {
+    final first = widget.files.firstOrNull;
+    final path = '${first?['path'] ?? ''}';
+    // Don't rasterize an entire PDF to build a 52px thumbnail.
+    if (path.isEmpty ||
+        first?['mime'] == 'application/pdf' ||
+        path.toLowerCase().endsWith('.pdf'))
+      return;
+    final request = _first = widget.store.download(originalsBucket, path);
     try {
-      final first = widget.files.first;
-      final path = '${first['path']}';
-      if (path.isEmpty) return;
-      final mime = '${first['mime'] ?? ''}';
-      final pdf =
-          mime == 'application/pdf' || path.toLowerCase().endsWith('.pdf');
-      if (!pdf && widget.files.length == 1) {
-        final bytes = await widget.store.download(originalsBucket, path);
-        if (!mounted) return;
-        setState(() {
-          thumb = bytes;
-          pages = 1;
-        });
-        return;
-      }
-      if (!pdf) {
-        if (!mounted) return;
-        setState(() => pages = widget.files.length);
-        final bytes = await widget.store.download(originalsBucket, path);
-        if (!mounted) return;
-        setState(() => thumb = bytes);
-        return;
-      }
-      final bytes = await widget.store.download(originalsBucket, path);
-      final sheets = await rasterPdfPages(bytes);
-      if (!mounted) return;
-      setState(() {
-        thumb = sheets.isEmpty ? null : sheets.first;
-        pages = sheets.isEmpty ? null : sheets.length;
-      });
-    } catch (_) {}
+      final bytes = await request;
+      if (mounted && request == _first) setState(() => thumb = bytes);
+    } catch (_) {
+      if (request == _first) _first = null;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final n = pages;
-    final label = n == null ? '原件 · 点开看每一页' : '原件 $n 页 · 点开看每一页';
+    const label = '查看报告原件';
     return Padding(
       padding: const EdgeInsets.only(top: 14),
       child: InkWell(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => Scaffold(
-              backgroundColor: v6Paper,
-              appBar: AppBar(
-                backgroundColor: v6Paper,
-                foregroundColor: v6Ink,
-                elevation: 0,
-                title: const Text('原件'),
-              ),
-              body: JournalScaffold(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 32),
-                  children: [
-                    OriginalViewer(
-                      store: widget.store,
-                      files: widget.files,
-                      tall: true,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
+        onTap: () =>
+            _showOriginal(context, widget.store, widget.files, first: _first),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: const BoxDecoration(
@@ -2338,10 +2559,7 @@ class _OriginalEntryState extends State<OriginalEntry> {
                     ? const Center(
                         child: Text(
                           '原件',
-                          style: TextStyle(
-                            color: v6Sub,
-                            fontSize: 12,
-                          ),
+                          style: TextStyle(color: v6Sub, fontSize: 12),
                         ),
                       )
                     : Image.memory(thumb!, fit: BoxFit.cover),
@@ -2501,10 +2719,7 @@ class _RecognizePickSheetState extends State<_RecognizePickSheet> {
           tone: BigTone.outline,
           onPressed: () => Navigator.pop(context),
         ),
-        BigButton(
-          '应用所选修改',
-          onPressed: () => Navigator.pop(context, selected),
-        ),
+        BigButton('应用所选修改', onPressed: () => Navigator.pop(context, selected)),
       ],
     );
   }
@@ -2517,7 +2732,9 @@ class OriginalViewer extends StatefulWidget {
     required this.store,
     required this.files,
     this.tall = false,
+    this.first,
   });
+  final Future<Uint8List>? first;
   final RecordStore store;
   final List<Json> files;
   final bool tall;
@@ -2541,35 +2758,57 @@ class _OriginalViewerState extends State<OriginalViewer> {
   Future<void> _load() async {
     try {
       final out = <Uint8List>[];
-      String? pdfLink;
-      for (final file in widget.files) {
-        final path = '${file['path']}';
+      void publish() {
+        if (mounted) setState(() => images = List.of(out));
+      }
+
+      for (final (i, file) in widget.files.indexed) {
+        final path = '${file['path'] ?? ''}';
         if (path.isEmpty) continue;
-        final mime = '${file['mime'] ?? ''}';
-        final bytes = await widget.store.download(originalsBucket, path);
-        final pdf =
-            mime == 'application/pdf' || path.toLowerCase().endsWith('.pdf');
-        if (!pdf) {
+        final bytes =
+            await ((i == 0 ? widget.first : null) ??
+                widget.store.download(originalsBucket, path));
+        if (!mounted) return;
+        if (file['mime'] != 'application/pdf' &&
+            !path.toLowerCase().endsWith('.pdf')) {
           out.add(bytes);
+          publish();
           continue;
         }
-        final sheets = await rasterPdfPages(bytes);
-        if (sheets.isEmpty) {
-          pdfLink ??= await widget.store.signedUrl(originalsBucket, path);
-        } else {
-          out.addAll(sheets);
+        var count = 0;
+        try {
+          await for (final sheet in Printing.raster(bytes, dpi: 130)) {
+            if (!mounted) return;
+            if (count >= previewPageCap) {
+              externalPdf = await widget.store.signedUrl(originalsBucket, path);
+              break;
+            }
+            out.add(await sheet.toPng());
+            count++;
+            publish();
+          }
+        } catch (_) {
+          externalPdf = await widget.store.signedUrl(originalsBucket, path);
         }
+        if (count == 0)
+          externalPdf ??= await widget.store.signedUrl(originalsBucket, path);
       }
       if (!mounted) return;
       setState(() {
         images = out;
-        externalPdf = pdfLink;
-        error = out.isEmpty && pdfLink == null ? '原件暂时打不开' : null;
+        loading = false;
+        if (out.isEmpty && externalPdf == null) error = '原件暂时打不开';
       });
     } catch (_) {
-      if (mounted) setState(() => error = '原件打不开，请检查网络');
+      if (mounted)
+        setState(() {
+          loading = false;
+          error = '部分原件未能加载，请检查网络后重新打开';
+        });
     }
   }
+
+  bool loading = true;
 
   @override
   Widget build(BuildContext context) {
@@ -2613,6 +2852,8 @@ class _OriginalViewerState extends State<OriginalViewer> {
                   child: Image.memory(sheets[page], fit: BoxFit.contain),
                 ),
         ),
+        if (loading) const LinearProgressIndicator(),
+        if (error != null) Text(error!, style: const TextStyle(color: rose)),
         if (sheets.length > 1)
           Row(
             children: [
@@ -2738,10 +2979,7 @@ class TrendPage extends StatelessWidget {
             anchor = store.byId(anchorDocId!);
             if (anchor == null) {
               return const Center(
-                child: Text(
-                  '这份报告已删除或无法查看',
-                  style: TextStyle(color: muted),
-                ),
+                child: Text('这份报告已删除或无法查看', style: TextStyle(color: muted)),
               );
             }
           }
@@ -2769,7 +3007,9 @@ class TrendPage extends StatelessWidget {
               break;
             }
           }
-          final pts = comparableSeries ? trendPoints(entries) : const <TrendPoint>[];
+          final pts = comparableSeries
+              ? trendPoints(entries)
+              : const <TrendPoint>[];
           final ref = comparableSeries
               ? entries
                     .where(
@@ -3034,10 +3274,7 @@ class _ComparePageState extends State<ComparePage> {
               title: const Text('和上次比'),
             ),
             body: const Center(
-              child: Text(
-                '这份报告已删除或无法查看',
-                style: TextStyle(color: muted),
-              ),
+              child: Text('这份报告已删除或无法查看', style: TextStyle(color: muted)),
             ),
           );
         }
@@ -3051,7 +3288,7 @@ class _ComparePageState extends State<ComparePage> {
         final all = labCompareCards(
           labs,
           dates,
-          onlyAbnormal: false,
+          onlyAbnormal: true,
           anchorDocId: widget.anchorDocId,
           previousDocId: widget.previousDocId,
         );
@@ -3079,7 +3316,13 @@ class _ComparePageState extends State<ComparePage> {
           if (!seen.add(key)) continue;
           imaging.addAll(imagingCards(doc, imagingDocs));
         }
-        final shown = all;
+        final shown = labs.length < 2
+            ? <LabCard>[]
+            : all
+                  .where(
+                    (c) => c.points.map((p) => p.docId).toSet().length >= 2,
+                  )
+                  .toList();
         return Scaffold(
           backgroundColor: v6Paper,
           appBar: AppBar(
@@ -3102,150 +3345,114 @@ class _ComparePageState extends State<ComparePage> {
           ),
           body: JournalScaffold(
             child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              v6Side(MediaQuery.sizeOf(context).width),
-              8,
-              v6Side(MediaQuery.sizeOf(context).width),
-              40,
-            ),
-            children: [
-              Text(
-                comparePageTitle(
-                  segment: segment,
-                  abnormalCount: all.length,
-                ),
-                style: const TextStyle(
-                  fontSize: 26,
-                  letterSpacing: 1.3,
-                  color: v6Ink,
-                ),
+              padding: EdgeInsets.fromLTRB(
+                v6Side(MediaQuery.sizeOf(context).width),
+                8,
+                v6Side(MediaQuery.sizeOf(context).width),
+                40,
               ),
-              const SizedBox(height: 16),
-              _Segments(
-                labels: ['化验 ${all.length}', '全部 ${all.length}', '影像'],
-                index: segment,
-                onChanged: (i) => setState(() => segment = i),
-              ),
-              const SizedBox(height: 14),
-              if (segment != 2 && shown.isNotEmpty)
-                LabCompareTable(
-                  cards: shown,
-                  onOpenDoc: (id) {
-                    final doc = widget.store.byId(id);
-                    if (doc == null) {
-                      message(context, '这份原件已删除或无法查看');
-                      return;
-                    }
-                    final files = filesOf(doc);
-                    if (files.isEmpty) {
-                      message(context, '这份报告没有原件');
-                      return;
-                    }
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => OriginalViewer(
-                          store: widget.store,
-                          files: files,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              if (segment == 2)
-                imaging.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text(
-                          '还没有影像报告',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: paperMuted),
-                        ),
-                      )
-                    : ImagingCardList(cards: imaging)
-              else if (shown.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    labs.isEmpty
-                        ? '还没有化验报告'
-                        : '这几次记下的化验项目会列在这里。',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: paperMuted, height: 1.5),
+              children: [
+                Text(
+                  segment == 2 ? '影像对比' : '血检对比',
+                  style: const TextStyle(
+                    fontSize: 26,
+                    letterSpacing: 1.3,
+                    color: v6Ink,
                   ),
                 ),
-              const SizedBox(height: 8),
-              const Text(
-                compareDisclaimer,
-                style: TextStyle(color: paperMuted, fontSize: 13),
-              ),
-              const SizedBox(height: 28),
-              Row(
-                children: [
-                  Expanded(
-                    child: V6TextAction(
-                      label: '记个问题',
-                      onTap: () => _askFromCompare(context, widget.store),
-                    ),
+                const SizedBox(height: 16),
+                if (labs.length >= 2 || imagingDocs.isNotEmpty)
+                  _Segments(
+                    labels: [labs.length < 2 ? '检验' : '原单标记', '影像'],
+                    index: segment == 2 ? 1 : 0,
+                    onChanged: (i) => setState(() => segment = i == 1 ? 2 : 0),
                   ),
-                  Expanded(
-                    child: V6TextAction(
-                      label: '给医生看',
-                      primary: true,
-                      onTap: () {
-                        final open = openVisitPackPage;
-                        if (open != null) {
-                          open(context, widget.store);
+                const SizedBox(height: 14),
+                if (segment != 2 && shown.isNotEmpty)
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      void open(String id) {
+                        final doc = widget.store.byId(id);
+                        if (doc == null) {
+                          message(context, '这份原件已删除或无法查看');
+                          return;
                         }
-                      },
+                        final files = filesOf(doc);
+                        if (files.isEmpty) {
+                          message(context, '这份报告没有原件');
+                          return;
+                        }
+                        _showOriginal(context, widget.store, files);
+                      }
+
+                      if (labCompareNeedsVertical(
+                        shown,
+                        constraints.maxWidth,
+                      )) {
+                        return LabCompareView(cards: shown, onOpenDoc: open);
+                      }
+                      return LabCompareTable(cards: shown, onOpenDoc: open);
+                    },
+                  ),
+                if (segment == 2)
+                  imaging.isEmpty
+                      ? const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text(
+                            '还没有影像报告',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: paperMuted),
+                          ),
+                        )
+                      : ImagingCardList(cards: imaging)
+                else if (shown.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      labs.isEmpty
+                          ? '还没有化验报告'
+                          : labs.length == 1
+                          ? '仅有一份报告，无法对比'
+                          : '没有原单标记且可比的项目',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: paperMuted, height: 1.5),
                     ),
                   ),
-                ],
-              ),
-            ],
-          ),
+                const SizedBox(height: 8),
+                const Text(
+                  compareDisclaimer,
+                  style: TextStyle(color: paperMuted, fontSize: 13),
+                ),
+                const SizedBox(height: 28),
+                Row(
+                  children: [
+                    Expanded(
+                      child: V6TextAction(
+                        label: '记个问题',
+                        onTap: () => openQuestion(context, widget.store),
+                      ),
+                    ),
+                    Expanded(
+                      child: V6TextAction(
+                        label: '就诊',
+                        primary: true,
+                        onTap: () {
+                          final open = openVisitPackPage;
+                          if (open != null) {
+                            open(context, widget.store);
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         );
       },
     );
   }
-}
-
-Future<void> _askFromCompare(BuildContext context, RecordStore store) async {
-  final text = TextEditingController();
-  final saved = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      backgroundColor: v6Paper,
-      title: const Text('想问医生'),
-      content: TextField(
-        controller: text,
-        autofocus: true,
-        decoration: const InputDecoration(
-          hintText: '下次见到医生，想问些什么？',
-          filled: false,
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('取消'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('记下'),
-        ),
-      ],
-    ),
-  );
-  final value = text.text.trim();
-  text.dispose();
-  if (saved != true || value.isEmpty) return;
-  await store.save('question', {
-    'text': value,
-    'done': false,
-    'date': newDay(),
-  });
-  if (context.mounted) message(context, '已加进想问医生的问题');
 }
 
 class _Segments extends StatelessWidget {

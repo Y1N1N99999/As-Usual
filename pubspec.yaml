@@ -1,7 +1,7 @@
 name: as_usual
 description: 如常：病程记录-复查提醒-一切如常
 publish_to: none
-version: 1.0.0+6
+version: 1.0.0+7
 environment:
   sdk: '>=3.10.0 <4.0.0'
 dependencies:
@@ -36,6 +36,7 @@ dependencies:
   fluwx: ^5.0.0
   cross_file: ^0.3.5+5
 dev_dependencies:
+  http: ^1.6.0
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
@@ -43,12 +44,12 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/fonts/
-    - assets/paper/
+    - assets/fonts/OFL.txt
+    - assets/paper/landscape.png
   fonts:
-    - family: LXGW WenKai
+    - family: Ruchang Serif
       fonts:
-        - asset: assets/fonts/LXGWWenKai-Regular.ttf
+        - asset: assets/fonts/RuchangSerif.otf
     - family: Noto Sans SC
       fonts:
         - asset: assets/fonts/NotoSansSC-Regular.ttf

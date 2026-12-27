@@ -27,7 +27,7 @@ Future<void> _loadFonts() async {
 
   const cjkCandidates = [
     '/usr/share/fonts/truetype/wqy/wqy-microhei.ttc',
-    '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf',
+    'assets/fonts/NotoSansSC-Regular.ttf',
   ];
   final cjk = cjkCandidates.cast<String?>().firstWhere(
     (path) => File(path!).existsSync(),
@@ -166,7 +166,7 @@ Finder _sectionAdd(String title) {
   final row = find
       .ancestor(of: find.text(title), matching: find.byType(Row))
       .first;
-  return find.descendant(of: row, matching: find.text('+ 添加'));
+  return find.descendant(of: row, matching: find.text('添加'));
 }
 
 Future<_ShotStore> _store(WidgetTester tester, List<Record> records) async {
@@ -233,10 +233,10 @@ void main() {
     );
     await tester.pump();
     expect(find.text('如常'), findsOneWidget);
-    expect(find.text('写随记'), findsOneWidget);
+    expect(find.text('写随记'), findsNothing);
     expect(find.textContaining('吃不下'), findsNothing);
     expect(find.textContaining('告诉医生'), findsNothing);
-    await _shoot(tester, '/opt/cursor/artifacts/today-v6.png');
+    await _shoot(tester, 'build/test-shots/today-v6.png');
   });
 
   testWidgets('medication schedule shows dose and tablet count', (
@@ -254,7 +254,7 @@ void main() {
     await tester.pump();
     expect(find.text('每片'), findsOneWidget);
     expect(find.text('片'), findsWidgets);
-    await _shoot(tester, '/opt/cursor/artifacts/medication-dose.png');
+    await _shoot(tester, 'build/test-shots/medication-dose.png');
   });
 
   testWidgets('report folder finds a report from a short keyword', (
@@ -270,7 +270,7 @@ void main() {
           'category': '影像',
           'title': '胸部CT',
           'hospital': '华西医院',
-          'date': '2026-12-08',
+          'date': newDay(),
           'modality': 'CT',
           'site': '胸部',
           'findings': '右肺上叶见磨玻璃结节',
@@ -293,13 +293,16 @@ void main() {
     ]);
     await tester.pumpWidget(_app(DocsTab(store: store)));
     await tester.pump();
-    expect(find.text('报告夹'), findsWidgets);
+    await tester.tap(find.text('检验'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('放射检查').last);
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'CT');
     await tester.pump();
     expect(find.text('胸部CT'), findsOneWidget);
     expect(find.text('血常规'), findsNothing);
     expect(find.textContaining('磨玻璃'), findsNothing);
-    await _shoot(tester, '/opt/cursor/artifacts/report-folder-search.png');
+    await _shoot(tester, 'build/test-shots/report-folder-search.png');
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -335,16 +338,16 @@ void main() {
         1,
         'm1',
       ),
-      Record('hand', 'med', {'text': '维生素C'}, 1, 'm1'),
+      Record('hand', 'med', {'text': '维生素C', 'status': 'active'}, 1, 'm1'),
     ]);
     await tester.pumpWidget(_app(VisitTab(store: store)));
     await tester.pump();
-    expect(find.text('已确认在用'), findsOneWidget);
-    expect(find.text('氨氯地平，每片 5mg，每天 2 片'), findsOneWidget);
+    expect(find.text('当前用药'), findsOneWidget);
+    expect(find.text('氨氯地平，每片 5mg，每天 2 片'), findsNothing);
     expect(find.text('维生素C'), findsOneWidget);
-    await tester.ensureVisible(find.text('已确认在用'));
+    await tester.ensureVisible(find.text('当前用药'));
     await tester.pump();
-    await _shoot(tester, '/opt/cursor/artifacts/visit-current-meds.png');
+    await _shoot(tester, 'build/test-shots/visit-current-meds.png');
   });
 
   testWidgets('family plan has one redeem entry and no insurer copy', (
@@ -360,20 +363,17 @@ void main() {
     expect(find.text('我有兑换码'), findsNothing);
     expect(find.textContaining('家人或朋友生病了'), findsNothing);
     expect(find.textContaining('生病'), findsNothing);
-    await tester.scrollUntilVisible(
-      find.text('送一份礼品卡（¥98 一年）'),
-      300,
-    );
+    await tester.scrollUntilVisible(find.text('送一份礼品卡（¥98 一年）'), 300);
     expect(find.text('送给家人一份'), findsOneWidget);
     expect(find.text('送一份礼品卡（¥98 一年）'), findsOneWidget);
     await tester.ensureVisible(find.text('送给家人一份'));
     await tester.pump();
-    await _shoot(tester, '/opt/cursor/artifacts/family-plan-gift.png');
+    await _shoot(tester, 'build/test-shots/family-plan-gift.png');
     await tester.scrollUntilVisible(find.text('兑换码'), 200);
     expect(find.text('兑换码'), findsOneWidget);
     await tester.ensureVisible(find.text('兑换码'));
     await tester.pump();
-    await _shoot(tester, '/opt/cursor/artifacts/family-plan-redeem.png');
+    await _shoot(tester, 'build/test-shots/family-plan-redeem.png');
     await tester.tap(find.text('兑换码'));
     await tester.pumpAndSettle();
     expect(find.text('输入兑换码'), findsOneWidget);
@@ -400,7 +400,10 @@ void main() {
     await tester.enterText(find.byType(TextField).at(1), '如鱼得水');
     await tester.pump();
     expect(
-      tester.widget<EditableText>(find.byType(EditableText).at(0)).controller.text,
+      tester
+          .widget<EditableText>(find.byType(EditableText).at(0))
+          .controller
+          .text,
       '沐宝',
     );
     expect(find.text('这份心意送给你'), findsOneWidget);
@@ -411,7 +414,7 @@ void main() {
     expect(find.text('送给沐宝'), findsNothing);
     expect(find.textContaining('敬赠'), findsNothing);
     expect(find.textContaining('谨以此'), findsNothing);
-    await _shoot(tester, '/opt/cursor/artifacts/gift-card-preview.png');
+    await _shoot(tester, 'build/test-shots/gift-card-preview.png');
   });
 
   testWidgets('visit inputs collapse after save and taps keep the item', (
@@ -420,67 +423,33 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final store = await _memoryStore(tester);
-    await tester.pumpWidget(_app(VisitTab(store: store), fontFamily: 'ShotCJK'));
+    await tester.pumpWidget(
+      _app(
+        ListenableBuilder(
+          listenable: store,
+          builder: (_, _) => VisitTab(store: store),
+        ),
+        fontFamily: 'ShotCJK',
+      ),
+    );
     await tester.pump();
 
     expect(find.text('例如：降压药，每天早上一次'), findsNothing);
     expect(find.text('想到什么写什么'), findsNothing);
 
-    await tester.ensureVisible(_sectionAdd('已确认在用'));
-    await tester.tap(_sectionAdd('已确认在用'));
-    await tester.pump();
-    expect(find.text('例如：降压药，每天早上一次'), findsOneWidget);
-
-    await tester.enterText(find.byType(TextField), '优甲乐半片每天');
-    await tester.tap(find.text('记下'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-
-    expect(find.text('优甲乐半片每天'), findsOneWidget);
-    expect(find.text('例如：降压药，每天早上一次'), findsNothing);
-    expect(find.text('还没有记'), findsNothing);
+    await tester.ensureVisible(_sectionAdd('当前用药'));
+    await tester.tap(_sectionAdd('当前用药'));
+    await tester.pumpAndSettle();
+    for (final pair in [(0, '示例药'), (1, '2'), (2, '片')]) {
+      await tester.enterText(find.byType(TextField).at(pair.$1), pair.$2);
+    }
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('示例药  2 片'), findsOneWidget);
+    expect(store.saves, 1);
+    await tester.tap(find.text('示例药  2 片'));
+    await tester.pumpAndSettle();
+    expect(find.text('删除这条用药'), findsOneWidget);
     expect(store.deletes, 0);
-    await tester.ensureVisible(find.text('优甲乐半片每天'));
-    await tester.pump();
-    await _shoot(tester, '/opt/cursor/artifacts/visit-med-saved.png');
-
-    await tester.tap(find.text('优甲乐半片每天'));
-    await tester.pump();
-    expect(find.text('优甲乐半片每天'), findsOneWidget);
-    expect(store.deletes, 0);
-    expect(find.text('优甲乐半片每天'), findsOneWidget);
-    expect(find.text('还没有记'), findsNothing);
-    expect(store.deletes, 0);
-    await tester.ensureVisible(find.text('优甲乐半片每天'));
-    await tester.pump();
-    await _shoot(tester, '/opt/cursor/artifacts/visit-med-after-tap.png');
-
-    await tester.tap(_sectionAdd('已确认在用'));
-    await tester.pump();
-    expect(find.text('例如：降压药，每天早上一次'), findsOneWidget);
-
-    await tester.ensureVisible(_sectionAdd('想问医生的问题'));
-    await tester.tap(_sectionAdd('想问医生的问题'));
-    await tester.pump();
-    expect(find.text('想到什么写什么'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).first, '这个药还要吃吗');
-    await tester.tap(find.text('记下').first);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('这个药还要吃吗'), findsOneWidget);
-    expect(find.text('想到什么写什么'), findsNothing);
-
-    await tester.ensureVisible(find.text('这个药还要吃吗'));
-    await tester.tap(find.text('这个药还要吃吗'));
-    await tester.pump();
-    expect(find.text('这个药还要吃吗'), findsOneWidget);
-    expect(store.deletes, 0);
-
-    final question = tester.getTopLeft(find.text('这个药还要吃吗'));
-    await tester.tapAt(question + const Offset(-30, 10));
-    await tester.pump();
-    expect(find.text('这个药还要吃吗'), findsOneWidget);
-    expect(store.deletes, 0);
-    expect(store.byId('saved-2')?.data['done'], true);
   });
 }

@@ -14,7 +14,6 @@ import 'domain.dart';
 import 'paper.dart';
 import 'visit_note.dart';
 import 'visit_prep.dart';
-import 'journal.dart';
 import 'notifications.dart';
 import 'plan.dart';
 import 'store.dart';
@@ -42,1123 +41,630 @@ class VisitTab extends StatefulWidget {
 }
 
 class _VisitTabState extends State<VisitTab> {
-  final question = TextEditingController();
-  final med = TextEditingController();
-  bool addDoc = false, addQuestion = false, addMed = false;
   PendingAudio? pending;
-  bool drafting = false;
-  String? draftMessage;
-  String? _prepMember;
-  String _prepSignature = '';
-  List<SourcedLine> questionDrafts = [];
-  List<SourcedLine> modelPrompts = [];
-
+  final changing = <String>{};
   @override
   void initState() {
     super.initState();
-    if (widget.focusQuestion) addQuestion = true;
-    loadPendingAudio(widget.store.uid).then((p) {
-      if (!mounted || p == null) return;
-      if (p.visitId != null && widget.store.byId(p.visitId!) != null) return;
-      setState(() => pending = p);
-    });
+    if (!widget.store.isPreview) _loadDraft();
   }
 
-  @override
-  void dispose() {
-    question.dispose();
-    med.dispose();
-    super.dispose();
+  Future<void> _loadDraft() async {
+    final p = await loadPendingAudio(widget.store.uid);
+    if (!mounted) return;
+    setState(
+      () =>
+          pending = p?.visitId != null && widget.store.byId(p!.visitId!) != null
+          ? null
+          : p,
+    );
   }
 
-  Future<void> run(Future<void> Function() f) async {
+  Future<void> _change(Record record, Json patch) async {
+    if (!changing.add(record.id)) return;
+    setState(() {});
     try {
-      await f();
+      await widget.store.save(record.kind, {
+        ...record.data,
+        ...patch,
+      }, old: record);
     } catch (e) {
       if (mounted) message(context, humanError(e));
-    }
-  }
-
-  void _syncPrep(VisitPrep prep) {
-    final id = widget.store.current.id;
-    final signature = prep.materials
-        .map((m) => '${m.kind}\t${m.text}')
-        .join('\n');
-    if (_prepMember == id && _prepSignature == signature) return;
-    final first = _prepMember == null;
-    _prepMember = id;
-    _prepSignature = signature;
-    if (first) return;
-    drafting = false;
-    draftMessage = null;
-    questionDrafts = [];
-    modelPrompts = [];
-  }
-
-  Future<void> _draftQuestions(VisitPrep prep) async {
-    final signature = prep.materials
-        .map((m) => '${m.kind}\t${m.text}')
-        .join('\n');
-    setState(() {
-      drafting = true;
-      draftMessage = null;
-    });
-    try {
-      final response = await widget.store.client.functions.invoke(
-        'visit',
-        body: {
-          'action': 'prepare',
-          'materials': [for (final m in prep.materials) m.toJson()],
-        },
-      );
-      final batch = filterDrafts(response.data, prep.materials);
-      if (!mounted || signature != _prepSignature) return;
-      setState(() {
-        drafting = false;
-        questionDrafts = batch.questions;
-        modelPrompts = batch.prompts;
-        draftMessage = batch.questions.isEmpty ? prepDraftEmpty : null;
-      });
-    } on FunctionException catch (e) {
-      if (!mounted || signature != _prepSignature) return;
-      setState(() {
-        drafting = false;
-        draftMessage = e.status == 429
-            ? '这次起草的次数用完了。上面仍是已经记下的内容。'
-            : prepDraftFailed;
-      });
-    } catch (_) {
-      if (!mounted || signature != _prepSignature) return;
-      setState(() {
-        drafting = false;
-        draftMessage = prepDraftFailed;
-      });
-    }
-  }
-
-  Future<void> _addPrepQuestion(String text) async {
-    final t = text.trim();
-    if (t.isEmpty) return;
-    if (widget.store
-        .of('question')
-        .any((q) => '${q.data['text']}'.trim() == t)) {
-      message(context, '这个问题已经在上面了');
-      return;
-    }
-    try {
-      await widget.store.save('question', {
-        'text': t,
-        'done': false,
-        'date': newDay(),
-      });
-      if (mounted) message(context, '已加进想问医生的问题');
-    } catch (e) {
-      if (mounted) message(context, humanError(e));
+    } finally {
+      changing.remove(record.id);
+      if (mounted) setState(() {});
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
-    if (widget.noticeError != null) {
-      return JournalScaffold(
-        child: Center(child: Text(widget.noticeError!)),
-      );
-    }
-    if (widget.lockedMemberId != null &&
-        store.current.id != widget.lockedMemberId) {
-      return const JournalScaffold(
-        child: Center(child: Text('正在核对这条日程')),
-      );
-    }
-    if (widget.lockedEventId != null) {
-      final locked = store.byId(widget.lockedEventId!);
-      if (locked == null ||
-          locked.kind != 'reminder' ||
-          locked.memberId != store.current.id) {
-        return const JournalScaffold(
-          child: Center(child: Text('这条日程已删除或无法查看')),
-        );
-      }
-    }
+    final member = store.current.id;
+    final edit = store.canEdit(member);
+    final side = v6Side(MediaQuery.sizeOf(context).width);
     final locked = widget.lockedEventId == null
         ? null
         : store.byId(widget.lockedEventId!);
-    final next = widget.lockedEventId == null
-        ? nextVisit(store.of('reminder'))
-        : locked;
-    final pack =
-        store.of('doc').where((d) => d.data['in_pack'] == true).toList()
-          ..sort(byDateTime);
-    final qs = store.of('question').toList();
-    final medicines = visitMedicines(
-      reminders: store.of('reminder'),
-      meds: store.of('med'),
-    );
-    final confirmedMeds = confirmedVisitMedicines(
-      store.of('med'),
-      reminders: store.of('reminder'),
-    );
-    final stoppedMeds = stoppedVisitMedicines(
-      store.of('med'),
-      reminders: store.of('reminder'),
-    );
-    final notStartedMeds = notStartedVisitMedicines(
-      store.of('med'),
-      reminders: store.of('reminder'),
-    );
-    final pendingScheduled = pendingScheduleMedicines(
-      reminders: store.of('reminder'),
-      meds: store.of('med'),
-    );
-    final visits = store.of('visit');
-    final canEdit = store.canEdit();
-    final prep = buildVisitPrep(
-      reminders: store.of('reminder'),
-      docs: store.of('doc'),
-      visits: visits,
-      lockedEventId: widget.lockedEventId,
-      meds: [
-        for (var i = 0; i < medicines.length; i++)
-          medicines[i].manual ??
-              Record('schedule-med-$i', 'med', {'text': medicines[i].text}, 0),
-      ],
-    );
-    _syncPrep(prep);
-    final when = next == null
-        ? null
-        : DateTime.tryParse('${next.data['date']}');
-    final away = when == null
-        ? null
-        : when
-              .difference(
-                DateTime(
-                  DateTime.now().year,
-                  DateTime.now().month,
-                  DateTime.now().day,
+    final completed = store
+        .of('visit')
+        .map((v) => v.data['appointment_id'])
+        .whereType<String>()
+        .toSet();
+    final next =
+        locked != null &&
+            locked.memberId == member &&
+            locked.kind == 'reminder' &&
+            !completed.contains(locked.id)
+        ? locked
+        : nextVisit(
+            store
+                .of('reminder')
+                .where((e) => !completed.contains(e.id))
+                .toList(),
+          );
+    final docs = store
+        .of('doc')
+        .where((d) => d.data['in_pack'] == true)
+        .toList();
+    final questions = store.of('question');
+    final meds = store
+        .of('med')
+        .where(
+          (r) =>
+              medConfirmedActive(r) && '${r.data["source_id"] ?? ""}'.isEmpty,
+        );
+    Widget heading(String title, VoidCallback? add, {String label = '添加'}) =>
+        Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.5,
+                  ),
                 ),
-              )
-              .inDays;
-    final awayText = away == null
-        ? ''
-        : away < 0
-        ? '已过 ${-away} 天'
-        : daysText(away);
-    final place = next == null
-        ? ''
-        : '${next.data['place'] ?? next.data['hospital'] ?? next.data['title'] ?? ''}'
-              .trim();
-    return JournalScaffold(
-      child: SoftArrive(
-        child: Column(
+              ),
+              if (edit && add != null)
+                TextButton(onPressed: add, child: Text(label)),
+            ],
+          ),
+        );
+    Widget empty(String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 18, top: 4),
+      child: Text(text, style: const TextStyle(color: muted)),
+    );
+    final suggestion = next != null && next.data['date'] == newDay()
+        ? agendaTitle(next)
+        : '';
+    return RefreshIndicator(
+      onRefresh: store.refresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(side, 16, side, 40),
         children: [
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: store.refresh,
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(
-                  v6Side(MediaQuery.sizeOf(context).width),
-                  v6MastTop(
-                    MediaQuery.sizeOf(context).height,
-                    textScale: v6TextScale(context),
-                  ),
-                  v6Side(MediaQuery.sizeOf(context).width),
-                  28,
-                ),
-                children: [
-                  V6Mast(
-                    title: '就诊',
-                    profileLabel: archiveLabel(
-                      self: store.current.isSelf && store.current.owner == store.uid,
-                      name: store.displayName(store.current),
-                    ),
-                    onProfile: () => openArchiveMenu(context, store),
-                  ),
-                  Container(
-                    decoration: const BoxDecoration(),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        InkWell(
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(24),
-                          ),
-                          onTap: canEdit
-                              ? () => openPlanEditor(
-                                  context,
-                                  store,
-                                  old: next,
-                                  preset: next == null
-                                      ? {'type': '复查', 'title': '复查'}
-                                      : null,
-                                )
-                              : null,
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
-                            child: next == null
-                                ? const Text(
-                                    nextVisitPrompt,
-                                    style: TextStyle(
-                                      fontSize: 20,
-                                      color: v6Ink,
-                                    ),
-                                  )
-                                : Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '下次看病 · $awayText',
-                                        style: const TextStyle(
-                                          color: remind,
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        '${weekdayLabel(next.data['date'])} ${clockText(next.data['time'])}'
-                                            .trim(),
-                                        style: const TextStyle(
-                                          fontSize: 26,
-                                          fontWeight: FontWeight.w700,
-                                          color: paperInk,
-                                          height: 1.25,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        [
-                                          if (place.isNotEmpty) place,
-                                          store.displayName(store.current),
-                                        ].join(' · '),
-                                        style: const TextStyle(
-                                          color: paperMuted,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                          ),
-                        ),
-                        const Divider(height: 1, color: paperLine),
-                        _sheetHead(
-                          '带给医生的报告',
-                          canEdit
-                              ? () => setState(() => addDoc = !addDoc)
-                              : null,
-                        ),
-                        if (pack.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.fromLTRB(18, 0, 18, 12),
-                            child: Text(
-                              '还没有放报告',
-                              style: TextStyle(color: paperMuted),
-                            ),
-                          ),
-                        for (final d in pack)
-                          _sheetRow(
-                            checked: true,
-                            title:
-                                '${monthDay(d.data['date'])} ${reportTitle(d.data)}',
-                            onOpen: () => openDoc(context, store, d.id),
-                            onCheck: canEdit
-                                ? () => run(
-                                    () => store.save('doc', {
-                                      ...d.data,
-                                      'in_pack': false,
-                                    }, old: d),
-                                  )
-                                : null,
-                          ),
-                        if (addDoc && canEdit) ...[
-                          for (final d
-                              in store
-                                  .of('doc')
-                                  .where((d) => d.data['in_pack'] != true))
-                            _sheetRow(
-                              checked: false,
-                              title:
-                                  '${monthDay(d.data['date'])} ${reportTitle(d.data)}',
-                              onOpen: () => openDoc(context, store, d.id),
-                              onCheck: () => run(
-                                () => store.save('doc', {
-                                  ...d.data,
-                                  'in_pack': true,
-                                }, old: d),
-                              ),
-                            ),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton(
-                              onPressed: lightPress(
-                                () => openShoot(context, store),
-                              ),
-                              child: const Text(
-                                '去拍一份新的',
-                                style: TextStyle(color: pine),
-                              ),
-                            ),
-                          ),
-                        ],
-                        const Divider(height: 1, color: paperLine),
-                        _sheetHead(
-                          '想问医生的问题',
-                          canEdit
-                              ? () => setState(() => addQuestion = !addQuestion)
-                              : null,
-                        ),
-                        if (qs.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.fromLTRB(18, 0, 18, 12),
-                            child: Text(
-                              '想到什么就记下来',
-                              style: TextStyle(color: paperMuted),
-                            ),
-                          ),
-                        for (final q in qs)
-                          _sheetRow(
-                            checked: q.data['done'] == true,
-                            title: '${q.data['text']}',
-                            onCheck: canEdit
-                                ? () => run(
-                                    () => store.save('question', {
-                                      ...q.data,
-                                      'done': q.data['done'] != true,
-                                    }, old: q),
-                                  )
-                                : null,
-                          ),
-                        if (addQuestion && canEdit)
-                          _adder(
-                            question,
-                            '想到什么写什么',
-                            () => store.save('question', {
-                              'text': question.text.trim(),
-                              'done': false,
-                              'date': newDay(),
-                            }),
-                            () => addQuestion = false,
-                          ),
-                        const Divider(height: 1, color: paperLine),
-                        _sheetHead(
-                          '已确认在用',
-                          canEdit
-                              ? () => setState(() => addMed = !addMed)
-                              : null,
-                        ),
-                        if (confirmedMeds.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.fromLTRB(18, 0, 18, 12),
-                            child: Text(
-                              '尚未核对',
-                              style: TextStyle(color: paperMuted),
-                            ),
-                          ),
-                        for (final medicine in confirmedMeds)
-                          _medStatusRow(
-                            store: store,
-                            medicine: medicine,
-                            status: 'active',
-                            canEdit: canEdit,
-                            medicines: medicines,
-                          ),
-                        if (medicines.any(
-                          (m) =>
-                              m.manual != null &&
-                              medicines.any(
-                                (other) =>
-                                    other.text != m.text &&
-                                    medicineTextsConflict(m.text, other.text),
-                              ),
-                        ))
-                          const Padding(
-                            padding: EdgeInsets.fromLTRB(18, 0, 18, 12),
-                            child: Text(
-                              '有用药说明互相冲突，请核对后再确认在用。',
-                              style: TextStyle(color: paperMuted, height: 1.4),
-                            ),
-                          ),
-                        _sheetHead('日程中的药，待核对', null),
-                        for (final medicine in pendingScheduled)
-                          _medStatusRow(
-                            store: store,
-                            medicine: medicine,
-                            status: 'pending',
-                            canEdit: canEdit,
-                            medicines: medicines,
-                          ),
-                        for (final medicine in [
-                          ...medicines.where(
-                            (m) => m.manual != null && medNeedsReview(m.manual!),
-                          ),
-                          for (final med in store.of('med'))
-                            if (medRegimenChanged(med, store.of('reminder')) &&
-                                (medConfirmedActive(med) ||
-                                    medStopped(med) ||
-                                    medNotStarted(med)) &&
-                                !pendingScheduled.any(
-                                  (row) =>
-                                      row.reminder?.id ==
-                                          '${med.data['source_id'] ?? ''}' &&
-                                      medicineNameOf(row.text) ==
-                                          medSourceName(med),
-                                ))
-                              VisitMedicine(
-                                text: '${med.data['text']}'.trim(),
-                                manual: med,
-                              ),
-                        ])
-                          _medStatusRow(
-                            store: store,
-                            medicine: medicine,
-                            status: 'pending',
-                            canEdit: canEdit,
-                            medicines: medicines,
-                          ),
-                        if (notStartedMeds.isNotEmpty) ...[
-                          _sheetHead('未开始', null),
-                          for (final medicine in notStartedMeds)
-                            _medStatusRow(
-                              store: store,
-                              medicine: medicine,
-                              status: 'not_started',
-                              canEdit: canEdit,
-                              medicines: medicines,
-                            ),
-                        ],
-                        if (stoppedMeds.isNotEmpty) ...[
-                          _sheetHead('已停用药', null),
-                          for (final medicine in stoppedMeds)
-                            _medStatusRow(
-                              store: store,
-                              medicine: medicine,
-                              status: 'stopped',
-                              canEdit: canEdit,
-                              medicines: medicines,
-                            ),
-                        ],
-                        if (addMed && canEdit)
-                          _adder(
-                            med,
-                            '例如：降压药，每天早上一次',
-                            () => store.save('med', {
-                              'text': med.text.trim(),
-                              'date': newDay(),
-                              'status': 'pending',
-                            }),
-                            () => addMed = false,
-                          ),
-                        const Divider(height: 1, color: paperLine),
-                        VisitPrepPanel(
-                          prep: prep,
-                          questionDrafts: questionDrafts,
-                          modelPrompts: modelPrompts,
-                          drafting: drafting,
-                          draftMessage: draftMessage,
-                          canEdit: canEdit,
-                          onDraft: () => _draftQuestions(prep),
-                          onAdd: _addPrepQuestion,
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                    ),
-                  ),
-                  if (pending != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Material(
-                        color: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          side: const BorderSide(color: line),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: ListTile(
-                          onTap: () =>
-                              openRecording(context, store, resume: pending),
-                          leading: const Icon(Icons.mic_none, color: high),
-                          title: const Text('有一段录音还没整理完'),
-                          trailing: const Text(
-                            '继续',
-                            style: TextStyle(
-                              color: pine,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 16),
-                  const SizedBox.shrink(),
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(4, 16, 4, 8),
-                    child: Text(
-                      '以前的看病',
-                      style: TextStyle(
-                        color: paperMuted,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  if (visits.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: Text(
-                        '还没有看病记录',
-                        style: TextStyle(color: paperMuted),
-                      ),
-                    )
-                  else
-                    Column(
-                      children: [
-                        for (final v in visits)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              briefOf(v.data).title,
-                              style: const TextStyle(color: paperInk),
-                            ),
-                            subtitle: Text(
-                              [
-                                monthDay(v.data['date']),
-                                if ('${v.data['audio_path'] ?? ''}'
-                                        .isNotEmpty &&
-                                    v.data['audio_deleted'] != true)
-                                  '有录音',
-                              ].join(' · '),
-                              style: const TextStyle(color: paperMuted),
-                            ),
-                            trailing: const V6Chevron(),
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    NotePage(store: store, id: v.id),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                ],
+          V6Mast(
+            title: '就诊',
+            profileLabel: archiveLabel(
+              self: store.current.isSelf && store.current.owner == store.uid,
+              name: store.displayName(store.current),
+            ),
+            onProfile: () => openArchiveMenu(context, store),
+          ),
+          if (widget.noticeError != null) Text(widget.noticeError!),
+          heading(
+            '下次就诊',
+            () => openPlanEditor(
+              context,
+              store,
+              old: next,
+              preset: next == null ? {'type': '就诊'} : null,
+            ),
+            label: next == null ? '添加' : '编辑',
+          ),
+          if (next == null)
+            empty('尚未安排')
+          else
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                '${weekdayLabel(next.data['date'])}  ${clockText(next.data['time'])}',
+                style: const TextStyle(fontSize: 22, color: teal),
               ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: V6TextAction(
-                    label: '录音',
-                    onTap: lightPress(() => openRecording(context, store)),
-                  ),
-                ),
-                Expanded(
-                  child: V6TextAction(
-                    label: '给医生看',
-                    primary: true,
-                    onTap: lightPress(
-                      () => openDoctorView(
-                        context,
-                        store,
-                        lockedEventId: widget.lockedEventId,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-        ),
-    );
-  }
-
-  Widget _sheetHead(String title, VoidCallback? onAdd) => Padding(
-    padding: const EdgeInsets.fromLTRB(18, 12, 8, 4),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            title,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: paperInk,
-            ),
-          ),
-        ),
-        if (onAdd != null)
-          TextButton(
-            onPressed: lightPress(onAdd),
-            child: const Text(
-              '+ 添加',
-              style: TextStyle(
-                color: pine,
-                fontWeight: FontWeight.w700,
-                fontSize: 15,
+              subtitle: Text(
+                [
+                  agendaTitle(next),
+                  next.data['place'],
+                  next.data['note'],
+                ].whereType<String>().where((v) => v.isNotEmpty).join(' · '),
               ),
-            ),
-          ),
-      ],
-    ),
-  );
-
-  Widget _sheetRow({
-    required bool checked,
-    required String title,
-    VoidCallback? onOpen,
-    VoidCallback? onCheck,
-  }) => InkWell(
-    onTap: onOpen,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-      child: Row(
-        children: [
-          InkResponse(
-            onTap: onCheck,
-            radius: 22,
-            child: Container(
-              width: 26,
-              height: 26,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: checked ? good : Colors.transparent,
-                border: Border.all(
-                  color: checked ? good : paperLine,
-                  width: 1.6,
-                ),
-              ),
-              child: checked
-                  ? const Icon(Icons.check, size: 16, color: Colors.white)
+              onTap: edit
+                  ? () => openPlanEditor(context, store, old: next)
                   : null,
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              title,
-              style: const TextStyle(
-                fontSize: 16,
-                color: paperInk,
-                height: 1.35,
+          const Divider(),
+          heading('我想问医生', () => openQuestion(context, store)),
+          if (questions.isEmpty) empty('还没有问题'),
+          for (final q in questions)
+            CheckboxListTile(
+              key: ValueKey(q.id),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(
+                '${q.data["text"] ?? ""}',
+                style: TextStyle(
+                  color: isDone(q) ? muted : ink,
+                  decoration: isDone(q) ? TextDecoration.lineThrough : null,
+                ),
+              ),
+              value: q.data['done'] == true,
+              onChanged: edit && !changing.contains(q.id)
+                  ? (v) => _change(q, {'done': v == true})
+                  : null,
+              secondary: edit
+                  ? IconButton(
+                      tooltip: '编辑或删除问题',
+                      icon: const Icon(Icons.edit_outlined, size: 20),
+                      onPressed: () => openQuestion(context, store, old: q),
+                    )
+                  : null,
+            ),
+          const Divider(),
+          heading(
+            '报告',
+            () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => Scaffold(
+                  appBar: AppBar(title: const Text('添加报告')),
+                  body: SafeArea(
+                    child: ListenableBuilder(
+                      listenable: store,
+                      builder: (_, _) => store.current.id != member
+                          ? const Center(child: Text('档案已切换，请返回'))
+                          : DocsTab(
+                              store: store,
+                              memberId: member,
+                              picking: true,
+                            ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
-        ],
-      ),
-    ),
-  );
-
-  Widget _adder(
-    TextEditingController c,
-    String hint,
-    Future<String> Function() save,
-    VoidCallback close,
-  ) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Row(
-      children: [
-        Expanded(
-          child: TextField(
-            controller: c,
-            decoration: InputDecoration(
-              hintText: hint,
-              fillColor: Colors.white,
+          if (docs.isEmpty) empty('尚未选择报告'),
+          for (final doc in docs)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(reportTitle(doc.data)),
+              subtitle: Text('${doc.data["date"] ?? ""}'),
+              onTap: () => openReportOriginal(context, store, doc),
+              trailing: edit
+                  ? IconButton(
+                      tooltip: '从本次就诊移出',
+                      icon: const Icon(Icons.remove_circle_outline),
+                      onPressed: () => _change(doc, {'in_pack': false}),
+                    )
+                  : null,
             ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size(72, 54)),
-          onPressed: lightPress(() async {
-            if (c.text.trim().isEmpty) return;
-            await run(() async {
-              await save();
-              c.clear();
-              if (mounted) setState(close);
-            });
-          }),
-          child: const Text('记下'),
-        ),
-      ],
-    ),
-  );
-
-  Widget _medStatusRow({
-    required RecordStore store,
-    required VisitMedicine medicine,
-    required String status,
-    required bool canEdit,
-    required List<VisitMedicine> medicines,
-  }) {
-    final confirmed = medicine.manual?.data['confirmed_on'];
-    final label = switch (status) {
-      'active' => '在用',
-      'stopped' => '已停',
-      'not_started' => '未开始',
-      _ => '待核对',
-    };
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            medicine.text,
-            style: const TextStyle(fontSize: 16, height: 1.4),
-          ),
-          Text(
-            '$label${confirmed == null ? '' : ' · 核对于 ${monthDay(confirmed)}'}',
-            style: const TextStyle(color: paperMuted, fontSize: 13, height: 1.4),
-          ),
-          if (canEdit)
-            Wrap(
-              spacing: 8,
+          const Divider(),
+          heading('当前用药', () => _openEntry(context, store, 'med')),
+          if (meds.isEmpty) empty('还没有添加用药'),
+          for (final m in meds)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text('${m.data["text"] ?? ""}'),
+              trailing: edit ? const Icon(Icons.edit_outlined, size: 20) : null,
+              onTap: edit
+                  ? () => _openEntry(context, store, 'med', old: m)
+                  : null,
+            ),
+          if (edit) ...[
+            const SizedBox(height: 22),
+            if (pending != null && pending?.memberId != member)
+              empty('另一份档案有一段未整理的录音，请先切换档案处理。'),
+            Row(
               children: [
-                for (final choice in const [
-                  ('active', '在用'),
-                  ('stopped', '已停'),
-                  ('not_started', '未开始'),
-                ])
-                  TextButton(
-                    onPressed: status == choice.$1
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: pending != null && pending?.memberId != member
                         ? null
                         : () async {
-                            if (choice.$1 == 'active') {
-                              final conflict = medicines.any(
-                                (other) =>
-                                    other.text != medicine.text &&
-                                    medicineTextsConflict(
-                                      medicine.text,
-                                      other.text,
-                                    ),
-                              );
-                              if (conflict) {
-                                message(context, '有用药说明互相冲突，请先核对');
-                                return;
-                              }
-                            }
-                            final linked =
-                                medicine.manual ??
-                                (medicine.reminder == null
-                                    ? null
-                                    : medLinkedToSource(
-                                        medicine.reminder!.id,
-                                        store.of('med'),
-                                        medicineName: medicineNameOf(
-                                          medicine.text,
-                                        ),
-                                      ));
-                            final data = {
-                              ...?linked?.data,
-                              'text': medicine.text,
-                              'status': choice.$1,
-                              'confirmed_on': newDay(),
-                              'date': linked?.data['date'] ?? newDay(),
-                              if (medicine.reminder != null)
-                                'source_id': medicine.reminder!.id,
-                              if (medicine.reminder != null)
-                                'source_name': medicineNameOf(medicine.text),
-                              if (medicine.reminder != null)
-                                'source_text': medicine.text,
-                            };
-                            await store.save(
-                              'med',
-                              data,
-                              old: linked,
+                            await openRecording(
+                              context,
+                              store,
+                              resume: pending,
                             );
+                            if (mounted) await _loadDraft();
                           },
-                    child: Text(choice.$2),
+                    icon: const Icon(Icons.mic_none),
+                    label: Text(
+                      pending == null ? '录音' : '继续整理',
+                      style: const TextStyle(fontSize: 18),
+                    ),
                   ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => _nameVisit(
+                      context,
+                      store,
+                      member,
+                      suggestion,
+                      manual: true,
+                      appointment: suggestion.isEmpty ? null : next?.id,
+                    ),
+                    child: const Text('已就诊', style: TextStyle(fontSize: 17)),
+                  ),
+                ),
               ],
             ),
+          ],
+          const SizedBox(height: 14),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('就诊记录查询', style: TextStyle(fontSize: 17)),
+            trailing: const V6Chevron(),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => _History(store, member)),
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-// ───────────────────────── 给医生看 ─────────────────────────
-
-Future<void> openDoctorView(
-  BuildContext context,
-  RecordStore store, {
-  String? lockedEventId,
-}) =>
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => DoctorView(store: store, lockedEventId: lockedEventId),
-      ),
-    );
-
-class DoctorView extends StatefulWidget {
-  const DoctorView({super.key, required this.store, this.lockedEventId});
+class _History extends StatefulWidget {
+  const _History(this.store, this.member);
   final RecordStore store;
-  final String? lockedEventId;
-
+  final String member;
   @override
-  State<DoctorView> createState() => _DoctorViewState();
+  State<_History> createState() => _HistoryState();
 }
 
-class _DoctorViewState extends State<DoctorView> {
-  final controller = PageController();
-  int page = 0;
+class _HistoryState extends State<_History> {
+  String query = '';
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('就诊记录查询')),
+    body: SafeArea(
+      child: ListenableBuilder(
+        listenable: widget.store,
+        builder: (c, _) {
+          if (widget.store.current.id != widget.member)
+            return const Center(child: Text('档案已切换，请返回'));
+          final rows = widget.store
+              .of('visit', member: widget.member)
+              .where(
+                (v) => '${v.data['title']} ${v.data['date']}'.contains(query),
+              )
+              .toList();
+          return ListView.builder(
+            padding: const EdgeInsets.all(20),
+            itemCount: rows.length + 1,
+            itemBuilder: (c, i) {
+              if (i == 0)
+                return Column(
+                  children: [
+                    TextField(
+                      decoration: const InputDecoration(
+                        hintText: '搜索名称或日期',
+                        prefixIcon: Icon(Icons.search),
+                      ),
+                      onChanged: (s) => setState(() => query = s.trim()),
+                    ),
+                    if (rows.isEmpty) const EmptyMark(text: '暂无匹配的就诊记录'),
+                  ],
+                );
+              final v = rows[i - 1];
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('${v.data["title"] ?? "就诊记录"}'),
+                subtitle: Text(
+                  '${v.data["visit_date"] ?? v.data["date"] ?? ""}',
+                ),
+                trailing: const V6Chevron(),
+                onTap: () => Navigator.push(
+                  c,
+                  MaterialPageRoute(
+                    builder: (_) => NotePage(store: widget.store, id: v.id),
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    ),
+  );
+}
 
+Future<void> openQuestion(
+  BuildContext context,
+  RecordStore store, {
+  Record? old,
+}) => _openEntry(context, store, 'question', old: old);
+Future<void> _openEntry(
+  BuildContext context,
+  RecordStore store,
+  String kind, {
+  Record? old,
+}) => showSheet<void>(
+  context,
+  _Entry(store, old?.memberId ?? store.current.id, kind, old),
+);
+
+class _Entry extends StatefulWidget {
+  const _Entry(this.store, this.member, this.kind, this.old);
+  final RecordStore store;
+  final String member, kind;
+  final Record? old;
+  @override
+  State<_Entry> createState() => _EntryState();
+}
+
+class _EntryState extends State<_Entry> {
+  bool busy = false;
+  late final med = widget.kind == 'med';
+  late final text = TextEditingController(
+    text: '${widget.old?.data["name"] ?? widget.old?.data["text"] ?? ""}',
+  );
+  late final dose = TextEditingController(
+    text: '${widget.old?.data["dose"] ?? ""}',
+  );
+  late final unit = TextEditingController(
+    text: '${widget.old?.data["unit"] ?? ""}',
+  );
+  final stableId = const Uuid().v4();
   @override
   void dispose() {
-    controller.dispose();
+    text.dispose();
+    dose.dispose();
+    unit.dispose();
     super.dispose();
   }
 
-  Widget paper(List<Widget> children) => Container(
-    margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      color: const Color(0xfffbfbf8),
-      borderRadius: BorderRadius.circular(12),
-      boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 6)],
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: children,
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final store = widget.store;
-    final docs =
-        store.of('doc').where((d) => d.data['in_pack'] == true).toList()
-          ..sort(byDateTime);
-    final qs = store
-        .of('question')
-        .where((q) => q.data['done'] != true)
-        .toList();
-    final medicines = confirmedVisitMedicines(
-      store.of('med'),
-      reminders: store.of('reminder'),
-    );
-    if (widget.lockedEventId != null) {
-      final locked = store.byId(widget.lockedEventId!);
-      if (locked == null || locked.kind != 'reminder') {
-        return const Scaffold(
-          body: Center(child: Text('这条日程已删除或无法查看')),
-        );
+  Future<void> save() async {
+    if (busy) return;
+    final name = text.text.trim(),
+        amount = dose.text.trim(),
+        u = unit.text.trim();
+    if (name.isEmpty || med && (amount.isEmpty || u.isEmpty)) {
+      message(context, med ? '请填写药名、用量和单位' : '请写下想问的问题');
+      return;
+    }
+    if (!widget.store.canEdit(widget.member) ||
+        widget.store.current.id != widget.member) {
+      message(context, '档案已切换，请重新打开');
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      await widget.store.save(
+        widget.kind,
+        {
+          ...?widget.old?.data,
+          'date': widget.old?.data['date'] ?? newDay(),
+          if (med) ...{
+            'name': name,
+            'dose': amount,
+            'unit': u,
+            'status': 'active',
+            'text': '$name  $amount $u',
+          } else ...{
+            'text': name,
+            'done': widget.old?.data['done'] == true,
+          },
+        },
+        id: stableId,
+        memberId: widget.member,
+        old: widget.old,
+      );
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        setState(() => busy = false);
+        message(context, humanError(e));
       }
     }
-    final prep = buildVisitPrep(
-      reminders: store.of('reminder'),
-      docs: store.of('doc'),
-      visits: store.of('visit'),
-      lockedEventId: widget.lockedEventId,
-      meds: [
-        for (var i = 0; i < medicines.length; i++)
-          medicines[i].manual ??
-              Record('schedule-med-$i', 'med', {'text': medicines[i].text}, 0),
-      ],
-      duringVisit: true,
-    );
-    final next = widget.lockedEventId == null
-        ? nextVisit(store.of('reminder'))
-        : store.byId(widget.lockedEventId!);
-    final pages = <Widget>[
-      SingleChildScrollView(
-        child: paper([
-          const Text(
-            '就诊包',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-          ),
-          Text(
-            store.displayName(store.current),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-          ),
-          Text(
-            next == null
-                ? nextVisitMissing
-                : '${weekdayLabel(next.data['date'])} ${clockText(next.data['time'])}'
-                      .trim(),
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: muted),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            '带给医生的报告',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-          ),
-          if (docs.isEmpty)
-            const Text('还没有放报告', style: TextStyle(color: muted, height: 1.6)),
-          for (final d in docs)
-            Text(
-              '${monthDay(d.data['date'])}  ${reportTitle(d.data)}',
-              style: const TextStyle(fontSize: 18, height: 1.7),
-            ),
-          const SizedBox(height: 14),
-          const Text(
-            '想问医生的问题',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-          ),
-          if (qs.isEmpty)
-            const Text('还没有问题', style: TextStyle(color: muted, height: 1.6)),
-          for (final q in qs)
-            Text(
-              '${q.data['text']}',
-              style: const TextStyle(fontSize: 18, height: 1.7),
-            ),
-          const SizedBox(height: 14),
-          const Text(
-            '在用药',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-          ),
-          if (medicines.isEmpty)
-            const Text('尚未核对', style: TextStyle(color: muted, height: 1.6)),
-          for (final medicine in medicines)
-            Text(
-              '${medicine.text}${medicine.manual?.data['confirmed_on'] == null ? '' : ' · 核对于 ${monthDay(medicine.manual!.data['confirmed_on'])}'}',
-              style: const TextStyle(fontSize: 18, height: 1.7),
-            ),
-          if (prep.prompts.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            PrepPromptLines(prep: prep, prompts: prep.prompts),
-          ],
-        ]),
+  }
+
+  @override
+  Widget build(BuildContext context) => EditorFrame(
+    title: med ? '当前用药' : '我想问医生',
+    busy: busy,
+    onSave: save,
+    onDelete: widget.old == null
+        ? null
+        : () => widget.store.delete(widget.old!),
+    deleteLabel: med ? '删除这条用药' : '删除问题',
+    children: [
+      TextField(
+        controller: text,
+        autofocus: true,
+        minLines: med ? 1 : 2,
+        maxLines: med ? 1 : 6,
+        decoration: InputDecoration(labelText: med ? '药名' : '问题'),
       ),
-      for (final d in docs)
-        SingleChildScrollView(
-          child: paper([
-            Text(
-              reportTitle(d.data),
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
-            ),
-            Text(
-              '${weekdayLabel(d.data['date'])}  ${reportHospital(d.data)}',
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: muted),
-            ),
-            const SizedBox(height: 10),
-            if (filesOf(d).isNotEmpty)
-              OriginalViewer(store: store, files: filesOf(d), tall: true)
-            else ...[
-              if ('${d.data['findings'] ?? ''}'.isNotEmpty)
-                Text(
-                  '${d.data['findings']}',
-                  style: const TextStyle(fontSize: 18, height: 1.6),
-                ),
-              for (final m in itemsOf(d))
-                Container(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  decoration: const BoxDecoration(
-                    border: Border(bottom: BorderSide(color: line)),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: Text(
-                          '${m['name']}',
-                          style: const TextStyle(fontSize: 17),
-                        ),
-                      ),
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          '${m['value']} ${m['unit'] ?? ''}',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w600,
-                            color: ink,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          rangeText(m),
-                          style: const TextStyle(color: muted),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ]),
-        ),
-    ];
-    return Scaffold(
-      backgroundColor: const Color(0xffe9ebee),
-      appBar: AppBar(
-        backgroundColor: const Color(0xffe9ebee),
-        title: Text(
-          '${page + 1} / ${pages.length}',
-          style: const TextStyle(fontSize: 16),
-        ),
-      ),
-      body: SafeArea(
-        child: Column(
+      if (med) ...[
+        const SizedBox(height: 12),
+        Row(
           children: [
             Expanded(
-              child: PageView(
-                controller: controller,
-                onPageChanged: (i) => setState(() => page = i),
-                children: pages,
+              child: TextField(
+                controller: dose,
+                decoration: const InputDecoration(labelText: '用量'),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: BigButton(
-                      '上一页',
-                      tone: BigTone.outline,
-                      onPressed: page == 0
-                          ? null
-                          : () => controller.previousPage(
-                              duration: const Duration(milliseconds: 250),
-                              curve: Curves.easeOut,
-                            ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: BigButton(
-                      '下一页',
-                      tone: BigTone.outline,
-                      onPressed: page >= pages.length - 1
-                          ? null
-                          : () => controller.nextPage(
-                              duration: const Duration(milliseconds: 250),
-                              curve: Curves.easeOut,
-                            ),
-                    ),
-                  ),
-                ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: unit,
+                decoration: const InputDecoration(labelText: '单位'),
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
+      ],
+    ],
+  );
 }
 
-// ───────────────────────── 看病录音 ─────────────────────────
+String? todayAppointmentId(RecordStore store, String member, String visitDate) {
+  if (visitDate != newDay()) return null;
+  final completed = store
+      .of('visit', member: member)
+      .map((v) => v.data['appointment_id'])
+      .whereType<String>()
+      .toSet();
+  final next = nextVisit(
+    store
+        .of('reminder', member: member)
+        .where((e) => !completed.contains(e.id))
+        .toList(),
+  );
+  if (next == null || '${next.data['date']}' != visitDate) return null;
+  return next.id;
+}
 
-void openRecording(
+Map<String, dynamic> visitArchiveLinks(RecordStore store, String member) {
+  final docs = [
+    for (final d in store.of('doc', member: member))
+      if (d.data['in_pack'] == true) d,
+  ];
+  final questions = [
+    for (final q in store.of('question', member: member))
+      if (q.data['done'] != true) q,
+  ];
+  return {
+    'doc_ids': [for (final d in docs) d.id],
+    'question_ids': [for (final q in questions) q.id],
+    'doc_snapshots': [
+      for (final d in docs)
+        {
+          'id': d.id,
+          'title': reportTitle(d.data),
+          'date': '${d.data['date'] ?? ''}',
+        },
+    ],
+    'question_snapshots': [
+      for (final q in questions)
+        {'id': q.id, 'text': '${q.data['text'] ?? ''}'},
+    ],
+  };
+}
+
+Future<String?> _nameVisit(
+  BuildContext context,
+  RecordStore store,
+  String member,
+  String initial, {
+  bool manual = false,
+  String? appointment,
+}) async {
+  String name = initial;
+  bool busy = false;
+  String? failure;
+  final id = const Uuid().v4();
+  return showDialog<String>(
+    context: context,
+    barrierDismissible: false,
+    builder: (c) => StatefulBuilder(
+      builder: (c, update) => PopScope(
+        canPop: !busy,
+        child: AlertDialog(
+          title: const Text('命名此次就诊'),
+          scrollable: true,
+          content: TextFormField(
+            initialValue: initial,
+            autofocus: true,
+            onChanged: (s) {
+              name = s.trim();
+              if (failure != null) update(() => failure = null);
+            },
+            decoration: InputDecoration(
+              labelText: '就诊名称',
+              hintText: '例如 耳鼻喉科复诊',
+              errorText: failure,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.pop(c),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      if (name.isEmpty) {
+                        update(() => failure = '请填写就诊名称');
+                        return;
+                      }
+                      if (!store.canEdit(member) ||
+                          store.current.id != member) {
+                        update(() => failure = '档案已切换，请返回');
+                        return;
+                      }
+                      if (manual) {
+                        update(() => busy = true);
+                        try {
+                          await store.save(
+                            'visit',
+                            {
+                              'title': name,
+                              'date': newDay(),
+                              'visit_date': newDay(),
+                              'manual': true,
+                              if (appointment != null)
+                                'appointment_id': appointment,
+                              ...visitArchiveLinks(store, member),
+                            },
+                            id: id,
+                            memberId: member,
+                          );
+                        } catch (e) {
+                          if (c.mounted)
+                            update(() {
+                              busy = false;
+                              failure = humanError(e);
+                            });
+                          return;
+                        }
+                      }
+                      if (c.mounted) Navigator.pop(c, name);
+                    },
+              child: Text(busy ? '正在保存…' : '保存'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+Future<void> openRecording(
   BuildContext context,
   RecordStore store, {
   PendingAudio? resume,
-}) {
+}) async {
+  if (store.isPreview) {
+    message(context, "预览版不采集录音");
+    return;
+  }
   if (!store.canEdit()) {
     message(context, '你只能看${store.current.name}的资料，不能录音');
     return;
   }
   if (resume != null) {
-    Navigator.of(context).push(
+    await Navigator.of(context).push(
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (_) => RecordingPage(store: store, resume: resume),
@@ -1171,25 +677,22 @@ void openRecording(
     message(context, '本月的看病录音整理次数已经用完了');
     return;
   }
-  showSheet<void>(
+  final member = store.current.id;
+  final confirmed = await showSheet<bool>(
     context,
     Builder(
       builder: (s) => SheetFrame(
-        title: '看病录音',
-        children: [
-          RecordingNotice(
-            onStart: () {
-              Navigator.pop(s);
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  fullscreenDialog: true,
-                  builder: (_) => RecordingPage(store: store),
-                ),
-              );
-            },
-          ),
-        ],
+        title: '就诊录音',
+        children: [RecordingNotice(onStart: () => Navigator.pop(s, true))],
       ),
+    ),
+  );
+  if (confirmed != true || !context.mounted || member != store.current.id)
+    return;
+  await Navigator.of(context).push(
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => RecordingPage(store: store),
     ),
   );
 }
@@ -1216,7 +719,7 @@ class _RecordingPageState extends State<RecordingPage> {
   _Phase phase = _Phase.starting;
   int step = 0;
   String error = '';
-  String? localPath, remotePath, taskId, visitId;
+  String? localPath, remotePath, taskId, visitId, visitName;
   List<Json>? lines;
   int duration = 0;
   late String visitDate = widget.resume == null
@@ -1238,6 +741,11 @@ class _RecordingPageState extends State<RecordingPage> {
       remotePath = resume.remotePath;
       taskId = resume.taskId;
       visitId = resume.visitId;
+      visitName =
+          resume.visitName ??
+          (visitId == null
+              ? null
+              : widget.store.byId(visitId!)?.data['title'] as String?);
       duration = resume.duration;
       lines = resume.lines;
       visitDate = resume.visitDate ?? visitDate;
@@ -1308,6 +816,8 @@ class _RecordingPageState extends State<RecordingPage> {
   }
 
   Future<void> _finish() async {
+    if (phase != _Phase.recording) return;
+    setState(() => phase = _Phase.working);
     ticker?.cancel();
     watch.stop();
     duration = watch.elapsed.inSeconds;
@@ -1337,7 +847,7 @@ class _RecordingPageState extends State<RecordingPage> {
     'started_at': startedAt,
     'time_zone': timeZone,
     'processed_on': newDay(),
-    'title': (title == null || title.isEmpty) ? '看病笔记' : title,
+    'title': visitName ?? ((title == null || title.isEmpty) ? '就诊记录' : title),
     'dur': duration,
     'marks': _keptMarks,
     'lines': spoken ?? lines ?? <Json>[],
@@ -1348,6 +858,9 @@ class _RecordingPageState extends State<RecordingPage> {
     'audio_deleted': false,
     'processing': processing,
     'task_id': taskId,
+    ...visitArchiveLinks(widget.store, memberId),
+    if (todayAppointmentId(widget.store, memberId, visitDate) != null)
+      'appointment_id': todayAppointmentId(widget.store, memberId, visitDate),
   };
 
   Future<void> _saveVisit(Map<String, dynamic> data) async {
@@ -1373,13 +886,14 @@ class _RecordingPageState extends State<RecordingPage> {
     await savePendingAudio(
       PendingAudio(
         owner: widget.store.uid,
-        localPath: localPath!,
+        localPath: localPath ?? '',
         memberId: memberId,
         duration: duration,
         marks: _keptMarks,
         remotePath: remotePath,
         taskId: taskId,
         visitId: visitId,
+        visitName: visitName,
         lines: lines,
         visitDate: visitDate,
         startedAt: startedAt,
@@ -1401,6 +915,23 @@ class _RecordingPageState extends State<RecordingPage> {
     setState(() => phase = _Phase.working);
     final store = widget.store;
     try {
+      if (visitName == null && visitId == null) {
+        if (localPath != null &&
+            !localPath!.endsWith('.enc') &&
+            File(localPath!).existsSync()) {
+          localPath = await sealRecordingFile(localPath!, store.uid);
+        }
+        await _keepLocal();
+        if (!mounted) return;
+        visitName = await _nameVisit(context, store, memberId, '');
+        if (!mounted) return;
+        if (visitName == null) {
+          message(context, '录音暂存在本机，可在就诊页继续整理');
+          Navigator.of(context).pop();
+          return;
+        }
+        await _keepLocal();
+      }
       if (remotePath == null || remotePath!.isEmpty) {
         if (localPath != null &&
             !localPath!.endsWith('.enc') &&
@@ -1495,7 +1026,7 @@ class _RecordingPageState extends State<RecordingPage> {
               .toList(),
         ),
       );
-      await store.refreshStatus();
+      unawaited(store.refreshStatus());
       if (!mounted) return;
       message(context, '笔记整理好了，请看一下对不对');
       Navigator.of(context).pushReplacement(
@@ -1577,7 +1108,7 @@ class _RecordingPageState extends State<RecordingPage> {
               style: TextStyle(color: prepFaint, fontSize: 15, height: 1.5),
             ),
             const SizedBox(height: 24),
-            BigButton('看完了', tone: BigTone.danger, onPressed: _finish),
+            BigButton('结束录音', onPressed: _finish),
             const SizedBox(height: 12),
             const Text('锁屏后会继续录音。', style: TextStyle(color: muted)),
           ],
@@ -1713,7 +1244,7 @@ class NotePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('看病笔记')),
+      appBar: AppBar(title: const Text('就诊记录')),
       body: ListenableBuilder(
         listenable: store,
         builder: (context, _) {
@@ -1722,6 +1253,76 @@ class NotePage extends StatelessWidget {
             return const Center(
               child: Text('这条笔记已删除', style: TextStyle(color: muted)),
             );
+          if (v.memberId != store.current.id)
+            return const Center(child: Text('档案已切换，请返回'));
+          if (v.data['manual'] == true) {
+            final docSnaps = [
+              for (final row in (v.data['doc_snapshots'] as List? ?? const []))
+                if (row is Map) Map<String, dynamic>.from(row),
+            ];
+            final questionSnaps = [
+              for (final row
+                  in (v.data['question_snapshots'] as List? ?? const []))
+                if (row is Map) Map<String, dynamic>.from(row),
+            ];
+            final ids = <String>{
+              for (final k in ['doc_ids', 'question_ids'])
+                ...((v.data[k] as List?) ?? []).whereType<String>(),
+            };
+            return ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                Text(
+                  '${v.data['title']}',
+                  style: const TextStyle(fontSize: 23),
+                ),
+                Text('${v.data['date']}', style: const TextStyle(color: muted)),
+                const SizedBox(height: 20),
+                if (docSnaps.isNotEmpty ||
+                    questionSnaps.isNotEmpty ||
+                    ids.isNotEmpty)
+                  const Text('关联资料（保存当时的内容）'),
+                if (docSnaps.isNotEmpty)
+                  for (final snap in docSnaps)
+                    ListTile(
+                      title: Text('${snap['title'] ?? '报告'}'),
+                      subtitle: Text('${snap['date'] ?? ''}'),
+                      trailing: const V6Chevron(),
+                      onTap: () {
+                        final item = store.byId('${snap['id']}');
+                        if (item == null || item.memberId != v.memberId) {
+                          message(context, '这份原件已删除或无法查看');
+                          return;
+                        }
+                        openReportOriginal(context, store, item);
+                      },
+                    )
+                else
+                  for (final item in store.records.where(
+                    (r) =>
+                        ids.contains(r.id) &&
+                        r.memberId == v.memberId &&
+                        r.kind == 'doc',
+                  ))
+                    ListTile(
+                      title: Text(reportTitle(item.data)),
+                      trailing: const V6Chevron(),
+                      onTap: () => openReportOriginal(context, store, item),
+                    ),
+                if (questionSnaps.isNotEmpty)
+                  for (final snap in questionSnaps)
+                    ListTile(title: Text('${snap['text'] ?? ''}'))
+                else
+                  for (final item in store.records.where(
+                    (r) =>
+                        ids.contains(r.id) &&
+                        r.memberId == v.memberId &&
+                        r.kind == 'question',
+                  ))
+                    ListTile(title: Text('${item.data['text']}')),
+              ],
+            );
+          }
           final todos = visitTodos(v.data['todos']);
           final lines = [
             for (final l in (v.data['lines'] as List? ?? const []))
@@ -1737,6 +1338,10 @@ class NotePage extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.fromLTRB(18, 0, 18, 40),
             children: [
+              Text(
+                '${v.data["title"] ?? "就诊记录"}',
+                style: const TextStyle(fontSize: 22),
+              ),
               VisitNoteOrganized(
                 layout: layout,
                 meta: [
@@ -1750,12 +1355,7 @@ class NotePage extends StatelessWidget {
                   final t = todos[i];
                   final r = findReminder(t, reminders);
                   final daily = t['daily'] == true;
-                  if (daily) {
-                    return TextButton(
-                      onPressed: lightPress(() => openJournal(context, store)),
-                      child: const Text('去记一笔'),
-                    );
-                  }
+                  if (daily) return null;
                   if (r != null) {
                     return const Padding(
                       padding: EdgeInsets.only(top: 2, bottom: 6),
@@ -1865,13 +1465,18 @@ class NotePage extends StatelessWidget {
                                 : '${v.data['task_id']}',
                             visitId: v.id,
                             lines: lines.isEmpty ? null : lines,
-                            visitDate: '${v.data['visit_date'] ?? v.data['date'] ?? ''}'.trim().isEmpty
+                            visitDate:
+                                '${v.data['visit_date'] ?? v.data['date'] ?? ''}'
+                                    .trim()
+                                    .isEmpty
                                 ? null
                                 : '${v.data['visit_date'] ?? v.data['date']}',
-                            startedAt: '${v.data['started_at'] ?? ''}'.trim().isEmpty
+                            startedAt:
+                                '${v.data['started_at'] ?? ''}'.trim().isEmpty
                                 ? null
                                 : '${v.data['started_at']}',
-                            timeZone: '${v.data['time_zone'] ?? ''}'.trim().isEmpty
+                            timeZone:
+                                '${v.data['time_zone'] ?? ''}'.trim().isEmpty
                                 ? null
                                 : '${v.data['time_zone']}',
                           ),
@@ -1925,6 +1530,7 @@ class PendingAudio {
     this.remotePath,
     this.taskId,
     this.visitId,
+    this.visitName,
     this.lines,
     this.visitDate,
     this.startedAt,
@@ -1938,7 +1544,7 @@ class PendingAudio {
   final List<int> marks;
   final String? remotePath;
   final String? taskId;
-  final String? visitId;
+  final String? visitId, visitName;
   final List<Json>? lines;
   final String? visitDate;
   final String? startedAt;
@@ -1953,6 +1559,7 @@ class PendingAudio {
     'remote': remotePath,
     'task': taskId,
     'visit': visitId,
+    'name': visitName,
     'lines': lines,
     'visitDate': visitDate,
     'startedAt': startedAt,
@@ -1975,6 +1582,7 @@ class PendingAudio {
       taskId: j['task'] == null || '${j['task']}'.isEmpty
           ? null
           : '${j['task']}',
+      visitName: j['name'] as String?,
       visitId: j['visit'] == null || '${j['visit']}'.isEmpty
           ? null
           : '${j['visit']}',

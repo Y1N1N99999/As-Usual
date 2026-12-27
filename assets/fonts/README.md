@@ -1,6 +1,5 @@
 # 中文字体
 
-本目录随仓库提供可分发字库：
-
-- `LXGWWenKai-Regular.ttf`：霞鹜文楷，仅用于首页「如常」标题。许可证见 `OFL-WenKai.txt`。
-- `NotoSansSC-Regular.ttf`：思源黑体的 Noto 版本，用于界面正文和理赔材料 PDF。许可证见 `OFL.txt`。
+- `RuchangSerif.otf` 是 Noto Serif CJK SC 2.003 的中文标题子集，© 2017–2024 Adobe (http://www.adobe.com/)。Flutter 中的别名为 Ruchang Serif。仅用于固定标题，动态文字通过中文正文字体回退。
+- `NotoSansSC-Regular.ttf` 用于界面正文、数字和输入控件。上述两份字库采用 SIL Open Font License 1.1，见 `OFL.txt`。
+- `LXGWWenKai-Regular.ttf` 保留在仓库，见 `OFL-WenKai.txt`。当前 Android 构建不打包该文件。

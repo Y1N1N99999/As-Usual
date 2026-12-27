@@ -16,7 +16,7 @@ Future<void> _loadChineseFont() async {
     ..addFont(Future.value(ByteData.sublistView(latin)));
   await latinLoader.load();
   final bytes = File(
-    '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf',
+    'assets/fonts/NotoSansSC-Regular.ttf',
   ).readAsBytesSync();
   final loader = FontLoader('Zh')
     ..addFont(Future.value(ByteData.sublistView(bytes)));
