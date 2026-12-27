@@ -1219,6 +1219,12 @@ const docCategories = [
   '费用票据',
   '其他',
 ];
+
+/// 拍报告时不再单列「出院小结」。旧记录仍保留该分类，编辑时可以看见。
+List<String> docCategoryChoices([String current = '']) => [
+  for (final c in docCategories)
+    if (c != '出院小结' || current == '出院小结') c,
+];
 const labCategories = ['血常规', '肝肾功能', '血糖血脂', '甲状腺功能', '肿瘤标志物', '尿常规', '大便常规'];
 
 const firstReportSecondLine = '我帮你认出来、整理好';

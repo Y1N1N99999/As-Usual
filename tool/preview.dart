@@ -155,10 +155,18 @@ class PreviewStore extends RecordStore {
     String kind,
     List<Json> data, {
     String? memberId,
+    List<String>? ids,
   }) async {
     records = [
       ...records,
-      for (final d in data) Record(const Uuid().v4(), kind, d, 1, selfId),
+      for (var i = 0; i < data.length; i++)
+        Record(
+          ids != null && i < ids.length ? ids[i] : const Uuid().v4(),
+          kind,
+          data[i],
+          1,
+          selfId,
+        ),
     ];
     notifyListeners();
   }

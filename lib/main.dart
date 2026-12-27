@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'docs.dart';
+import 'domain.dart';
 import 'local_audio.dart';
 import 'package:flutter/cupertino.dart'
     show CupertinoThemeData, CupertinoTextThemeData;
@@ -43,11 +44,26 @@ class SecureSession extends LocalStorage {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(
-    FutureBuilder<String?>(
-      future: _initialize(),
+  runApp(const StartupApp());
+}
+
+class StartupApp extends StatefulWidget {
+  const StartupApp({super.key});
+  @override
+  State<StartupApp> createState() => _StartupAppState();
+}
+
+class _StartupAppState extends State<StartupApp> {
+  late Future<String?> _boot = _initialize();
+
+  void _retry() => setState(() => _boot = _initialize());
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<String?>(
+      future: _boot,
       builder: (c, s) {
-        if (s.connectionState != ConnectionState.done)
+        if (s.connectionState != ConnectionState.done) {
           return const Directionality(
             textDirection: TextDirection.ltr,
             child: ColoredBox(
@@ -66,10 +82,38 @@ Future<void> main() async {
               ),
             ),
           );
-        return App(problem: s.hasError ? '初始化失败，请重新打开如常' : s.data);
+        }
+        if (s.hasError) {
+          return MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: appTheme(),
+            home: Scaffold(
+              body: SafeArea(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          '初始化失败，请重试',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 16, height: 1.6, color: ink),
+                        ),
+                        const SizedBox(height: 16),
+                        FilledButton(onPressed: _retry, child: const Text('重试')),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+        return App(problem: s.data);
       },
-    ),
-  );
+    );
+  }
 }
 
 Future<String?> _initialize() async {
@@ -816,6 +860,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   String? lockedEventId;
   String? noticeError;
   int? _reminderFingerprint;
+  String? _reminderDay;
+  String _todayDate = newDay();
 
   Future<void> _openFromNotification(String payload) async {
     if (!mounted) return;
@@ -864,15 +910,18 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() {});
     if (store.loading || store.error != null || store.isPreview) return;
-    final fingerprint = Object.hashAllUnordered(
-      store.remindersForThisPhone.map((r) => Object.hash(r.id, r.revision)),
+    final today = newDay();
+    final fingerprint = Object.hash(
+      today,
+      Object.hashAllUnordered(
+        store.remindersForThisPhone.map((r) => Object.hash(r.id, r.revision)),
+      ),
     );
-    if (fingerprint == _reminderFingerprint) return;
-    _reminderFingerprint = fingerprint;
-    unawaited(reschedule());
+    if (fingerprint == _reminderFingerprint && today == _reminderDay) return;
+    unawaited(reschedule(fingerprint: fingerprint, day: today));
   }
 
-  Future<void> reschedule() async {
+  Future<void> reschedule({int? fingerprint, String? day}) async {
     if (syncing) {
       again = true;
       return;
@@ -883,7 +932,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         again = false;
         await notifications.sync(store.remindersForThisPhone);
       } while (again && mounted);
+      if (fingerprint != null) {
+        _reminderFingerprint = fingerprint;
+        _reminderDay = day;
+      }
     } catch (_) {
+      // Keep the previous fingerprint unset so the next change or resume retries.
+      _reminderFingerprint = null;
+      _reminderDay = null;
     } finally {
       syncing = false;
     }
@@ -953,7 +1009,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       context,
       SheetFrame(
         title: '添加',
-        children: addChoices(context, store, memberId: memberId),
+        children: addChoices(
+          context,
+          store,
+          memberId: memberId,
+          date: tab == 0 ? _todayDate : null,
+        ),
       ),
     );
   }
@@ -977,6 +1038,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           headingKey: _todayHeading,
           lockedEventId: lockedEventId,
           noticeError: noticeError,
+          onDateChanged: (value) => _todayDate = value,
         ),
         1 => DocsTab(key: ValueKey(store.current.id), store: store),
         _ => VisitTab(
@@ -1063,6 +1125,7 @@ List<Widget> addChoices(
   BuildContext context,
   RecordStore store, {
   String? memberId,
+  String? date,
 }) {
   return [
     BigChoice(
@@ -1071,7 +1134,11 @@ List<Widget> addChoices(
       subtitle: '就诊、检查、治疗、用药或其他',
       onTap: () {
         Navigator.pop(context);
-        openPlanEditor(context, store);
+        openPlanEditor(
+          context,
+          store,
+          preset: date == null ? null : {'date': date},
+        );
       },
     ),
     BigChoice(

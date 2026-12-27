@@ -20,11 +20,13 @@ class TodayTab extends StatefulWidget {
     this.headingKey,
     this.lockedEventId,
     this.noticeError,
+    this.onDateChanged,
   });
   final RecordStore store;
   final Future<void> Function() onReschedule;
   final Key? headingKey;
   final String? lockedEventId, noticeError;
+  final ValueChanged<String>? onDateChanged;
   @override
   State<TodayTab> createState() => _TodayTabState();
 }
@@ -50,10 +52,13 @@ class _TodayTabState extends State<TodayTab> {
     picked = id == null
         ? null
         : DateTime.tryParse('${widget.store.byId(id)?.data["date"]}');
+    widget.onDateChanged?.call(day(picked ?? DateTime.now()));
   }
 
-  void _select(DateTime date) =>
-      setState(() => picked = day(date) == newDay() ? null : dateOnly(date));
+  void _select(DateTime date) {
+    setState(() => picked = day(date) == newDay() ? null : dateOnly(date));
+    widget.onDateChanged?.call(day(date));
+  }
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
@@ -202,14 +207,16 @@ class _TodayTabState extends State<TodayTab> {
               child: Stack(
                 alignment: Alignment.centerLeft,
                 children: [
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Image.asset(
-                      'assets/paper/landscape.png',
-                      width: 205,
-                      excludeFromSemantics: true,
+                  if (MediaQuery.sizeOf(context).width >= 360 &&
+                      MediaQuery.textScalerOf(context).scale(1) <= 1.25)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Image.asset(
+                        'assets/paper/landscape.png',
+                        width: 205,
+                        excludeFromSemantics: true,
+                      ),
                     ),
-                  ),
                   const Align(
                     alignment: Alignment(-1, -.38),
                     child: Text(

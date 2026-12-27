@@ -23,7 +23,7 @@ const v6Sans = 'Noto Sans SC';
 double v6Side(double width) {
   if (width <= 345) return 12;
   if (width <= 371) return 16;
-  return 25;
+  return 26;
 }
 
 /// 状态栏由系统占位。这里是状态栏下面到「如常」的留白，避免标题和安印顶格。

@@ -6,6 +6,7 @@ import 'package:as_usual/main.dart' show appTheme;
 import 'package:as_usual/store.dart';
 import 'package:as_usual/ui_common.dart';
 import 'package:as_usual/compare.dart';
+import 'package:as_usual/compare_cards.dart';
 import 'package:as_usual/visit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -150,12 +151,56 @@ void main() {
     expect(s.of('reminder'), hasLength(2));
     expect(calls, 1);
   });
+  test('repeated schedule retry reuses stable ids after a lost response', () async {
+    final ids = [
+      '11111111-1111-4111-8111-111111111111',
+      '22222222-2222-4222-8222-222222222222',
+    ];
+    final stored = <String, Json>{};
+    var posts = 0;
+    final s = setup((req) async {
+      if (req.method == 'POST') {
+        posts++;
+        final rows = jsonDecode(req.body) as List;
+        for (final raw in rows) {
+          final row = Map<String, dynamic>.from(raw as Map);
+          stored['${row['id']}'] = {...row, 'revision': 1};
+        }
+        throw http.ClientException('response lost');
+      }
+      final id = req.url.queryParameters['id']?.replaceFirst('eq.', '');
+      final row = stored[id];
+      return reply(row == null ? [] : [row]);
+    });
+    await s.insertMany(
+      'reminder',
+      [
+        {'date': '2026-12-26'},
+        {'date': '2026-12-27'},
+      ],
+      ids: ids,
+    );
+    expect(posts, 1);
+    expect(s.of('reminder').map((r) => r.id).toSet(), ids.toSet());
+    await s.insertMany(
+      'reminder',
+      [
+        {'date': '2026-12-26'},
+        {'date': '2026-12-27'},
+      ],
+      ids: ids,
+    );
+    expect(s.of('reminder'), hasLength(2));
+  });
   test('month-end, group and next visit boundaries', () {
     expect(day(recentRange(DateTime(2024, 3, 31), 1).start), '2024-02-29');
     expect(day(recentRange(DateTime(2024, 2, 29), 12).start), '2023-02-28');
     expect(reportGroup({'category': '影像'}), '放射检查');
     expect(reportGroup({'category': '甲状腺功能'}), '检验');
     expect(reportGroup({'category': '病理'}), '其他检查');
+    expect(reportGroup({'category': '出院小结'}), '其他检查');
+    expect(docCategoryChoices(), isNot(contains('出院小结')));
+    expect(docCategoryChoices('出院小结'), contains('出院小结'));
     final r = Record(
       'v',
       'reminder',
@@ -202,6 +247,83 @@ void main() {
     }, onlyAbnormal: true);
     expect(cards.single.name, contains('白细胞'));
     expect(cards.single.points, hasLength(2));
+  });
+  test('earlier source flag stays traceable when recent columns are unmarked', () {
+    final labs = [
+      for (final entry in [
+        ('d1', '2026-09-01', '↓'),
+        ('d2', '2026-10-01', ''),
+        ('d3', '2026-11-01', ''),
+        ('d4', '2026-12-01', ''),
+      ])
+        Record(
+          entry.$1,
+          'doc',
+          {
+            'date': entry.$2,
+            'category': '血常规',
+            'items': [
+              {
+                'name': '白细胞',
+                'value': '6.1',
+                'unit': 'G/L',
+                if (entry.$3.isNotEmpty) 'flag': entry.$3,
+              },
+            ],
+          },
+          1,
+          member,
+        ),
+    ];
+    final cards = labCompareCards(labs, {
+      '2026-09-01',
+      '2026-10-01',
+      '2026-11-01',
+      '2026-12-01',
+    }, onlyAbnormal: true);
+    expect(cards, hasLength(1));
+    expect(cards.single.points.first.printedFlag, '↓');
+    expect(cards.single.points.first.date, '2026-09-01');
+    expect(labCompareNeedsVertical(cards, 402), isTrue);
+  });
+  test('visit archive keeps unanswered questions and today appointment only', () {
+    final s = setup((_) async => reply([]));
+    s.records = [
+      Record('q1', 'question', {'text': '还没问', 'done': false}, 1, member),
+      Record('q2', 'question', {'text': '已经问过', 'done': true}, 1, member),
+      Record('r1', 'doc', {'title': '血常规', 'in_pack': true, 'date': '2026-12-01'}, 1, member),
+      Record(
+        'a1',
+        'reminder',
+        {'type': '就诊', 'title': '复诊', 'date': newDay(), 'time': '10:30'},
+        1,
+        member,
+      ),
+      Record(
+        'a2',
+        'reminder',
+        {
+          'type': '就诊',
+          'title': '明天复查',
+          'date': day(DateTime.now().add(const Duration(days: 1))),
+          'time': '09:00',
+        },
+        1,
+        member,
+      ),
+    ];
+    final links = visitArchiveLinks(s, member);
+    expect(links['question_ids'], ['q1']);
+    expect(links['doc_ids'], ['r1']);
+    expect(todayAppointmentId(s, member, newDay()), 'a1');
+    expect(
+      todayAppointmentId(
+        s,
+        member,
+        day(DateTime.now().add(const Duration(days: 1))),
+      ),
+      isNull,
+    );
   });
   testWidgets(
     'named manual visit survives returning to history and can be cancelled',

@@ -514,14 +514,61 @@ class RecordStore extends ChangeNotifier {
     String kind,
     List<Json> data, {
     String? memberId,
+    List<String>? ids,
   }) async {
     final m = memberId ?? current.id;
     if (data.isEmpty) return;
-    final rows = await client.from('records').insert([
-      for (final d in data)
-        {'id': const Uuid().v4(), 'member_id': m, 'kind': kind, 'data': d},
-    ]).select();
-    _accept(rows.map(Record.fromJson).toList());
+    final recordIds = [
+      for (var i = 0; i < data.length; i++)
+        if (ids != null && i < ids.length && ids[i].trim().isNotEmpty)
+          ids[i]
+        else
+          const Uuid().v4(),
+    ];
+    List<Map<String, dynamic>> confirmed;
+    try {
+      final rows = await client.from('records').insert([
+        for (var i = 0; i < data.length; i++)
+          {
+            'id': recordIds[i],
+            'member_id': m,
+            'kind': kind,
+            'data': data[i],
+          },
+      ]).select();
+      confirmed = [
+        for (final row in rows) Map<String, dynamic>.from(row as Map),
+      ];
+    } catch (error, stack) {
+      // A lost response after commit must reuse the same IDs on retry.
+      try {
+        confirmed = [];
+        for (final id in recordIds) {
+          final row = await client
+              .from('records')
+              .select()
+              .eq('id', id)
+              .maybeSingle();
+          if (row == null) {
+            confirmed = [];
+            break;
+          }
+          confirmed.add(Map<String, dynamic>.from(row));
+        }
+      } catch (_) {
+        throw RecordSaveOutcomeUnknown(recordIds.first);
+      }
+      final matched =
+          confirmed.length == recordIds.length &&
+          confirmed.every(
+            (row) =>
+                row['kind'] == kind &&
+                '${row['member_id']}' == m &&
+                recordIds.contains('${row['id']}'),
+          );
+      if (!matched) Error.throwWithStackTrace(error, stack);
+    }
+    _accept(confirmed.map(Record.fromJson).toList());
   }
 
   String get _pendingUploadCleanupKey => 'pending_upload_cleanup_$uid';

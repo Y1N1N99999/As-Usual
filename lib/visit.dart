@@ -517,6 +517,50 @@ class _EntryState extends State<_Entry> {
   );
 }
 
+String? todayAppointmentId(RecordStore store, String member, String visitDate) {
+  if (visitDate != newDay()) return null;
+  final completed = store
+      .of('visit', member: member)
+      .map((v) => v.data['appointment_id'])
+      .whereType<String>()
+      .toSet();
+  final next = nextVisit(
+    store
+        .of('reminder', member: member)
+        .where((e) => !completed.contains(e.id))
+        .toList(),
+  );
+  if (next == null || '${next.data['date']}' != visitDate) return null;
+  return next.id;
+}
+
+Map<String, dynamic> visitArchiveLinks(RecordStore store, String member) {
+  final docs = [
+    for (final d in store.of('doc', member: member))
+      if (d.data['in_pack'] == true) d,
+  ];
+  final questions = [
+    for (final q in store.of('question', member: member))
+      if (q.data['done'] != true) q,
+  ];
+  return {
+    'doc_ids': [for (final d in docs) d.id],
+    'question_ids': [for (final q in questions) q.id],
+    'doc_snapshots': [
+      for (final d in docs)
+        {
+          'id': d.id,
+          'title': reportTitle(d.data),
+          'date': '${d.data['date'] ?? ''}',
+        },
+    ],
+    'question_snapshots': [
+      for (final q in questions)
+        {'id': q.id, 'text': '${q.data['text'] ?? ''}'},
+    ],
+  };
+}
+
 Future<String?> _nameVisit(
   BuildContext context,
   RecordStore store,
@@ -581,17 +625,7 @@ Future<String?> _nameVisit(
                               'manual': true,
                               if (appointment != null)
                                 'appointment_id': appointment,
-                              'doc_ids': [
-                                for (final d in store.of('doc', member: member))
-                                  if (d.data['in_pack'] == true) d.id,
-                              ],
-                              'question_ids': [
-                                for (final q in store.of(
-                                  'question',
-                                  member: member,
-                                ))
-                                  q.id,
-                              ],
+                              ...visitArchiveLinks(store, member),
                             },
                             id: id,
                             memberId: member,
@@ -824,6 +858,9 @@ class _RecordingPageState extends State<RecordingPage> {
     'audio_deleted': false,
     'processing': processing,
     'task_id': taskId,
+    ...visitArchiveLinks(widget.store, memberId),
+    if (todayAppointmentId(widget.store, memberId, visitDate) != null)
+      'appointment_id': todayAppointmentId(widget.store, memberId, visitDate),
   };
 
   Future<void> _saveVisit(Map<String, dynamic> data) async {
@@ -1219,6 +1256,15 @@ class NotePage extends StatelessWidget {
           if (v.memberId != store.current.id)
             return const Center(child: Text('档案已切换，请返回'));
           if (v.data['manual'] == true) {
+            final docSnaps = [
+              for (final row in (v.data['doc_snapshots'] as List? ?? const []))
+                if (row is Map) Map<String, dynamic>.from(row),
+            ];
+            final questionSnaps = [
+              for (final row
+                  in (v.data['question_snapshots'] as List? ?? const []))
+                if (row is Map) Map<String, dynamic>.from(row),
+            ];
             final ids = <String>{
               for (final k in ['doc_ids', 'question_ids'])
                 ...((v.data[k] as List?) ?? []).whereType<String>(),
@@ -1232,17 +1278,47 @@ class NotePage extends StatelessWidget {
                 ),
                 Text('${v.data['date']}', style: const TextStyle(color: muted)),
                 const SizedBox(height: 20),
-                if (ids.isNotEmpty) const Text('关联资料（显示当前内容）'),
-                for (final item in store.records.where(
-                  (r) => ids.contains(r.id) && r.memberId == v.memberId,
-                ))
-                  if (item.kind == 'doc')
+                if (docSnaps.isNotEmpty ||
+                    questionSnaps.isNotEmpty ||
+                    ids.isNotEmpty)
+                  const Text('关联资料（保存当时的内容）'),
+                if (docSnaps.isNotEmpty)
+                  for (final snap in docSnaps)
+                    ListTile(
+                      title: Text('${snap['title'] ?? '报告'}'),
+                      subtitle: Text('${snap['date'] ?? ''}'),
+                      trailing: const V6Chevron(),
+                      onTap: () {
+                        final item = store.byId('${snap['id']}');
+                        if (item == null || item.memberId != v.memberId) {
+                          message(context, '这份原件已删除或无法查看');
+                          return;
+                        }
+                        openReportOriginal(context, store, item);
+                      },
+                    )
+                else
+                  for (final item in store.records.where(
+                    (r) =>
+                        ids.contains(r.id) &&
+                        r.memberId == v.memberId &&
+                        r.kind == 'doc',
+                  ))
                     ListTile(
                       title: Text(reportTitle(item.data)),
                       trailing: const V6Chevron(),
                       onTap: () => openReportOriginal(context, store, item),
-                    )
-                  else if (item.kind == 'question')
+                    ),
+                if (questionSnaps.isNotEmpty)
+                  for (final snap in questionSnaps)
+                    ListTile(title: Text('${snap['text'] ?? ''}'))
+                else
+                  for (final item in store.records.where(
+                    (r) =>
+                        ids.contains(r.id) &&
+                        r.memberId == v.memberId &&
+                        r.kind == 'question',
+                  ))
                     ListTile(title: Text('${item.data['text']}')),
               ],
             );

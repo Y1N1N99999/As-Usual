@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 
 import 'domain.dart';
 import 'notifications.dart';
@@ -365,6 +366,7 @@ class _PlanEditorState extends State<PlanEditor> {
   late final String memberId = widget.old?.memberId ?? widget.store.current.id;
   var templates = <ScheduleTemplate>[];
   var templatesDirty = false;
+  List<String>? _repeatIds;
 
   @override
   void initState() {
@@ -383,7 +385,16 @@ class _PlanEditorState extends State<PlanEditor> {
     final rows = scheduleCopies(input, previous);
     String? id;
     if (widget.old == null && input.repeat) {
-      await widget.store.insertMany('reminder', rows, memberId: memberId);
+      _repeatIds ??= [for (final _ in rows) const Uuid().v4()];
+      if (_repeatIds!.length != rows.length) {
+        _repeatIds = [for (final _ in rows) const Uuid().v4()];
+      }
+      await widget.store.insertMany(
+        'reminder',
+        rows,
+        memberId: memberId,
+        ids: _repeatIds,
+      );
     } else {
       id = await widget.store.save(
         'reminder',

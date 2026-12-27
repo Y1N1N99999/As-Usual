@@ -47,6 +47,17 @@ class DocsTab extends StatefulWidget {
   State<DocsTab> createState() => _DocsTabState();
 }
 
+class _ReportBrowseMemory {
+  String query = '';
+  String category = '检验';
+  int period = 1;
+  bool undated = false;
+  DateTimeRange? custom;
+  double scroll = 0;
+}
+
+final _pickingMemory = <String, _ReportBrowseMemory>{};
+
 class _DocsTabState extends State<DocsTab> {
   String query = '', category = '检验';
   Timer? _searchTimer;
@@ -54,10 +65,47 @@ class _DocsTabState extends State<DocsTab> {
   List<String> _aliases = const [];
   List<String> _related = const [];
   final _searchCache = <String, ReportSearchExpansion>{};
+  final _scroll = ScrollController();
+  late final TextEditingController _search;
+
+  String get _memoryKey =>
+      '${widget.memberId ?? widget.store.current.id}|${widget.picking}';
+
+  @override
+  void initState() {
+    super.initState();
+    _search = TextEditingController();
+    if (!widget.picking) return;
+    final saved = _pickingMemory[_memoryKey];
+    if (saved == null) return;
+    query = saved.query;
+    _search.text = saved.query;
+    category = saved.category;
+    period = saved.period;
+    undated = saved.undated;
+    custom = saved.custom;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) _scroll.jumpTo(saved.scroll);
+    });
+  }
+
+  void _rememberBrowse() {
+    if (!widget.picking) return;
+    _pickingMemory[_memoryKey] = _ReportBrowseMemory()
+      ..query = query
+      ..category = category
+      ..period = period
+      ..undated = undated
+      ..custom = custom
+      ..scroll = _scroll.hasClients ? _scroll.offset : 0;
+  }
 
   @override
   void dispose() {
+    _rememberBrowse();
     _searchTimer?.cancel();
+    _scroll.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -170,6 +218,7 @@ class _DocsTabState extends State<DocsTab> {
               Expanded(
                 child: TextField(
                   key: const Key('reportSearch'),
+                  controller: _search,
                   onChanged: _setQuery,
                   decoration: const InputDecoration(
                     prefixIcon: Icon(Icons.search),
@@ -304,6 +353,7 @@ class _DocsTabState extends State<DocsTab> {
     return RefreshIndicator(
       onRefresh: store.refresh,
       child: ListView.builder(
+        controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(side, 16, side, 32),
         itemCount: list.length + 1,
@@ -331,14 +381,7 @@ class _DocsTabState extends State<DocsTab> {
                     ? openReportOriginal(context, store, d)
                     : openDoc(context, store, d.id),
                 trailing: widget.picking && store.canEdit(d.memberId)
-                    ? IconButton(
-                        tooltip: packed ? '从就诊移出' : '选入就诊',
-                        icon: Icon(
-                          packed
-                              ? Icons.check_circle
-                              : Icons.add_circle_outline,
-                          color: teal,
-                        ),
+                    ? TextButton(
                         onPressed: () async {
                           try {
                             await store.save('doc', {
@@ -350,6 +393,7 @@ class _DocsTabState extends State<DocsTab> {
                               message(context, '未能更新，请刷新后再试');
                           }
                         },
+                        child: Text(packed ? '移出本次就诊' : '添加到本次就诊'),
                       )
                     : const V6Chevron(),
               ),
@@ -1534,7 +1578,7 @@ class _DocEditorState extends State<DocEditor> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final c in docCategories)
+            for (final c in docCategoryChoices(category))
               ChoiceChip(
                 label: Text(c, style: const TextStyle(fontSize: 16)),
                 selected: category == c,
@@ -3319,26 +3363,35 @@ class _ComparePageState extends State<ComparePage> {
                 const SizedBox(height: 16),
                 if (labs.length >= 2 || imagingDocs.isNotEmpty)
                   _Segments(
-                    labels: [labs.length < 2 ? '检验' : '异常项', '影像'],
+                    labels: [labs.length < 2 ? '检验' : '原单标记', '影像'],
                     index: segment == 2 ? 1 : 0,
                     onChanged: (i) => setState(() => segment = i == 1 ? 2 : 0),
                   ),
                 const SizedBox(height: 14),
                 if (segment != 2 && shown.isNotEmpty)
-                  LabCompareTable(
-                    cards: shown,
-                    onOpenDoc: (id) {
-                      final doc = widget.store.byId(id);
-                      if (doc == null) {
-                        message(context, '这份原件已删除或无法查看');
-                        return;
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      void open(String id) {
+                        final doc = widget.store.byId(id);
+                        if (doc == null) {
+                          message(context, '这份原件已删除或无法查看');
+                          return;
+                        }
+                        final files = filesOf(doc);
+                        if (files.isEmpty) {
+                          message(context, '这份报告没有原件');
+                          return;
+                        }
+                        _showOriginal(context, widget.store, files);
                       }
-                      final files = filesOf(doc);
-                      if (files.isEmpty) {
-                        message(context, '这份报告没有原件');
-                        return;
+
+                      if (labCompareNeedsVertical(
+                        shown,
+                        constraints.maxWidth,
+                      )) {
+                        return LabCompareView(cards: shown, onOpenDoc: open);
                       }
-                      _showOriginal(context, widget.store, files);
+                      return LabCompareTable(cards: shown, onOpenDoc: open);
                     },
                   ),
                 if (segment == 2)
@@ -3360,7 +3413,7 @@ class _ComparePageState extends State<ComparePage> {
                           ? '还没有化验报告'
                           : labs.length == 1
                           ? '仅有一份报告，无法对比'
-                          : '没有可对比的异常项',
+                          : '没有原单标记且可比的项目',
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: paperMuted, height: 1.5),
                     ),

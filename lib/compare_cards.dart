@@ -40,6 +40,22 @@ List<_LabColumn> _recentColumns(List<LabCard> cards) {
   return cols.length > 3 ? cols.sublist(cols.length - 3) : cols;
 }
 
+bool labCompareNeedsVertical(List<LabCard> cards, double width) {
+  if (width < 360) return true;
+  for (final group in groupLabCards(cards)) {
+    final recent = {
+      for (final col in _recentColumns(group.value)) '${col.date}|${col.docId}',
+    };
+    for (final card in group.value) {
+      for (final point in card.points) {
+        if (point.printedFlag.isEmpty) continue;
+        if (!recent.contains('${point.date}|${point.docId}')) return true;
+      }
+    }
+  }
+  return false;
+}
+
 String _columnLabel(_LabColumn col, List<_LabColumn> columns) {
   final sameDay = columns.where((c) => c.date == col.date).toList();
   final d = DateTime.tryParse(col.date);
@@ -99,7 +115,7 @@ class LabCompareTable extends StatelessWidget {
         ],
         const SizedBox(height: 10),
         const Text(
-          '每组列出最近三份，箭头沿用原报告标记。点日期查看原件。',
+          '每组列出最近三份。更早的原单标记写在对应项目下方，点日期查看原件。',
           style: TextStyle(fontSize: 13, color: paperMuted),
         ),
       ],
