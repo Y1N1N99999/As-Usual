@@ -52,7 +52,7 @@ class _TodayTabState extends State<TodayTab> {
     picked = id == null
         ? null
         : DateTime.tryParse('${widget.store.byId(id)?.data["date"]}');
-    widget.onDateChanged?.call(day(picked ?? DateTime.now()));
+    widget.onDateChanged?.call(day(picked ?? appNow()));
   }
 
   void _select(DateTime date) {
@@ -62,12 +62,13 @@ class _TodayTabState extends State<TodayTab> {
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
-    final selected = picked ?? dateOnly(DateTime.now());
+    final now = appNow();
+    final selected = picked ?? dateOnly(now);
     final key = day(selected);
     final family = all && store.isFamily;
     final rows = (family ? store.ofVisible('reminder') : store.of('reminder'))
       ..sort(byDateTime);
-    final today = newDay();
+    final today = day(now);
     final current = <Record>[],
         soon = <Record>[],
         later = <Record>[],
@@ -80,7 +81,7 @@ class _TodayTabState extends State<TodayTab> {
         current.add(r);
       } else if (days == null) {
         missing.add(r);
-      } else if (days < 0 || isDone(r)) {
+      } else if (reminderIsPastDay(r, now)) {
         past.add(r);
       } else if (days <= 7) {
         soon.add(r);
@@ -162,7 +163,7 @@ class _TodayTabState extends State<TodayTab> {
               ),
               if (picked != null)
                 TextButton(
-                  onPressed: () => _select(DateTime.now()),
+                  onPressed: () => _select(appNow()),
                   child: const Text('回到今天'),
                 ),
               if (store.isFamily)
@@ -290,7 +291,7 @@ class _FullYearState extends State<_FullYear> {
         title: const Text('全年日历'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, DateTime.now()),
+            onPressed: () => Navigator.pop(context, appNow()),
             child: const Text('今天'),
           ),
         ],
