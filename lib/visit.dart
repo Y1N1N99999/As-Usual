@@ -6,7 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException;
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show FunctionException, StorageException;
 import 'package:uuid/uuid.dart';
 import 'docs.dart';
 import 'local_audio.dart';
@@ -1709,9 +1710,23 @@ String _visitError(Object e) {
     if (code == 'empty') return '没有听清录音里的说话内容。录音已经留下，可以再试一次。';
   }
   if (e is StateError) return e.message;
+  if (_visitUploadTooLarge(e)) {
+    return '整理没完成，因数据库超限，但录音还在您的手机上';
+  }
   final text = humanError(e);
   if (text.contains('网络') || text.contains('中断')) return '网络中断了。录音还在，连上后可以再整理。';
   return '整理没完成。录音还在，可以再试一次。';
+}
+
+bool _visitUploadTooLarge(Object e) {
+  if (e is! StorageException) return false;
+  if ('${e.statusCode}' == '413') return true;
+  final detail = '${e.message} ${e.error ?? ''} $e'.toLowerCase();
+  return detail.contains('payload too large') ||
+      detail.contains('file size limit') ||
+      detail.contains('entity too large') ||
+      detail.contains('entitytoolarge') ||
+      detail.contains('exceeded the maximum allowed size');
 }
 
 class _VisitPlayer extends StatefulWidget {
