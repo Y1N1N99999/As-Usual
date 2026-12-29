@@ -7,7 +7,11 @@ import 'lab_judge.dart';
 typedef Json = Map<String, dynamic>;
 
 String day(DateTime d) => DateFormat('yyyy-MM-dd').format(d);
-String newDay() => day(DateTime.now());
+
+/// 测试可替换当前时间。今天页和日程分组走 [appNow]。
+DateTime Function() appNow = DateTime.now;
+
+String newDay() => day(appNow());
 DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
 /// b 减 a 相差的天数（yyyy-MM-dd），按 UTC 计算避免夏令时误差。
@@ -603,6 +607,23 @@ bool isDone(Record r) {
     return slots.every((slot) => slotDone(r, slotIdOf(r, slot)));
   }
   return r.data['done'] == true;
+}
+
+/// 日程约定时刻是否已经到了。没有日期时不算已过。
+bool reminderTimePassed(Record r, [DateTime? now]) {
+  final at = reminderDate(r);
+  if (at == null) {
+    final days = dayDiff(day(now ?? appNow()), '${r.data['date']}');
+    return days != null && days < 0;
+  }
+  return !at.isAfter(now ?? appNow());
+}
+
+/// 今天页分组：只有日期已经早于今天，才进入「过往和已完成」。
+/// 还没到的日子即使已经勾选，也仍留在今天或近期，勾选状态保持不变。
+bool reminderIsPastDay(Record r, [DateTime? now]) {
+  final days = dayDiff(day(now ?? appNow()), '${r.data['date']}');
+  return days != null && days < 0;
 }
 
 String slotIdOf(Record r, MedSlot slot) {

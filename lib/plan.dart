@@ -164,9 +164,10 @@ class ReminderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final date = DateTime.tryParse('${r.data['date']}') ?? DateTime.now();
+    final date = DateTime.tryParse('${r.data['date']}') ?? appNow();
     final n = daysFromToday(r.data['date']) ?? 0;
-    final isLate = !courseDone(r) && !courseMissed(r) && n < 0;
+    final isLate =
+        !courseDone(r) && !courseMissed(r) && reminderIsPastDay(r);
     final note = '${r.data['note'] ?? ''}'.trim();
     final place = '${r.data['place'] ?? ''}'.trim();
     final minutes = r.data['minutes'] is num
