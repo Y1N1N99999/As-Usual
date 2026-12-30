@@ -346,6 +346,7 @@ void main() {
         ),
       );
       await tester.ensureVisible(find.text('已就诊'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('已就诊'));
       await tester.pumpAndSettle();
       expect(find.text('命名此次就诊'), findsOneWidget);

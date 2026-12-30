@@ -145,7 +145,7 @@ class _VisitTabState extends State<VisitTab> {
       onRefresh: store.refresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(side, 16, side, 40),
+        padding: EdgeInsets.fromLTRB(side, 0, side, 40),
         children: [
           V6Mast(
             title: '就诊',

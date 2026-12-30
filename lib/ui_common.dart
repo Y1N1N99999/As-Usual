@@ -2,35 +2,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'domain.dart';
+import 'rc_theme.dart';
 import 'v6.dart';
 
-const teal = Color(0xff225E52);
-const tealSoft = Color(0xffE9EEE6);
-const rose = Color(0xff944625);
+const teal = Color(0xff244B44);
+const tealSoft = Color(0xffE7EFEA);
+const rose = Color(0xffA63A33);
 const roseSoft = Color(0xfff3e4d8);
 const blue = Color(0xff385D70);
 const amber = Color(0xff8a5a0b);
 const amberSoft = Color(0xfff6e6c8);
-const ink = Color(0xff232B28);
-const muted = Color(0xff61675E);
-const line = Color(0xFFDCDED3);
-const pageBg = Color(0xffFAF8F2);
-const ivory = Color(0xffFAF8F2);
-const sand = Color(0xffEEEDE4);
+const ink = Color(0xff223B33);
+const muted = Color(0xff52645A);
+const line = Color(0xFFDFD8C8);
+const pageBg = Color(0xffF6F2E9);
+const ivory = Color(0xffF6F2E9);
+const sand = Color(0xffEFE8DA);
 const blush = Color(0xfff3e6d8);
 
-/// 手机上铺满，平板上收成一栏手账，不把稀疏的内容拉满。
-const contentMaxWidth = 640.0;
-const formMaxWidth = 460.0;
-const cardRadius = 14.0;
-const controlRadius = 12.0;
+/// 手机上铺满，宽屏收成单栏。
+const contentMaxWidth = 430.0;
+const formMaxWidth = 430.0;
+const cardRadius = 3.0;
+const controlRadius = 3.0;
 
-const pageTitleStyle = TextStyle(
-  fontSize: 34,
-  fontWeight: FontWeight.w600,
-  height: 1.15,
-  color: ink,
-);
+final pageTitleStyle = rcPageTitleStyle();
 
 const cardShadows = <BoxShadow>[];
 
@@ -101,10 +97,11 @@ class EmptyMark extends StatelessWidget {
       child: Text(
         text,
         textAlign: TextAlign.left,
-        style: const TextStyle(
-          color: muted,
-          fontSize: 15,
-          height: 1.5,
+        style: rcSongStyle(
+          size: 15,
+          height: 1.8,
+          trackingEm: 0.05,
+          color: rcMuted,
         ),
       ),
     );
@@ -206,13 +203,23 @@ class AmbientWashPainter extends CustomPainter {
 
 /// 主页面的底：宣纸纹理。
 class JournalScaffold extends StatelessWidget {
-  const JournalScaffold({super.key, required this.child, this.flower = false});
+  const JournalScaffold({
+    super.key,
+    required this.child,
+    this.flower = false,
+    this.surface = RcSurface.inner,
+  });
   final Widget child;
   final bool flower;
+  final RcSurface surface;
 
   @override
   Widget build(BuildContext context) {
-    return PaperBackdrop(flower: flower, child: child);
+    return PaperBackdrop(
+      flower: flower,
+      surface: surface,
+      child: child,
+    );
   }
 }
 
@@ -229,7 +236,7 @@ class _SoftArriveState extends State<SoftArrive>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 120),
+    duration: const Duration(milliseconds: 380),
   )..forward();
 
   @override
@@ -240,15 +247,16 @@ class _SoftArriveState extends State<SoftArrive>
 
   @override
   Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return widget.child;
     final curved = CurvedAnimation(
       parent: _controller,
-      curve: Curves.easeOutCubic,
+      curve: Curves.easeOut,
     );
     return FadeTransition(
-      opacity: curved,
+      opacity: Tween<double>(begin: 0.4, end: 1).animate(curved),
       child: SlideTransition(
         position: Tween<Offset>(
-          begin: const Offset(0, 0.018),
+          begin: const Offset(0, 0.012),
           end: Offset.zero,
         ).animate(curved),
         child: widget.child,
@@ -369,11 +377,18 @@ class Tag extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
     decoration: BoxDecoration(
       color: background,
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: BorderRadius.circular(2),
+      border: Border.all(color: color, width: 1),
     ),
     child: Text(
       text,
-      style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.w700),
+      style: rcSongStyle(
+        size: 12,
+        weight: FontWeight.w700,
+        height: 1.4,
+        trackingEm: 0.02,
+        color: color,
+      ),
     ),
   );
 }
@@ -391,8 +406,9 @@ Future<T?> showSheet<T>(BuildContext context, Widget child) =>
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: pageBg,
+      barrierColor: rcScrim,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(4)),
       ),
       builder: (_) => child,
     );
@@ -408,37 +424,23 @@ class SheetFrame extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+        padding: EdgeInsets.fromLTRB(
+          rcPad(MediaQuery.sizeOf(context).width),
+          28,
+          rcPad(MediaQuery.sizeOf(context).width),
+          13,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: line,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      height: 1.25,
-                      color: ink,
-                    ),
-                  ),
+                  child: Text(title, style: rcPanelTitleStyle()),
                 ),
-                IconButton.filledTonal(
+                IconButton(
                   onPressed: lightPress(() => Navigator.pop(context)),
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(Icons.close, size: 20),
                   tooltip: '关闭',
                 ),
               ],
@@ -489,10 +491,10 @@ class BigButton extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: switch (tone) {
-        BigTone.primary => FilledButton(
+        BigTone.primary => RcPrimaryButton(
+          label: label,
           onPressed: lightPress(onPressed),
-          style: style,
-          child: Text(label),
+          wide: true,
         ),
         BigTone.soft => FilledButton.tonal(
           onPressed: lightPress(onPressed),
@@ -630,21 +632,16 @@ class Tile extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 16,
-                        height: 1.4,
-                      ),
+                      style: rcRowTitleStyle(MediaQuery.sizeOf(context).width),
                     ),
                     if (subtitle != null && subtitle!.isNotEmpty)
                       Padding(
-                        padding: const EdgeInsets.only(top: 2),
+                        padding: const EdgeInsets.only(top: 4),
                         child: Text(
                           subtitle!,
-                          style: TextStyle(
-                            color: subtitleColor ?? muted,
-                            fontSize: 14,
-                          ),
+                          style: rcRowMetaStyle(
+                            MediaQuery.sizeOf(context).width,
+                          ).copyWith(color: subtitleColor),
                         ),
                       ),
                   ],
@@ -661,7 +658,7 @@ class Tile extends StatelessWidget {
 
 /// 日期块宽度跟着系统字号变，两位日期和「周一」才不会挤出格子。
 double dateBlockWidth(TextScaler scaler) {
-  final day = scaler.scale(22) * 1.7;
+  final day = scaler.scale(28) * 1.7;
   final week = scaler.scale(12) * 2.6;
   final width = day > week ? day : week;
   return width < 46 ? 46 : width;
@@ -674,20 +671,20 @@ class DateBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: dateBlockWidth(MediaQuery.textScalerOf(context)),
+    width: dateBlockWidth(MediaQuery.textScalerOf(context)).clamp(47, 66),
     child: Column(
       children: [
-        Text(
-          '${date.day}',
-          style: const TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-            height: 1.1,
-          ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text('${date.day}', style: rcDateMajorStyle()),
         ),
-        Text(
-          '周${'一二三四五六日'[date.weekday - 1]}',
-          style: const TextStyle(color: muted, fontSize: 12),
+        const SizedBox(height: 3),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            '周${'一二三四五六日'[date.weekday - 1]}',
+            style: rcDateMinorStyle(),
+          ),
         ),
       ],
     ),
@@ -711,44 +708,50 @@ class BigChoice extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
     child: Material(
-      color: sand,
-      borderRadius: BorderRadius.circular(22),
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(3),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: lightPress(onTap),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: ivory,
-                  borderRadius: BorderRadius.circular(16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 57),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: Icon(icon, color: teal, size: 20),
                 ),
-                child: Icon(icon, color: teal),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: rcSongStyle(
+                          size: 16,
+                          weight: FontWeight.w600,
+                          height: 1.5,
+                          trackingEm: 0.06,
+                        ),
                       ),
-                    ),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(color: muted, fontSize: 14),
-                    ),
-                  ],
+                      Text(
+                        subtitle,
+                        style: rcSongStyle(
+                          size: 13,
+                          height: 1.6,
+                          trackingEm: 0.02,
+                          color: rcSoft,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -935,9 +938,12 @@ Future<T?> pushPage<T>(
 }) => Navigator.of(context).push<T>(
   MaterialPageRoute(
     fullscreenDialog: fullscreen,
-    builder: (c) => Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: SafeArea(top: false, child: PageColumn(child: body(c))),
+    builder: (c) => PaperBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(title: Text(title)),
+        body: SafeArea(top: false, child: PageColumn(child: body(c))),
+      ),
     ),
   ),
 );

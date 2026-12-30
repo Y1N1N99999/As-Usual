@@ -7,6 +7,7 @@ import 'package:as_usual/main.dart';
 import 'package:as_usual/plan.dart';
 import 'package:as_usual/store.dart';
 import 'package:as_usual/today.dart';
+import 'package:as_usual/rc_theme.dart';
 import 'package:as_usual/v6.dart';
 import 'package:as_usual/visit.dart';
 import 'package:flutter/material.dart';
@@ -37,6 +38,7 @@ Future<void> _fonts() async {
 
   await load(v6Sans, 'assets/fonts/NotoSansSC-Regular.ttf');
   await load(v6Serif, 'assets/fonts/RuchangSerif.otf');
+  await load('MaShanZheng', 'assets/fonts/MaShanZheng.ttf');
   await load(
     'MaterialIcons',
     '${Platform.environment['FLUTTER_ROOT'] ?? '/home/ubuntu/flutter'}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
@@ -63,9 +65,15 @@ Future<void> _shoot(WidgetTester tester, String name) async {
       const AssetImage('assets/paper/landscape.png'),
       context,
     );
+    await precacheImage(const AssetImage('assets/paper/paper.png'), context);
+    await precacheImage(const AssetImage('assets/paper/surface.png'), context);
   });
   await tester.pump();
-  await tester.pump(const Duration(milliseconds: 300));
+  await tester.runAsync(() async {
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+  });
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
   final boundary = tester.renderObject<RenderRepaintBoundary>(
     find.byKey(const Key('shot')),
   );
@@ -101,10 +109,13 @@ Widget _app(
         child: RepaintBoundary(key: const Key('shot'), child: child!),
       );
     },
-    home: Scaffold(
-      backgroundColor: v6Paper,
-      body: SafeArea(bottom: false, child: home),
-      bottomNavigationBar: HomeNavBar(tab: tab, onSelect: (_) {}, onAdd: () {}),
+    home: RcPaper(
+      surface: tab == 0 ? RcSurface.home : RcSurface.inner,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(bottom: false, child: home),
+        bottomNavigationBar: HomeNavBar(tab: tab, onSelect: (_) {}, onAdd: () {}),
+      ),
     ),
   );
 }
@@ -370,8 +381,8 @@ void main() {
       expect(tester.takeException(), isNull);
       final mast = tester.getRect(find.text('如常'));
       expect(mast.top, greaterThanOrEqualTo(safe.top + 10));
-      expect(find.text('安'), findsOneWidget);
-      final seal = tester.getRect(find.text('安'));
+      expect(find.byKey(const Key('seal-an')), findsOneWidget);
+      final seal = tester.getRect(find.byKey(const Key('seal-an')));
       expect(seal.top, greaterThanOrEqualTo(safe.top + 10));
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
