@@ -16,10 +16,10 @@ import 'plan.dart';
 import 'pro.dart';
 import 'statements.dart';
 import 'store.dart';
+import 'rc_theme.dart';
 import 'tab_guide.dart';
 import 'today.dart';
 import 'ui_common.dart';
-import 'v6.dart';
 import 'visit.dart';
 import 'visit_pack.dart';
 
@@ -64,19 +64,15 @@ class _StartupAppState extends State<StartupApp> {
       future: _boot,
       builder: (c, s) {
         if (s.connectionState != ConnectionState.done) {
-          return const Directionality(
+          return Directionality(
             textDirection: TextDirection.ltr,
             child: ColoredBox(
-              color: pageBg,
+              color: rcPaper,
               child: Center(
                 child: Text(
                   '如常',
-                  style: TextStyle(
-                    fontFamily: v6Serif,
+                  style: rcWordmarkStyle(390).copyWith(
                     decoration: TextDecoration.none,
-                    color: ink,
-                    fontSize: 40,
-                    letterSpacing: 3,
                   ),
                 ),
               ),
@@ -203,11 +199,11 @@ OutlineInputBorder _fieldBorder(Color color, [double width = 1]) =>
 ThemeData appTheme() {
   final base = ThemeData(
     useMaterial3: true,
-    fontFamily: v6Sans,
+    fontFamily: rcData,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: v6Action,
-      primary: teal,
-      onPrimary: Colors.white,
+      seedColor: rcPine,
+      primary: rcPine,
+      onPrimary: rcReverse,
       secondary: const Color(0xff8d5b45),
       onSecondary: Colors.white,
       surface: pageBg,
@@ -229,22 +225,28 @@ ThemeData appTheme() {
       onError: Colors.white,
     ),
   );
-  final text = base.textTheme.apply(bodyColor: ink, displayColor: ink);
+  final text = base.textTheme.apply(
+    bodyColor: ink,
+    displayColor: ink,
+    fontFamily: rcData,
+    fontFamilyFallback: const [rcSong, ...rcSongFallback],
+  );
   final controlShape = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(controlRadius),
   );
   return base.copyWith(
-    scaffoldBackgroundColor: v6Paper,
+    scaffoldBackgroundColor: rcPaper,
     canvasColor: pageBg,
     splashFactory: InkRipple.splashFactory,
     cupertinoOverrideTheme: const CupertinoThemeData(
-      primaryColor: teal,
+      primaryColor: rcPine,
       scaffoldBackgroundColor: pageBg,
       barBackgroundColor: pageBg,
       textTheme: CupertinoTextThemeData(
         dateTimePickerTextStyle: TextStyle(
           color: ink,
-          fontFamily: v6Sans,
+          fontFamily: rcData,
+          fontFamilyFallback: rcSongFallback,
           fontSize: 20,
         ),
       ),
@@ -273,27 +275,28 @@ ThemeData appTheme() {
     ),
 
     textTheme: text.copyWith(
-      headlineMedium: text.headlineMedium?.copyWith(
-        fontSize: 34,
-        fontWeight: FontWeight.w600,
-        height: 1.15,
-        color: ink,
+      headlineMedium: rcPageTitleStyle(),
+      titleLarge: rcSectionTitleStyle(),
+      bodyLarge: rcBodyStyle(),
+      bodyMedium: rcBodyStyle(),
+      bodySmall: rcSongStyle(size: 12.5, height: 1.7, trackingEm: 0.02, color: rcSoft),
+      labelLarge: rcSongStyle(
+        size: 16,
+        weight: FontWeight.w600,
+        height: 1.7,
+        trackingEm: 0.10,
       ),
-      titleLarge: text.titleLarge?.copyWith(
-        fontSize: 20,
-        fontWeight: FontWeight.w700,
-        height: 1.3,
-        color: ink,
+      titleMedium: rcSongStyle(
+        size: 16,
+        weight: FontWeight.w600,
+        height: 1.48,
+        trackingEm: 0.06,
       ),
-      bodyLarge: text.bodyLarge?.copyWith(
-        fontSize: 16,
-        height: 1.55,
-        color: ink,
-      ),
-      bodyMedium: text.bodyMedium?.copyWith(
-        fontSize: 15,
-        height: 1.5,
-        color: ink,
+      titleSmall: rcSongStyle(
+        size: 14,
+        weight: FontWeight.w600,
+        height: 1.48,
+        trackingEm: 0.05,
       ),
     ),
     appBarTheme: AppBarTheme(
@@ -302,11 +305,7 @@ ThemeData appTheme() {
       elevation: 0,
       scrolledUnderElevation: 0,
       foregroundColor: ink,
-      titleTextStyle: text.titleLarge?.copyWith(
-        fontSize: 18,
-        fontWeight: FontWeight.w700,
-        color: ink,
-      ),
+      titleTextStyle: rcPageTitleStyle().copyWith(fontSize: 22),
     ),
     dividerTheme: const DividerThemeData(color: line, thickness: 1, space: 1),
     splashColor: teal.withValues(alpha: 0.08),
@@ -331,8 +330,8 @@ ThemeData appTheme() {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: teal,
-        foregroundColor: Colors.white,
+        backgroundColor: rcPine,
+        foregroundColor: rcReverse,
         disabledBackgroundColor: line,
         disabledForegroundColor: muted,
         minimumSize: const Size(64, 48),
@@ -409,43 +408,35 @@ ThemeData appTheme() {
       backgroundColor: ivory,
       surfaceTintColor: Colors.transparent,
       elevation: 8,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      titleTextStyle: const TextStyle(
-        fontFamily: v6Sans,
-        fontSize: 20,
-        fontWeight: FontWeight.w700,
-        color: ink,
-      ),
-      contentTextStyle: const TextStyle(
-        fontFamily: v6Sans,
-        fontSize: 15,
-        height: 1.5,
-        color: ink,
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+      titleTextStyle: rcPanelTitleStyle(),
+      contentTextStyle: rcBodyStyle(),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: ivory,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(4)),
       ),
     ),
     listTileTheme: const ListTileThemeData(
       iconColor: muted,
       textColor: ink,
       titleTextStyle: TextStyle(
-        fontFamily: v6Sans,
+        fontFamily: rcData,
+        fontFamilyFallback: rcSongFallback,
         fontSize: 16,
         fontWeight: FontWeight.w600,
         color: ink,
         height: 1.35,
       ),
       subtitleTextStyle: TextStyle(
-        fontFamily: v6Sans,
-        fontSize: 14,
+        fontFamily: rcData,
+        fontFamilyFallback: rcSongFallback,
+        fontSize: 12.5,
         color: muted,
-        height: 1.4,
+        height: 1.7,
       ),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
@@ -628,28 +619,8 @@ class _LoginState extends State<Login> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SizedBox(
-                    height: v6MastTop(
-                      MediaQuery.sizeOf(context).height,
-                      textScale: v6TextScale(context),
-                    ),
-                  ),
-                  const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        '如常',
-                        style: TextStyle(
-                          fontFamily: v6Serif,
-                          fontSize: 40,
-                          letterSpacing: 2.4,
-                          height: 1.32,
-                          color: v6Logo,
-                        ),
-                      ),
-                      V6SealMark(),
-                    ],
-                  ),
+                  const SizedBox(height: 38),
+                  const Center(child: RcSignature()),
                   const SizedBox(height: 8),
                   const Text(
                     '帮一家人把看病的事，整理在一个地方。',
@@ -1024,10 +995,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     Widget body;
     if ((store.loading && !(tab == 0 && store.agendaReady)) ||
         (store.error != null && !store.agendaReady)) {
-      body = const Center(
+      body = Center(
         child: Text(
           '如常',
-          style: TextStyle(fontFamily: v6Serif, fontSize: 40, letterSpacing: 3),
+          style: rcWordmarkStyle(390),
         ),
       );
     } else {
@@ -1050,6 +1021,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       };
     }
     final home = Scaffold(
+      backgroundColor: Colors.transparent,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -1095,7 +1067,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     );
     return Stack(
       children: [
-        const ColoredBox(color: v6Paper, child: SizedBox.expand()),
+        RcPaper(
+          surface: tab == 0 ? RcSurface.home : RcSurface.inner,
+          child: const SizedBox.expand(),
+        ),
         Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: contentMaxWidth),
@@ -1164,9 +1139,9 @@ List<Widget> addChoices(
 
 /// 底部三个页面和添加入口。高度跟着系统字号长高，避免字被底栏裁掉。
 double homeNavBarHeight(TextScaler scaler) {
-  final text = scaler.scale(13) * 1.45;
-  final height = 6 + 32 + 4 + text + 8;
-  return height < 72 ? 72 : height;
+  final text = scaler.scale(12) * 1.8;
+  final height = 8 + 20 + 2 + text + 8;
+  return height < 76 ? 76 : height;
 }
 
 class HomeNavBar extends StatelessWidget {
@@ -1184,7 +1159,7 @@ class HomeNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget item(int i, String label) {
+    Widget item(int i, String label, String icon) {
       final on = tab == i;
       return Expanded(
         child: InkWell(
@@ -1195,20 +1170,16 @@ class HomeNavBar extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: on ? ink : muted,
-                    letterSpacing: 0.8,
-                  ),
+                RcSvg(
+                  icon,
+                  color: on ? rcPine : rcSoft,
+                  width: 20,
+                  height: 20,
+                  strokeWidth: on ? 1.85 : 1.55,
+                  fillOpacity: on ? 0.15 : 0,
                 ),
-                const SizedBox(height: 6),
-                Container(
-                  width: 16,
-                  height: 2,
-                  color: on ? const Color(0xFF9D462F) : Colors.transparent,
-                ),
+                const SizedBox(height: 2),
+                Text(label, style: rcNavStyle(selected: on)),
               ],
             ),
           ),
@@ -1217,37 +1188,48 @@ class HomeNavBar extends StatelessWidget {
     }
 
     return Material(
-      color: pageBg,
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: homeNavBarHeight(MediaQuery.textScalerOf(context)),
-          child: Row(
-            children: [
-              item(0, '今天'),
-              item(1, '报告'),
-              Expanded(
-                child: InkWell(
-                  onTap: lightPress(onAdd),
-                  child: SizedBox(
-                    height: homeNavBarHeight(MediaQuery.textScalerOf(context)),
-                    child: Center(
-                      child: CircleAvatar(
-                        radius: 20,
-                        backgroundColor: teal,
-                        child: Icon(
-                          Icons.add,
-                          size: 25,
-                          color: pageBg,
-                          semanticLabel: '添加',
-                        ),
+      color: Colors.transparent,
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: rcNavLine, width: 0.5)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: homeNavBarHeight(MediaQuery.textScalerOf(context)),
+            child: Row(
+              children: [
+                item(0, '今天', 'assets/icons/home.svg'),
+                const SizedBox(width: 12),
+                item(1, '报告', 'assets/icons/page.svg'),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: InkWell(
+                    onTap: lightPress(onAdd),
+                    child: SizedBox(
+                      height: homeNavBarHeight(
+                        MediaQuery.textScalerOf(context),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const RcSvg(
+                            'assets/icons/plus.svg',
+                            color: rcPine,
+                            width: 20,
+                            height: 20,
+                          ),
+                          const SizedBox(height: 2),
+                          Text('+', style: rcNavStyle(selected: true)),
+                        ],
                       ),
                     ),
                   ),
                 ),
-              ),
-              item(2, '就诊'),
-            ],
+                const SizedBox(width: 12),
+                item(2, '就诊', 'assets/icons/archive.svg'),
+              ],
+            ),
           ),
         ),
       ),

@@ -6,6 +6,7 @@ import 'domain.dart';
 import 'notifications.dart';
 import 'schedule_form.dart';
 import 'store.dart';
+import 'rc_theme.dart';
 import 'ui_common.dart';
 
 class CourseProgress extends StatelessWidget {
@@ -191,11 +192,35 @@ class ReminderRow extends StatelessWidget {
       if (minutes > 0) durationLabel(minutes),
       if (note.isNotEmpty) note,
     ].join('，');
-    final tile = Tile(
-      leading: DateBlock(date),
-      title: who == null ? agendaTitle(r) : '${who!.name}：${agendaTitle(r)}',
-      subtitle: when,
-      subtitleColor: isLate ? rose : null,
+    final width = MediaQuery.sizeOf(context).width;
+    final narrow = rcNarrow(width);
+    final side = slots.length > 1
+        ? Text(
+            '已确认 ${slotDoneCount(r)}/${slots.length}',
+            style: rcRowMetaStyle(width),
+          )
+        : CheckCircle(
+            checked: isDone(r),
+            label: isDone(r) ? '改回没做' : '做完了',
+            onTap: () async {
+              if (!store.canEdit(r.memberId)) {
+                message(context, '你只能看，不能改');
+                return;
+              }
+              try {
+                await store.save('reminder', {
+                  ...r.data,
+                  'done': !isDone(r),
+                }, old: r);
+                if (context.mounted) {
+                  message(context, isDone(r) ? '改回没做' : '做完了，真棒');
+                }
+              } catch (e) {
+                if (context.mounted) message(context, humanError(e));
+              }
+            },
+          );
+    final tile = InkWell(
       onTap: () async {
         if (who != null) {
           await store.setCurrent(r.memberId);
@@ -210,32 +235,71 @@ class ReminderRow extends StatelessWidget {
           }
         }
       },
-      trailing: slots.length > 1
-          ? Text(
-              '已确认 ${slotDoneCount(r)}/${slots.length}',
-              style: const TextStyle(color: muted, fontSize: 13),
-            )
-          : CheckCircle(
-              checked: isDone(r),
-              label: isDone(r) ? '改回没做' : '做完了',
-              onTap: () async {
-                if (!store.canEdit(r.memberId)) {
-                  message(context, '你只能看，不能改');
-                  return;
-                }
-                try {
-                  await store.save('reminder', {
-                    ...r.data,
-                    'done': !isDone(r),
-                  }, old: r);
-                  if (context.mounted) {
-                    message(context, isDone(r) ? '改回没做' : '做完了，真棒');
-                  }
-                } catch (e) {
-                  if (context.mounted) message(context, humanError(e));
-                }
-              },
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 89),
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 66,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: DateBlock(date),
+                    ),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        left: narrow ? 14 : 20,
+                        right: 15 + (narrow ? 16 : 27),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            who == null
+                                ? agendaTitle(r)
+                                : '${who!.name}：${agendaTitle(r)}',
+                            style: rcRowTitleStyle(width),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            when,
+                            style: rcRowMetaStyle(width).copyWith(
+                              color: isLate ? rose : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(
+                    width: 15,
+                    child: Icon(Icons.chevron_right, size: 14, color: rcMuted),
+                  ),
+                ],
+              ),
             ),
+            Positioned(
+              top: 7,
+              right: narrow ? 16 : 27,
+              child: side,
+            ),
+            const Positioned(
+              left: 84,
+              right: 0,
+              bottom: 0,
+              child: ColoredBox(
+                color: rcDivision,
+                child: SizedBox(height: 0.6, width: double.infinity),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
     if (!highlighted && !(isLate && store.canEdit(r.memberId))) return tile;
     return Column(
@@ -245,7 +309,7 @@ class ReminderRow extends StatelessWidget {
           decoration: BoxDecoration(
             border: highlighted
                 ? const Border(
-                    left: BorderSide(color: Color(0xFF944625), width: 3),
+                    left: BorderSide(color: rcRed, width: 3),
                   )
                 : null,
           ),

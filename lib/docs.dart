@@ -24,6 +24,7 @@ import 'recognize_batch.dart';
 import 'recognize_flow.dart';
 import 'rerecognize.dart';
 import 'store.dart';
+import 'rc_theme.dart';
 import 'ui_common.dart';
 import 'today.dart';
 import 'v6.dart';
@@ -256,29 +257,14 @@ class _DocsTabState extends State<DocsTab> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             for (final m in [1, 3, 12])
-              TextButton(
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  foregroundColor: !undated && custom == null && period == m
-                      ? teal
-                      : muted,
-                ),
-                onPressed: () => setState(() {
+              RcTab(
+                label: m == 12 ? '近1年' : '近$m个月',
+                selected: !undated && custom == null && period == m,
+                onTap: () => setState(() {
                   period = m;
                   custom = null;
                   undated = false;
                 }),
-                child: Text(
-                  m == 12 ? '近1年' : '近$m个月',
-                  style: TextStyle(
-                    fontWeight: !undated && custom == null && period == m
-                        ? FontWeight.w700
-                        : FontWeight.normal,
-                    decoration: !undated && custom == null && period == m
-                        ? TextDecoration.underline
-                        : TextDecoration.none,
-                  ),
-                ),
               ),
             IconButton(
               tooltip: '筛选时间',
@@ -355,7 +341,7 @@ class _DocsTabState extends State<DocsTab> {
       child: ListView.builder(
         controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(side, 16, side, 32),
+        padding: EdgeInsets.fromLTRB(side, 0, side, 32),
         itemCount: list.length + 1,
         itemBuilder: (context, i) {
           if (i == 0) return header;
@@ -2119,6 +2105,7 @@ class DocPage extends StatelessWidget {
         ),
       ),
       body: JournalScaffold(
+        surface: RcSurface.read,
         child: ListenableBuilder(
           listenable: store,
           builder: (context, _) {
@@ -3266,9 +3253,9 @@ class _ComparePageState extends State<ComparePage> {
             widget.anchorDocId!.isNotEmpty &&
             widget.store.byId(widget.anchorDocId!) == null) {
           return Scaffold(
-            backgroundColor: v6Paper,
+            backgroundColor: rcPaper,
             appBar: AppBar(
-              backgroundColor: v6Paper,
+              backgroundColor: rcPaper,
               foregroundColor: v6Ink,
               elevation: 0,
               title: const Text('和上次比'),
@@ -3344,6 +3331,7 @@ class _ComparePageState extends State<ComparePage> {
             ),
           ),
           body: JournalScaffold(
+            surface: RcSurface.compare,
             child: ListView(
               padding: EdgeInsets.fromLTRB(
                 v6Side(MediaQuery.sizeOf(context).width),

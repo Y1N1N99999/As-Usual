@@ -9,6 +9,7 @@ import 'notifications.dart';
 import 'plan.dart';
 import 'pro.dart';
 import 'store.dart';
+import 'rc_theme.dart';
 import 'ui_common.dart';
 import 'v6.dart';
 
@@ -100,67 +101,73 @@ class _TodayTabState extends State<TodayTab> {
       tilePadding: EdgeInsets.zero,
       title: Text(
         '$title  ${records.length}',
-        style: const TextStyle(fontSize: 16),
+        style: rcSectionTitleStyle(),
       ),
       children: [for (final r in records) row(r)],
     );
-    final side = v6Side(MediaQuery.sizeOf(context).width);
+    final width = MediaQuery.sizeOf(context).width;
+    final side = v6Side(width);
     final label = picked == null ? '今天' : '${selected.month}月${selected.day}日';
     final courses = courseGroups(rows);
     return RefreshIndicator(
       onRefresh: store.refresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(side, 16, side, 36),
+        padding: EdgeInsets.fromLTRB(side, 0, side, 36),
         children: [
-          V6Mast(
-            profileLabel: archiveLabel(
+          RcHero(
+            byline: archiveLabel(
               self: store.current.isSelf && store.current.owner == store.uid,
               name: store.displayName(store.current),
             ),
-            onProfile: () => openArchiveMenu(
+            onByline: () => openArchiveMenu(
               context,
               store,
               onReschedule: widget.onReschedule,
             ),
+            primary: !family && store.canEdit()
+                ? RcPrimaryButton(
+                    label: '加日程',
+                    icon: const Icon(Icons.add, size: 20, color: rcReverse),
+                    onPressed: () =>
+                        openPlanEditor(context, store, preset: {'date': key}),
+                  )
+                : null,
+            caption: InkWell(
+              key: widget.headingKey,
+              onTap: () async {
+                final result = await Navigator.push<DateTime>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => _FullYear(selected, rows),
+                  ),
+                );
+                if (mounted && result != null) _select(result);
+              },
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      '${selected.year}年${selected.month}月',
+                      style: rcCaptionStyle(width),
+                    ),
+                    const Icon(
+                      Icons.expand_more,
+                      semanticLabel: '全年日历',
+                      color: rcPine,
+                      size: 20,
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
-          const SizedBox(height: 16),
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             alignment: WrapAlignment.spaceBetween,
             children: [
-              InkWell(
-                key: widget.headingKey,
-                onTap: () async {
-                  final result = await Navigator.push<DateTime>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => _FullYear(selected, rows),
-                    ),
-                  );
-                  if (mounted && result != null) _select(result);
-                },
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '${selected.year}年${selected.month}月',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          letterSpacing: 0.4,
-                        ),
-                      ),
-                      const Icon(
-                        Icons.expand_more,
-                        semanticLabel: '全年日历',
-                        color: teal,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
               if (picked != null)
                 TextButton(
                   onPressed: () => _select(appNow()),
@@ -178,65 +185,31 @@ class _TodayTabState extends State<TodayTab> {
           ),
           V6WeekStrip(selected: selected, onSelect: _select),
           const SizedBox(height: 12),
-          const Divider(),
-          const SizedBox(height: 22),
           if (widget.noticeError != null) Text(widget.noticeError!),
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
-            children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  fontFamily: v6Serif,
-                  fontSize: 25,
-                  height: 1.45,
-                ),
-              ),
-              if (!family && store.canEdit())
-                FilledButton.icon(
-                  onPressed: () =>
-                      openPlanEditor(context, store, preset: {'date': key}),
-                  icon: const Icon(Icons.add, size: 19),
-                  label: const Text('加日程'),
-                ),
-            ],
-          ),
+          RcSection(title: label),
+          const RcRuleHost(),
           if (current.isEmpty)
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 155),
-              child: Stack(
-                alignment: Alignment.centerLeft,
-                children: [
-                  if (MediaQuery.sizeOf(context).width >= 360 &&
-                      MediaQuery.textScalerOf(context).scale(1) <= 1.25)
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Image.asset(
-                        'assets/paper/landscape.png',
-                        width: 205,
-                        excludeFromSemantics: true,
-                      ),
-                    ),
-                  const Align(
-                    alignment: Alignment(-1, -.38),
-                    child: Text(
-                      '暂无安排',
-                      style: TextStyle(fontSize: 17, color: muted),
-                    ),
-                  ),
-                ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(0, 22, 0, 16),
+              child: Text(
+                '暂无安排',
+                style: rcSongStyle(
+                  size: 15,
+                  height: 1.8,
+                  trackingEm: 0.05,
+                  color: rcSoft,
+                ),
               ),
             )
           else ...[
             const SizedBox(height: 8),
-            for (final r in current) row(r),
+            _AgendaList(children: [for (final r in current) row(r)]),
           ],
           if (soon.isNotEmpty) ...[
             const SizedBox(height: 16),
-            const Divider(),
-            const SectionLabel('近期安排'),
-            for (final r in soon) row(r),
+            RcSection(title: '近期安排'),
+            const RcRuleHost(),
+            _AgendaList(children: [for (final r in soon) row(r)]),
           ],
           if (later.isNotEmpty) section('之后的安排', later),
           if (missing.isNotEmpty) section('待定日期', missing),
@@ -244,7 +217,7 @@ class _TodayTabState extends State<TodayTab> {
           if (!family && courses.isNotEmpty)
             ExpansionTile(
               tilePadding: EdgeInsets.zero,
-              title: const Text('疗程进度'),
+              title: Text('疗程进度', style: rcSectionTitleStyle()),
               children: [
                 for (final e in courses.entries)
                   CourseProgress(name: e.key, items: e.value),
@@ -252,6 +225,26 @@ class _TodayTabState extends State<TodayTab> {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _AgendaList extends StatelessWidget {
+  const _AgendaList({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Positioned(
+          left: 66,
+          top: 4,
+          bottom: 11,
+          child: Container(width: 0.6, color: rcAxis),
+        ),
+        Column(children: children),
+      ],
     );
   }
 }
@@ -286,7 +279,9 @@ class _FullYearState extends State<_FullYear> {
       );
       initialized = true;
     }
-    return Scaffold(
+    return PaperBackdrop(
+      child: Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: const Text('全年日历'),
         actions: [
@@ -440,6 +435,7 @@ class _FullYearState extends State<_FullYear> {
           ),
         ),
       ),
+    ),
     );
   }
 }
