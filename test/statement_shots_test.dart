@@ -223,11 +223,12 @@ void main() {
     expect(find.textContaining('法律审查'), findsNothing);
     await _shoot(tester, 'build/test-shots/terms-page.png');
     await tester.scrollUntilVisible(
-      find.text('1. 资料只属于你'),
+      find.text('1. ${promiseItems[0][0]}'),
       240,
       scrollable: find.byType(Scrollable),
     );
-    expect(find.text('1. 资料只属于你'), findsOneWidget);
+    expect(find.text('1. ${promiseItems[0][0]}'), findsOneWidget);
+    expect(find.text(promiseItems[0][1]), findsOneWidget);
     expect(find.textContaining('我们不卖'), findsWidgets);
     expect(find.textContaining('阿里云百炼'), findsWidgets);
     expect(find.textContaining('不给任何第三方'), findsNothing);
@@ -240,14 +241,48 @@ void main() {
       expect(find.text(paragraph), findsOneWidget);
     }
     expect(find.textContaining('律师'), findsNothing);
+    expect(find.textContaining('美国东部'), findsWidgets);
     await _shoot(tester, 'build/test-shots/privacy-page.png');
     await tester.scrollUntilVisible(
-      find.text('5. 保护得很严'),
+      find.text(promiseItems[4][1]),
       240,
       scrollable: find.byType(Scrollable),
     );
-    expect(find.text('5. 保护得很严'), findsOneWidget);
-    expect(find.textContaining('美国东部'), findsWidgets);
-    expect(find.textContaining('阿里云百炼'), findsWidgets);
+    expect(find.text('5. ${promiseItems[4][0]}'), findsOneWidget);
+    expect(find.text(promiseItems[4][1]), findsOneWidget);
+    expect(find.textContaining('中国北京'), findsWidgets);
+  });
+
+  test('promise items keep the shared Beijing wording', () {
+    expect(promiseItems, [
+      [
+        '你和家人的健康资料，我们不卖',
+        '当你使用报告识别、录音转写或就诊笔记整理功能时，我们会把这项功能所需的图片、音频或文字发送给阿里云百炼处理。',
+      ],
+      [
+        '如果有广告，会清楚标明',
+        '如常今后可能展示广告。我们会显著标注“广告”，并将广告与报告、就诊笔记和 AI 整理结果分开。整理健康资料的授权不包括广告投放。',
+      ],
+      [
+        '帮你整理，诊疗由医生判断',
+        '如常帮你记录、对比和设置提醒，不提供医疗诊断。我们会标明哪些内容由 AI 整理。AI 可能出错或遗漏，请对照原件或录音核实。涉及用药和治疗，请向医生确认。',
+      ],
+      [
+        '资料可以导出，也可以删除',
+        '你可以查阅、更正、导出或删除自己的资料，也可以单独删除报告原件、撤回同意或注销账号。如果法定保存期限未满，或技术上难以删除，我们对这部分资料只做存储和必要的安全保护。',
+      ],
+      [
+        '资料存在哪里，家人能看什么',
+        '如常的数据库部署在中国北京。就诊录音转写后，原始录音仍会保存在云端。家人只能在你授权的范围内查看共享资料，你可以随时取消共享。',
+      ],
+      [
+        '规则有变化，提前告诉你',
+        '个人信息处理规则有变化，我们会提前告诉你改了什么。依法需要重新征得同意的，只有在你同意后，我们才会按新方式处理。你可以拒绝，仍可使用不依赖这项处理的功能。',
+      ],
+      [
+        '出现安全风险，及时处理',
+        '如果个人信息发生或可能发生泄露、篡改或丢失，我们会立即采取补救措施，依法向主管部门报告并通知受影响的人。通知会说明发生了什么、可能的影响、我们采取的措施、你能做什么，以及如何联系我们。',
+      ],
+    ]);
   });
 }
