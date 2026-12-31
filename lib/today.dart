@@ -564,7 +564,7 @@ void openSettings(
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('我们的承诺', style: TextStyle(fontSize: 17)),
-            subtitle: const Text('资料只属于你，不卖、不给、不放广告'),
+            subtitle: const Text('我们不卖。如果有广告，会清楚标明'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () {
               Navigator.pop(c);
