@@ -20,7 +20,7 @@ const prepDraftFailed = '这次没能起草问题。上面仍是已经记下的�
 
 const recordingBeforeStart = '录音之前请获得医生的许可';
 const recordingProcessingNote =
-    '转成文字时，录音会发给阿里云百炼。录音文件存在本项目使用的 Supabase 官方云（美国东部，AWS us-east-1），不在中国大陆。';
+    '转成文字时，录音会发给阿里云百炼。录音文件存在本项目使用的 Supabase 官方云（中国北京）。';
 const recordingStartLabel = '开始录音';
 const recordingDuringHint = '这段只给你自己回听。';
 

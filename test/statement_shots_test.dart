@@ -241,7 +241,9 @@ void main() {
       expect(find.text(paragraph), findsOneWidget);
     }
     expect(find.textContaining('律师'), findsNothing);
-    expect(find.textContaining('美国东部'), findsWidgets);
+    expect(find.textContaining('中国北京'), findsWidgets);
+    expect(find.textContaining('美国东部'), findsNothing);
+    expect(find.textContaining('不是中国大陆'), findsNothing);
     await _shoot(tester, 'build/test-shots/privacy-page.png');
     await tester.scrollUntilVisible(
       find.text(promiseItems[4][1]),
