@@ -609,166 +609,169 @@ class _LoginState extends State<Login> {
 
   @override
   Widget build(BuildContext context) {
-    return JournalScaffold(
-      child: SafeArea(
-        child: PageColumn(
-          maxWidth: formMaxWidth,
-          child: SoftArrive(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 28, 24, 36),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 38),
-                  const Center(child: RcSignature()),
-                  const SizedBox(height: 8),
-                  const Text(
-                    '帮一家人把看病的事，整理在一个地方。',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: muted, fontSize: 15, height: 1.5),
-                  ),
-                  const SizedBox(height: 28),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 8, 0, 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SegmentedButton<bool>(
-                          segments: const [
-                            ButtonSegment(value: true, label: Text('手机号')),
-                            ButtonSegment(value: false, label: Text('邮箱')),
-                          ],
-                          selected: {byPhone},
-                          onSelectionChanged: lightSelect(
-                            (v) => setState(() => byPhone = v.first),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        if (byPhone) ...[
-                          TextField(
-                            controller: phone,
-                            keyboardType: TextInputType.phone,
-                            maxLength: 11,
-                            decoration: const InputDecoration(
-                              labelText: '手机号',
-                              prefixText: '+86 ',
-                              counterText: '',
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: JournalScaffold(
+        child: SafeArea(
+          child: PageColumn(
+            maxWidth: formMaxWidth,
+            child: SoftArrive(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 28, 24, 36),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 38),
+                    const Center(child: RcSignature()),
+                    const SizedBox(height: 8),
+                    const Text(
+                      '帮一家人把看病的事，整理在一个地方。',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: muted, fontSize: 15, height: 1.5),
+                    ),
+                    const SizedBox(height: 28),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(0, 8, 0, 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SegmentedButton<bool>(
+                            segments: const [
+                              ButtonSegment(value: true, label: Text('手机号')),
+                              ButtonSegment(value: false, label: Text('邮箱')),
+                            ],
+                            selected: {byPhone},
+                            onSelectionChanged: lightSelect(
+                              (v) => setState(() => byPhone = v.first),
                             ),
                           ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: code,
-                                  keyboardType: TextInputType.number,
-                                  maxLength: 6,
-                                  decoration: const InputDecoration(
-                                    labelText: '验证码',
-                                    counterText: '',
+                          const SizedBox(height: 16),
+                          if (byPhone) ...[
+                            TextField(
+                              controller: phone,
+                              keyboardType: TextInputType.phone,
+                              maxLength: 11,
+                              decoration: const InputDecoration(
+                                labelText: '手机号',
+                                prefixText: '+86 ',
+                                counterText: '',
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: code,
+                                    keyboardType: TextInputType.number,
+                                    maxLength: 6,
+                                    decoration: const InputDecoration(
+                                      labelText: '验证码',
+                                      counterText: '',
+                                    ),
                                   ),
                                 ),
+                                const SizedBox(width: 10),
+                                SizedBox(
+                                  height: 54,
+                                  child: OutlinedButton(
+                                    onPressed: lightPress(
+                                      busy || wait > 0 ? null : sendCode,
+                                    ),
+                                    child: Text(
+                                      wait > 0
+                                          ? '$wait 秒后重发'
+                                          : (sent ? '重新发送' : '获取验证码'),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            BigButton(
+                              busy ? '请稍候…' : '登录',
+                              onPressed: busy || !sent ? null : verifyCode,
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.only(top: 6, bottom: 8),
+                              child: Text(
+                                '没有账号的手机号，验证后会自动注册。',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: muted,
+                                  fontSize: 13,
+                                  height: 1.45,
+                                ),
                               ),
-                              const SizedBox(width: 10),
-                              SizedBox(
-                                height: 54,
-                                child: OutlinedButton(
-                                  onPressed: lightPress(
-                                    busy || wait > 0 ? null : sendCode,
-                                  ),
-                                  child: Text(
-                                    wait > 0
-                                        ? '$wait 秒后重发'
-                                        : (sent ? '重新发送' : '获取验证码'),
-                                  ),
+                            ),
+                          ] else ...[
+                            TextField(
+                              controller: email,
+                              keyboardType: TextInputType.emailAddress,
+                              autofillHints: const [AutofillHints.email],
+                              decoration: const InputDecoration(labelText: '邮箱'),
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: password,
+                              obscureText: true,
+                              decoration: const InputDecoration(
+                                labelText: '密码（至少 8 位）',
+                              ),
+                            ),
+                            BigButton(
+                              busy ? '请稍候…' : (register ? '注册' : '登录'),
+                              onPressed: busy ? null : emailSubmit,
+                            ),
+                            TextButton(
+                              onPressed: lightPress(
+                                busy
+                                    ? null
+                                    : () => setState(() => register = !register),
+                              ),
+                              child: Text(register ? '已有账号，去登录' : '没有账号，注册一个'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Checkbox(
+                          value: agreed,
+                          onChanged: (v) => setState(() => agreed = v == true),
+                        ),
+                        Expanded(
+                          child: Wrap(
+                            children: [
+                              const Text('我已阅读并同意'),
+                              GestureDetector(
+                                onTap: () =>
+                                    openStatement(termsUrl, const TermsPage()),
+                                child: const Text(
+                                  '《用户协议》',
+                                  style: TextStyle(color: teal),
+                                ),
+                              ),
+                              const Text('和'),
+                              GestureDetector(
+                                onTap: () => openStatement(
+                                  privacyUrl,
+                                  const PrivacyPage(),
+                                ),
+                                child: const Text(
+                                  '《隐私政策》',
+                                  style: TextStyle(color: teal),
                                 ),
                               ),
                             ],
                           ),
-                          BigButton(
-                            busy ? '请稍候…' : '登录',
-                            onPressed: busy || !sent ? null : verifyCode,
-                          ),
-                          const Padding(
-                            padding: EdgeInsets.only(top: 6, bottom: 8),
-                            child: Text(
-                              '没有账号的手机号，验证后会自动注册。',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: muted,
-                                fontSize: 13,
-                                height: 1.45,
-                              ),
-                            ),
-                          ),
-                        ] else ...[
-                          TextField(
-                            controller: email,
-                            keyboardType: TextInputType.emailAddress,
-                            autofillHints: const [AutofillHints.email],
-                            decoration: const InputDecoration(labelText: '邮箱'),
-                          ),
-                          const SizedBox(height: 12),
-                          TextField(
-                            controller: password,
-                            obscureText: true,
-                            decoration: const InputDecoration(
-                              labelText: '密码（至少 8 位）',
-                            ),
-                          ),
-                          BigButton(
-                            busy ? '请稍候…' : (register ? '注册' : '登录'),
-                            onPressed: busy ? null : emailSubmit,
-                          ),
-                          TextButton(
-                            onPressed: lightPress(
-                              busy
-                                  ? null
-                                  : () => setState(() => register = !register),
-                            ),
-                            child: Text(register ? '已有账号，去登录' : '没有账号，注册一个'),
-                          ),
-                        ],
+                        ),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Checkbox(
-                        value: agreed,
-                        onChanged: (v) => setState(() => agreed = v == true),
-                      ),
-                      Expanded(
-                        child: Wrap(
-                          children: [
-                            const Text('我已阅读并同意'),
-                            GestureDetector(
-                              onTap: () =>
-                                  openStatement(termsUrl, const TermsPage()),
-                              child: const Text(
-                                '《用户协议》',
-                                style: TextStyle(color: teal),
-                              ),
-                            ),
-                            const Text('和'),
-                            GestureDetector(
-                              onTap: () => openStatement(
-                                privacyUrl,
-                                const PrivacyPage(),
-                              ),
-                              child: const Text(
-                                '《隐私政策》',
-                                style: TextStyle(color: teal),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
